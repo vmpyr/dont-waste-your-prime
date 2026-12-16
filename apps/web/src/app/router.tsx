@@ -85,7 +85,7 @@ const rootRoute = createRootRoute({
 
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/',
+  id: 'auth',
 });
 
 const setupRoute = createRoute({ getParentRoute: () => authRoute, path: '/setup', component: () => <Screens route="setup" /> });
