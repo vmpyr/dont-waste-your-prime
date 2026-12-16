@@ -1,0 +1,22 @@
+{
+  "title": "Command palette",
+  "placeholder": "Type a command or search…",
+  "ctrlK": "Ctrl K",
+  "enter": "⏎",
+  "sec": {
+    "recent": "Recent",
+    "actions": "Actions",
+    "navigate": "Navigate",
+    "items": "Items",
+    "spaces": "Spaces"
+  },
+  "itemMeta": "{{dur}}",
+  "hidden": "Hidden",
+  "nav": {
+    "reports": "Reports",
+    "settings": "Settings"
+  },
+  "noResults": "No results for “{{query}}”",
+  "noResultsHint": "Nothing in your tasks, spaces, or actions matches.",
+  "createTask": "Create task “{{query}}”"
+}
