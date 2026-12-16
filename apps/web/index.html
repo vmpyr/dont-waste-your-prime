@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prime</title>
+    <script>
+      // Theme pre-paint: localStorage 'prime-theme'
+      // is 'system' | 'light' | 'dark'; system follows prefers-color-scheme.
+      (function () {
+        var STORAGE_KEY = 'prime-theme';
+        var root = document.documentElement;
+
+        function apply(theme) {
+          if (theme === 'light' || theme === 'dark') {
+            root.setAttribute('data-theme', theme);
+          } else {
+            var mq = window.matchMedia('(prefers-color-scheme: dark)');
+            root.setAttribute('data-theme', mq.matches ? 'dark' : 'light');
+            mq.addEventListener('change', function (e) {
+              root.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+            });
+          }
+        }
+
+        var stored = null;
+        try {
+          stored = localStorage.getItem(STORAGE_KEY);
+        } catch (e) {
+          /* storage may be unavailable */
+        }
+        apply(stored || 'system');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

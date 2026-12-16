@@ -1,0 +1,227 @@
+/* =====================================================================
+   Prime — design tokens (normative)
+   ---------------------------------------------------------------------
+   Light theme lives on :root, dark lives on [data-theme="dark"]
+   (attribute set on <html> before first paint).
+   Token names are normative — do not rename.
+   Space palette: add .c-{name} (sets --c) and .p-{name} (sets --p)
+   on any element. --c-tint / --c-ink derive from --c via color-mix
+   and resolve per-element, so they follow whichever --c is in scope.
+   ===================================================================== */
+
+:root {
+  /* ---- 2.1 Typography ---- */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --fs-11: 11px;   --lh-11: 14px;
+  --fs-12: 12px;   --lh-12: 16px;
+  --fs-13: 13px;   --lh-13: 18px;   /* desktop base */
+  --fs-14: 14px;   --lh-14: 20px;
+  --fs-16: 16px;   --lh-16: 24px;
+  --fs-20: 20px;   --lh-20: 28px;
+  --fs-24: 24px;   --lh-24: 32px;
+  --fs-32: 32px;   --lh-32: 40px;
+
+  /* ---- 2.2 Spacing (4px grid) ---- */
+  --sp-0-5: 2px;  --sp-1: 4px;  --sp-1-5: 6px;
+  --sp-2: 8px;    --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px;   --sp-6: 24px; --sp-8: 32px;
+  --sp-10: 40px;  --sp-12: 48px;
+
+  /* Radius */
+  --r-xs: 3px;    /* calendar blocks */
+  --r-sm: 6px;    /* buttons, inputs, chips */
+  --r-md: 8px;    /* cards, popovers, menus */
+  --r-lg: 12px;   /* modals, drawers on mobile, sheets */
+  --r-full: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --dur-1: 120ms;  /* hover / press */
+  --dur-2: 200ms;  /* popover, drawer */
+  --dur-3: 320ms;  /* sheet, page */
+
+  /* ---- 2.3 Neutral & semantic (light) ---- */
+  --bg: #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-2: #F5F5F4;
+  --surface-3: #EDECEA;
+  --border: #E7E5E4;
+  --border-subtle: #F0EFED;
+  --border-strong: #D6D3D1;
+  --text: #1C1917;
+  --text-2: #57534E;
+  --text-3: #8A847F;
+  --accent: #4F46E5;
+  --accent-hover: #4338CA;
+  --accent-soft: #EEF0FF;
+  --on-accent: #FFFFFF;
+  --success: #15803D;
+  --warning: #B45309;
+  --danger: #DC2626;
+
+  /* soft tints — 10% of the semantic color over the surface */
+  --success-soft: color-mix(in oklab, var(--success) 10%, var(--surface));
+  --warning-soft: color-mix(in oklab, var(--warning) 10%, var(--surface));
+  --danger-soft:  color-mix(in oklab, var(--danger) 10%, var(--surface));
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+  /* Elevation */
+  --sh-1: 0 1px 2px rgba(28,25,23,.08);
+  --sh-2: 0 4px 16px rgba(28,25,23,.12);
+  --sh-3: 0 12px 40px rgba(28,25,23,.22);
+}
+
+[data-theme="dark"] {
+  --bg: #121110;
+  --surface: #1A1918;
+  --surface-2: #222120;
+  --surface-3: #2B2927;
+  --border: #2E2C2A;
+  --border-subtle: #242321;
+  --border-strong: #3D3A37;
+  --text: #F5F5F4;
+  --text-2: #B5B0AB;
+  --text-3: #7E7873;
+  --accent: #8B8CF8;
+  --accent-hover: #A5A6FA;
+  --accent-soft: #25244A;
+  --on-accent: #0E0D1F;
+  --success: #4ADE80;
+  --warning: #FBBF24;
+  --danger: #F87171;
+
+  /* 18% tint over the dark surface */
+  --success-soft: color-mix(in oklab, var(--success) 18%, var(--surface));
+  --warning-soft: color-mix(in oklab, var(--warning) 18%, var(--surface));
+  --danger-soft:  color-mix(in oklab, var(--danger) 18%, var(--surface));
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+  /* Dark theme uses stronger shadows (floating surfaces also get a 1px
+     --border outline from the components themselves). */
+  --sh-1: 0 1px 2px rgba(0,0,0,.55);
+  --sh-2: 0 4px 20px rgba(0,0,0,.55);
+  --sh-3: 0 12px 48px rgba(0,0,0,.7);
+}
+
+/* =====================================================================
+   2.4 Space palette — the 12 selectable colors
+   ---------------------------------------------------------------------
+   .c-{name}  → --c  (block body, dots, accents)
+   .p-{name}  → --p  (project top bar)
+   ===================================================================== */
+
+.c-red      { --c: #E5484D; }
+.c-orange   { --c: #F76B15; }
+.c-amber    { --c: #E2A336; }
+.c-lime     { --c: #7CB518; }
+.c-green    { --c: #30A46C; }
+.c-teal     { --c: #12A594; }
+.c-cyan     { --c: #05A2C2; }
+.c-blue     { --c: #0090FF; }
+.c-indigo   { --c: #3E63DD; }
+.c-violet   { --c: #8E4EC6; }
+.c-pink     { --c: #D6409F; }
+.c-graphite { --c: #7D7F89; }
+
+.p-red      { --p: #E5484D; }
+.p-orange   { --p: #F76B15; }
+.p-amber    { --p: #E2A336; }
+.p-lime     { --p: #7CB518; }
+.p-green    { --p: #30A46C; }
+.p-teal     { --p: #12A594; }
+.p-cyan     { --p: #05A2C2; }
+.p-blue     { --p: #0090FF; }
+.p-indigo   { --p: #3E63DD; }
+.p-violet   { --p: #8E4EC6; }
+.p-pink     { --p: #D6409F; }
+.p-graphite { --p: #7D7F89; }
+
+/* ---- Derived --c-tint / --c-ink ----
+   IMPORTANT: these are declared on the color classes THEMSELVES, not on
+   :root. Declaring them on :root would resolve var(--c) against :root
+   (undefined) and children would inherit the resulting invalid value.
+   Declared here, var(--c) resolves on the same element that sets --c,
+   and descendants inherit the fully-resolved color.
+   var(--surface) is left tokenized so the tint automatically follows the
+   active theme's surface. */
+.c-red, .c-orange, .c-amber, .c-lime, .c-green, .c-teal,
+.c-cyan, .c-blue, .c-indigo, .c-violet, .c-pink, .c-graphite {
+  --c-tint: color-mix(in oklab, var(--c) 16%, var(--surface));
+  --c-ink:  color-mix(in oklab, var(--c) 70%, black);
+}
+[data-theme="dark"] :is(.c-red, .c-orange, .c-amber, .c-lime, .c-green, .c-teal,
+  .c-cyan, .c-blue, .c-indigo, .c-violet, .c-pink, .c-graphite) {
+  --c-tint: color-mix(in oklab, var(--c) 26%, var(--surface));
+  --c-ink:  color-mix(in oklab, var(--c) 45%, white);
+}
+
+/* =====================================================================
+   Base reset + utilities
+   ===================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote, dl, dd {
+  margin: 0;
+}
+
+ul, ol { padding: 0; }
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-13);
+  line-height: var(--lh-13);
+  font-feature-settings: "cv11", "ss01";
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+/* note: component classes (.btn, .input, …) re-establish their own
+   background / border / padding on top of this reset */
+img, svg { display: block; max-width: 100%; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+:focus-visible { outline: none; }
+
+/* Utilities */
+.tnum  { font-variant-numeric: tabular-nums; }
+.mono  { font-family: var(--font-mono); }
+
+.fs-11 { font-size: var(--fs-11); line-height: var(--lh-11); }
+.fs-12 { font-size: var(--fs-12); line-height: var(--lh-12); }
+.fs-13 { font-size: var(--fs-13); line-height: var(--lh-13); }
+.fs-14 { font-size: var(--fs-14); line-height: var(--lh-14); }
+.fs-16 { font-size: var(--fs-16); line-height: var(--lh-16); }
+.fs-20 { font-size: var(--fs-20); line-height: var(--lh-20); }
+.fs-24 { font-size: var(--fs-24); line-height: var(--lh-24); }
+.fs-32 { font-size: var(--fs-32); line-height: var(--lh-32); }
+
+.text-1 { color: var(--text); }
+.text-2 { color: var(--text-2); }
+.text-3 { color: var(--text-3); }
+
+.trunc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Global motion guard: reduced-motion users get fades only. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
