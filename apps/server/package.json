@@ -1,0 +1,38 @@
+{
+  "name": "@prime/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node dist/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "DB=sqlite vitest run --passWithNoTests",
+    "test:pg": "DB=postgres vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.3.0",
+    "@hono/node-server": "^2.1.13",
+    "@node-rs/argon2": "^2.2.2",
+    "@prime/contracts": "workspace:*",
+    "@prime/core": "workspace:*",
+    "better-sqlite3": "^13.2.0",
+    "commander": "^15.1.0",
+    "hono": "^5.0.3",
+    "ical.js": "^2.2.1",
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
+    "esbuild": "^0.28.2"
+  }
+}
