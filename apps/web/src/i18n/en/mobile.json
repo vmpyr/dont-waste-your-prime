@@ -1,0 +1,162 @@
+{
+  "appbar": {
+    "today": "Today",
+    "switchView": "Switch view",
+    "showNight": "Show night",
+    "breakOverlay": "Breaks overlay",
+    "notifications": "Notifications",
+    "view": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "agenda": "Agenda"
+    },
+    "back": "Back"
+  },
+  "weekstrip": {
+    "label": "Week",
+    "prev": "Previous week",
+    "next": "Next week",
+    "day": "{{weekday}} {{day}}"
+  },
+  "nav": {
+    "calendar": "Calendar",
+    "backlog": "Backlog",
+    "upcoming": "Upcoming",
+    "more": "More",
+    "quickAdd": "Quick add",
+    "overdueBadge": "{{count}} overdue"
+  },
+  "fab": {
+    "quickAdd": "Quick add",
+    "newTask": "New task",
+    "newEvent": "New event",
+    "newRoutine": "New routine"
+  },
+  "offline": "You're offline — changes will sync when you reconnect",
+  "offlinePending": " · {{count}} changes pending",
+  "weekday": {
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat",
+    "7": "Sun"
+  },
+  "backlog": {
+    "title": "Backlog",
+    "add": "Add to backlog…",
+    "sortedBy": "Sorted by {{sort}}",
+    "sortLabel": "Sort",
+    "filterLabel": "Filter by space",
+    "clearFilter": "Clear",
+    "sort": {
+      "priority": "Priority",
+      "deadline": "Deadline",
+      "space": "Space",
+      "duration": "Duration",
+      "created": "Created"
+    },
+    "routinesThisWeek": "Routines this week",
+    "group": "Backlog",
+    "routinesLeft": "{{remaining}} of {{total}} left this week",
+    "routinesLeftShort": "{{remaining}} left this week",
+    "due": "Due {{day}}",
+    "suggest": "Suggest",
+    "open": "Open {{title}}",
+    "emptyTitle": "Backlog is clear",
+    "emptyHint": "Tasks without a date land here.",
+    "addTask": "Add task",
+    "filteredTitle": "Nothing matches the filter",
+    "filteredHint": "Only the selected spaces are shown. Clear the filter to see everything.",
+    "clearFilterBtn": "Clear filter",
+    "error": "Couldn't load your list",
+    "retry": "Retry"
+  },
+  "upcoming": {
+    "title": "Upcoming",
+    "segmentUpcoming": "Upcoming",
+    "segmentOverdue": "Overdue",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "allday": "All day",
+    "reminder": "Reminder · {{title}}",
+    "due": "due {{day}}",
+    "inProgress": "In progress",
+    "eventMeta": "Event · {{duration}}",
+    "emptyTitle": "Nothing in the next {{days}} days",
+    "emptyHint": "No tasks, events or reminders are planned ahead.",
+    "overdueEmptyTitle": "All caught up",
+    "overdueEmptyHint": "No missed tasks, expired deadlines or routine occurrences.",
+    "missed": "Missed",
+    "deadline": "Deadline passed",
+    "routines": "Routines",
+    "done": "Done…",
+    "reschedule": "Reschedule",
+    "skip": "Skip",
+    "autoSkipsInH": "Auto-skips in {{hours}}h",
+    "autoSkipsInM": "Auto-skips in {{minutes}}m",
+    "open": "Open"
+  },
+  "more": {
+    "title": "More",
+    "spaces": "Spaces",
+    "newSpace": "New space",
+    "hide": "Hide",
+    "show": "Show",
+    "account": "Account",
+    "reports": "Reports",
+    "reportsHint": "Weekly completion & insights",
+    "settings": "Settings",
+    "settingsHint": "Day, scheduling, reminders…",
+    "admin": "Admin",
+    "adminHint": "Users & instance",
+    "notifications": "Notifications",
+    "notificationsHint": "{{count}} unread",
+    "source": "Source code",
+    "sourceHint": "AGPLv3",
+    "signout": "Sign out",
+    "editProfile": "Edit profile"
+  },
+  "quickadd": {
+    "title": "Quick add",
+    "placeholder": "Add task, event…",
+    "cancel": "Cancel",
+    "add": "Add",
+    "helperLabel": "Token helper keys",
+    "needsRoutineEditor": "This needs the routine editor",
+    "openRoutineEditor": "Open",
+    "openFullEditor": "Open full editor",
+    "kind": {
+      "task": "Task",
+      "event": "Event",
+      "routine": "Routine"
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Mark all read",
+    "empty": "No notifications",
+    "emptyHint": "Reminders, missed items and results will land here.",
+    "error": "Couldn't load notifications",
+    "loadMore": "Load more",
+    "settings": "Notification settings",
+    "done": "Done",
+    "snooze": "Snooze",
+    "startTimer": "Start timer",
+    "open": "Open",
+    "snooze10m": "10 minutes",
+    "snooze1h": "1 hour",
+    "snoozeTomorrow": "Tomorrow at day start",
+    "snoozeCustom": "Custom…"
+  },
+  "swipe": {
+    "done": "Done",
+    "skip": "Skip",
+    "reschedule": "Reschedule"
+  },
+  "sw": {
+    "updateReady": "A new version is ready — reload to update"
+  }
+}
