@@ -1,0 +1,20 @@
+{
+  "bell": "Notifications",
+  "title": "Notifications",
+  "markAllRead": "Mark all read",
+  "empty": "No notifications",
+  "emptyHint": "Reminders, missed items and results will land here.",
+  "error": "Couldn't load notifications",
+  "loadMore": "Load more",
+  "settings": "Notification settings",
+  "done": "Done",
+  "snooze": "Snooze",
+  "startTimer": "Start timer",
+  "open": "Open",
+  "snooze10m": "10 minutes",
+  "snooze1h": "1 hour",
+  "snoozeTomorrow": "Tomorrow at day start",
+  "snoozeCustom": "Custom…",
+  "customUntil": "Snooze until",
+  "setSnooze": "Set snooze"
+}
