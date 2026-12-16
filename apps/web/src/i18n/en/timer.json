@@ -1,0 +1,18 @@
+{
+  "chipLabel": "Timer running · {{title}}",
+  "stop": "Stop timer",
+  "started": "Started {{time}}",
+  "planned": "Planned {{duration}}",
+  "overPlan": "+{{min}}m over plan",
+  "complete": "Complete…",
+  "stopNotDone": "Stop, not done",
+  "discard": "Discard timer",
+  "close": "Close",
+  "switchTitle": "Switch timer",
+  "switchBody": "Stop “{{running}}” and start “{{next}}”? Time already logged on the running task is kept.",
+  "keepCurrent": "Keep current",
+  "switch": "Switch",
+  "command": {
+    "start": "Start / stop timer"
+  }
+}
