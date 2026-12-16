@@ -1,0 +1,27 @@
+{
+  "name": "@prime/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts",
+    "./time": "./src/time/index.ts",
+    "./recurrence": "./src/recurrence/index.ts",
+    "./format": "./src/format/index.ts",
+    "./layout": "./src/layout/index.ts",
+    "./domain": "./src/domain/index.ts",
+    "./quickadd": "./src/quickadd/index.ts",
+    "./scheduling": "./src/scheduling/index.ts",
+    "./reports": "./src/reports/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@prime/contracts": "workspace:*",
+    "chrono-node": "^2.10.3"
+  }
+}
