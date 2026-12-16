@@ -32,6 +32,15 @@ export const createTask = defineEndpoint({
   scope: 'rw',
 });
 
+// Completion-record editing on closed tasks (drawer, any time after closing).
+export const CompletionEditSchema = z.object({
+  startedAt: EpochMsSchema.optional(),
+  finishedAt: EpochMsSchema.optional(),
+  reflectionReason: z.union([ReflectionReasonSchema, SkipReasonSchema]).nullable().optional(),
+  reflectionText: z.string().nullable().optional(),
+});
+export type CompletionEdit = z.infer<typeof CompletionEditSchema>;
+
 export const patchTask = defineEndpoint({
   method: 'PATCH',
   path: '/tasks/:id',
@@ -52,6 +61,7 @@ export const patchTask = defineEndpoint({
     priority: PrioritySchema.optional(),
     remindersMode: RemindersModeSchema.optional(),
     reminders: z.array(ReminderRuleSchema).optional(),
+    completion: CompletionEditSchema.optional(),
   }),
   response: TaskDTOSchema,
   scope: 'rw',

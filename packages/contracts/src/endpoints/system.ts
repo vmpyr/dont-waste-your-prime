@@ -4,6 +4,7 @@ import { baseVersionField } from './shared.ts';
 import { MeResponseSchema } from '../dto/user.ts';
 import { InstanceDTOSchema } from '../dto/instance.ts';
 import { RegistrationModeSchema } from '../enums.ts';
+import { PaletteColorSchema } from '../primitives.ts';
 
 const password = z.string().min(10);
 
@@ -48,6 +49,19 @@ export const me = defineEndpoint({
   path: '/auth/me',
   response: MeResponseSchema,
   scope: 'read',
+});
+
+export const patchMe = defineEndpoint({
+  method: 'PATCH',
+  path: '/auth/me',
+  body: z.object({
+    ...baseVersionField,
+    name: z.string().min(1).max(100).optional(),
+    avatarColor: PaletteColorSchema.optional(),
+  }),
+  response: MeResponseSchema,
+  scope: 'rw',
+  description: 'Update profile; email is read-only.',
 });
 
 export const register = defineEndpoint({
