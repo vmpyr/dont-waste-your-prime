@@ -1,0 +1,108 @@
+{
+  "tab": {
+    "unscheduled": "Unscheduled",
+    "upcoming": "Upcoming",
+    "overdue": "Overdue"
+  },
+  "days": {
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat",
+    "7": "Sun"
+  },
+  "addBacklog": "Add to backlog…",
+  "sortLabel": "Sort",
+  "filterLabel": "Filter by space",
+  "clearFilter": "Clear",
+  "sort": {
+    "priority": "Priority",
+    "deadline": "Deadline",
+    "space": "Space",
+    "duration": "Duration",
+    "created": "Created"
+  },
+  "group": {
+    "routinesThisWeek": "Routines this week",
+    "backlog": "Backlog"
+  },
+  "routinesLeft": "{{remaining}} of {{total}} left this week",
+  "routinesLeftShort": "{{remaining}} left this week",
+  "due": "Due {{day}}",
+  "suggest": "Suggest",
+  "row": {
+    "open": "Open {{title}}"
+  },
+  "empty": {
+    "backlogTitle": "Backlog is clear",
+    "backlogHint": "Tasks without a date land here.",
+    "addTask": "Add task",
+    "filteredTitle": "No tasks in {{space}}",
+    "filteredHint": "Only {{space}} is shown. Clear the filter to see everything.",
+    "clearFilter": "Clear filter",
+    "upcomingTitle": "Nothing in the next {{days}} days",
+    "upcomingHint": "No tasks, events or reminders are planned ahead.",
+    "overdueTitle": "All caught up",
+    "overdueHint": "No missed tasks, expired deadlines or routine occurrences.",
+    "spacesTitle": "No spaces yet",
+    "spacesHint": "Create a space to organize tasks, events and goals.",
+    "newSpace": "New space"
+  },
+  "error": "Couldn't load your list",
+  "retry": "Retry",
+  "upcoming": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "allday": "All day",
+    "reminder": "Reminder · {{title}}",
+    "due": "due {{day}}"
+  },
+  "overdue": {
+    "missed": "Missed",
+    "deadline": "Deadline passed",
+    "routines": "Routines",
+    "done": "Done…",
+    "reschedule": "Reschedule",
+    "backToUnscheduled": "Back to Unscheduled",
+    "skip": "Skip",
+    "autoSkipsInH": "Auto-skips in {{hours}}h",
+    "autoSkipsInM": "Auto-skips in {{minutes}}m",
+    "due": "Due {{day}}"
+  },
+  "miniMonth": {
+    "collapse": "Collapse mini-month",
+    "expand": "Expand mini-month",
+    "prev": "Previous month",
+    "next": "Next month"
+  },
+  "spaces": {
+    "title": "Spaces",
+    "collapse": "Collapse spaces",
+    "expand": "Expand spaces",
+    "newSpace": "New space",
+    "hide": "Hide",
+    "show": "Show",
+    "expandGoal": "Expand",
+    "collapseGoal": "Collapse",
+    "more": "More",
+    "edit": "Edit",
+    "addProject": "Add project",
+    "archive": "Archive",
+    "targetTooltip": "Done {{done}} · Planned {{planned}} · Target {{target}}"
+  },
+  "footer": {
+    "reports": "Reports",
+    "settings": "Settings",
+    "source": "Source code"
+  },
+  "command": {
+    "spaceToggle": "Toggle space visibility",
+    "tab": {
+      "unscheduled": "Show Unscheduled",
+      "upcoming": "Show Upcoming",
+      "overdue": "Show Overdue"
+    }
+  }
+}

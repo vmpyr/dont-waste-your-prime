@@ -1,0 +1,264 @@
+// Spaces tree: goals/calendars with expandable projects, eye visibility
+// toggles (optimistic + offline-capable), weekly target progress bars and a
+// hover ⋯ menu (edit / hide / new project / archive).
+import { useMemo, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
+import { formatDuration } from '@prime/core';
+import { useMutationAction } from '../../api/actions.ts';
+import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
+import { Button, EmptyState, Icon, Menu, Popover, Tooltip, type IconName } from '../../ui/index.ts';
+import { useTargets } from './useQueries.ts';
+import { weekStartOf } from './backlog.ts';
+import { openProjectModalGuarded, openSpaceModalGuarded } from './guards.ts';
+
+/** "9.5" / "20" — hours with one decimal, trailing .0 trimmed. */
+function formatHours(min: number): string {
+  const h = min / 60;
+  return Number.isInteger(h) ? String(h) : h.toFixed(1);
+}
+
+function pct(done: number, target: number): number {
+  return target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0;
+}
+
+export function SpacesTree() {
+  const { t } = useTranslation('sidebar');
+  const { data: spaces, isLoading, isError, refetch } = useSpaces();
+  const { data: settings } = useSettings();
+  const tz = settings?.timezone ?? 'UTC';
+  const weekStart = settings?.weekStart ?? 1;
+  const today = useMemo(() => Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString(), [tz]);
+  const weekStartDate = useMemo(() => weekStartOf(today, weekStart), [today, weekStart]);
+  const { data: targets } = useTargets(weekStartDate);
+
+  const toggleSpace = useMutationAction('toggleSpaceVisibility');
+  const toggleProject = useMutationAction('toggleProjectVisibility');
+  const archive = useMutationAction('archiveSpaceSidebar');
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(new Set());
+
+  const list = useMemo(
+    () =>
+      (spaces ?? [])
+        .filter((s) => s.archivedAt == null)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [spaces],
+  );
+  const targetBySpace = useMemo(
+    () => new Map((targets?.spaces ?? []).map((s) => [s.spaceId, s])),
+    [targets],
+  );
+
+  return (
+    <>
+      <div className="side-group">
+        {t('spaces.title')}
+        <button
+          type="button"
+          className="sb-spaces-toggle"
+          aria-label={collapsed ? t('spaces.expand') : t('spaces.collapse')}
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} />
+        </button>
+        <Button variant="ghost" size="sm" icon aria-label={t('spaces.newSpace')} onClick={() => void openSpaceModalGuarded('new')}>
+          <Icon name="plus" />
+        </Button>
+      </div>
+
+      {!collapsed && isError && (
+        <div className="banner banner--error sb-banner">
+          <Icon name="alert-circle" />
+          <div className="banner__body">
+            <span className="banner__title">{t('error')}</span>
+            <div className="banner__actions">
+              <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                {t('retry')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!collapsed && !isLoading && !isError && list.length === 0 && (
+        <EmptyState
+          icon="layers"
+          title={t('empty.spacesTitle')}
+          hint={t('empty.spacesHint')}
+          action={
+            <Button variant="primary" size="sm" onClick={() => void openSpaceModalGuarded('new')}>
+              {t('empty.newSpace')}
+            </Button>
+          }
+        />
+      )}
+
+      {!collapsed &&
+        !isLoading &&
+        !isError &&
+        list.map((space, index) => (
+          <SpaceRow
+            key={space.id}
+            space={space}
+            index={index}
+            target={targetBySpace.get(space.id)}
+            expanded={!collapsedGoals.has(space.id)}
+            onToggleExpand={() =>
+              setCollapsedGoals((prev) => {
+                const next = new Set(prev);
+                if (next.has(space.id)) next.delete(space.id);
+                else next.add(space.id);
+                return next;
+              })
+            }
+            onToggle={() => toggleSpace.run({ params: { id: space.id }, body: { visible: !space.visible } } as never)}
+            onArchive={() => archive.run({ params: { id: space.id } } as never)}
+            onToggleProject={(projectId, visible) =>
+              toggleProject.run({ params: { id: projectId }, body: { visible } } as never)
+            }
+          />
+        ))}
+    </>
+  );
+}
+
+function SpaceRow({
+  space,
+  index,
+  target,
+  expanded,
+  onToggleExpand,
+  onToggle,
+  onArchive,
+  onToggleProject,
+}: {
+  space: SpaceDTO;
+  index: number;
+  target: SpaceTarget | undefined;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onToggle: () => void;
+  onArchive: () => void;
+  onToggleProject: (projectId: string, visible: boolean) => void;
+}) {
+  const { t } = useTranslation('sidebar');
+  const shortcut = index + 1 <= 9 ? String(index + 1) : undefined;
+  const hasProjects = space.projects.length > 0;
+  const goalTarget = target?.target ?? 0;
+  const done = target?.done ?? 0;
+  const planned = target?.planned ?? 0;
+  const tnum = target != null ? `${formatHours(done)}/${formatHours(goalTarget)}h` : undefined;
+
+  return (
+    <>
+      <div
+        className={['space-row', `c-${space.color}`, !space.visible && 'space-row--hidden'].filter(Boolean).join(' ')}
+      >
+        <button type="button" className="space-row__eye" aria-label={space.visible ? t('spaces.hide') : t('spaces.show')} onClick={onToggle}>
+          <Icon name={space.visible ? 'eye' : 'eye-off'} />
+        </button>
+        <span className="swatch swatch--sm">
+          <Icon name={space.icon as IconName} className="sb-swatch-icon" />
+        </span>
+        <span className="space-row__name">{space.name}</span>
+        {target != null && (
+          <Tooltip
+            label={t('spaces.targetTooltip', {
+              done: formatDuration(done),
+              planned: formatDuration(planned),
+              target: formatDuration(goalTarget),
+            })}
+          >
+            <span className="space-row__target">
+              <span className="tnum">{tnum}</span>
+              <span
+                className="space-row__tprog tprog"
+                style={
+                  {
+                    '--done': `${pct(done, goalTarget)}%`,
+                    '--planned': `${pct(planned, goalTarget)}%`,
+                    '--tick': '100%',
+                  } as CSSProperties
+                }
+              >
+                <span className="tprog__tick" />
+                <span className="tprog__planned" />
+                <span className="tprog__done" />
+              </span>
+            </span>
+          </Tooltip>
+        )}
+        {hasProjects && (
+          <>
+            <Popover
+              placement="bottom-end"
+              trigger={
+                <button type="button" className="sb-space-more" aria-label={t('spaces.more')}>
+                  <Icon name="more-horizontal" />
+                </button>
+              }
+              content={
+                <Menu
+                  className="sb-space-menu"
+                  items={[
+                    { id: 'edit', icon: 'edit', label: t('spaces.edit'), onSelect: () => void openSpaceModalGuarded(space.id) },
+                    {
+                      id: 'toggle',
+                      icon: space.visible ? 'eye-off' : 'eye',
+                      label: space.visible ? t('spaces.hide') : t('spaces.show'),
+                      shortcut,
+                      onSelect: onToggle,
+                    },
+                    { id: 'project', icon: 'plus', label: t('spaces.addProject'), onSelect: () => void openProjectModalGuarded(space.id, 'new') },
+                    { id: 'archive', icon: 'archive', label: t('spaces.archive'), danger: true, onSelect: onArchive },
+                  ]}
+                />
+              }
+            />
+            <button
+              type="button"
+              className="space-row__chev"
+              aria-label={expanded ? t('spaces.collapseGoal') : t('spaces.expandGoal')}
+              onClick={onToggleExpand}
+            >
+              <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+            </button>
+          </>
+        )}
+      </div>
+      {hasProjects &&
+        expanded &&
+        space.visible &&
+        space.projects
+          .slice()
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((project) => (
+            <div
+              key={project.id}
+              className={[
+                'space-row',
+                'space-row--project',
+                `c-${space.color}`,
+                `p-${project.color}`,
+                !project.visible && 'space-row--hidden',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <button
+                type="button"
+                className="space-row__eye"
+                aria-label={project.visible ? t('spaces.hide') : t('spaces.show')}
+                onClick={() => onToggleProject(project.id, !project.visible)}
+              >
+                <Icon name={project.visible ? 'eye' : 'eye-off'} />
+              </button>
+              <span className="pbar" />
+              <span className="space-row__name">{project.name}</span>
+            </div>
+          ))}
+    </>
+  );
+}
