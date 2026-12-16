@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Hono } from 'hono';
+import { newId } from '@prime/contracts';
+import { createTestApp, setupInstance, type TestApp } from '../app.ts';
+import { api, createSpace, createTask, registerUser } from './helpers.ts';
+
+let app: Hono;
+let t: TestApp;
+
+async function fresh(): Promise<TestApp> {
+  t = await createTestApp();
+  app = t.app;
+  return t;
+}
+
+afterEach(async () => {
+  await t?.close();
+});
+
+describe('tasks', () => {
+  it('creates, reads detail, patches and deletes a task', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const created = await createTask(app, s.cookie, spaceId, { estimateMin: 30 });
+    expect(created.body.status).toBe('unscheduled');
+    expect(created.body.version).toBe(1);
+
+    const detail = await api(app, s.cookie, 'GET', `/api/v1/tasks/${created.id}`);
+    expect(detail.status).toBe(200);
+    const detailBody = detail.body as { task: { title: string }; activity: unknown[]; timeEntries: unknown[] };
+    expect(detailBody.task.title).toBe('Test task');
+    expect(detailBody.activity.some((a) => (a as { kind: string }).kind === 'created')).toBe(true);
+
+    const patched = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${created.id}`, { title: 'Renamed' });
+    expect((patched.body as { title: string }).title).toBe('Renamed');
+
+    const del = await api(app, s.cookie, 'DELETE', `/api/v1/tasks/${created.id}`);
+    expect(del.status).toBe(200);
+    const gone = await api(app, s.cookie, 'GET', `/api/v1/tasks/${created.id}`);
+    expect(gone.status).toBe(404);
+  });
+
+  it('restores a soft-deleted task', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    await api(app, s.cookie, 'DELETE', `/api/v1/tasks/${id}`);
+    const restored = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/restore`, {});
+    expect(restored.status).toBe(200);
+    expect((restored.body as { id: string }).id).toBe(id);
+  });
+
+  it('schedules, completes, skips and reopens through the state machine', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { estimateMin: 60 });
+
+    const scheduled = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/schedule`, {
+      startAt: Date.parse('2026-12-16T09:00:00Z'),
+      endAt: Date.parse('2026-12-16T10:00:00Z'),
+    });
+    expect((scheduled.body as { status: string }).status).toBe('scheduled');
+
+    const completed = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/complete`, {
+      finishedAt: Date.parse('2026-12-16T10:00:00Z'),
+      startedAt: Date.parse('2026-12-16T09:15:00Z'),
+      reflectionReason: 'underestimated',
+    });
+    expect(completed.status).toBe(200);
+    const doneBody = completed.body as { status: string; completion: { reflectionKind: string | null; reflectionReason: string; durationMin: number } };
+    expect(doneBody.status).toBe('done');
+    expect(doneBody.completion.durationMin).toBe(45);
+    expect(doneBody.completion.reflectionReason).toBe('underestimated');
+
+    const reopened = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/reopen`, {});
+    expect((reopened.body as { status: string }).status).toBe('scheduled');
+
+    const skipped = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/skip`, { reason: 'no_time' });
+    expect((skipped.body as { status: string }).status).toBe('skipped');
+  });
+
+  it('rejects illegal transitions with 409', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    // unschedule requires scheduled
+    const res = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/unschedule`, {});
+    expect(res.status).toBe(409);
+    expect((res.body as { error: { code: string } }).error.code).toBe('invalid_transition');
+    // reopen requires done/skipped
+    const reopen = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/reopen`, {});
+    expect(reopen.status).toBe(409);
+  });
+
+  it('duplicates a task as a fresh unscheduled copy', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { deadlineAt: Date.parse('2026-12-20T23:59:00Z') });
+    const dup = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/duplicate`, {});
+    expect(dup.status).toBe(200);
+    const body = dup.body as { id: string; status: string; deadlineAt: number | null };
+    expect(body.id).not.toBe(id);
+    expect(body.status).toBe('unscheduled');
+    expect(body.deadlineAt).toBe(Date.parse('2026-12-20T23:59:00Z'));
+  });
+
+  it('lists unscheduled backlog and overdue views', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    t.clock.set(now);
+    const back = await createTask(app, s.cookie, spaceId);
+    void back;
+    // a scheduled task that ended past its missed grace
+    const late = await createTask(app, s.cookie, spaceId);
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${late.id}/schedule`, {
+      startAt: Date.parse('2026-12-16T08:00:00Z'),
+      endAt: Date.parse('2026-12-16T09:00:00Z'),
+    });
+    // deadline-passed unscheduled task
+    const overdue = await createTask(app, s.cookie, spaceId, { deadlineAt: Date.parse('2026-12-15T23:59:00Z') });
+
+    const unsched = await api(app, s.cookie, 'GET', '/api/v1/tasks?view=unscheduled');
+    // backlog excludes the missed (overdue) tasks
+    expect((unsched.body as Array<{ id: string }>).length).toBe(1);
+
+    const over = await api(app, s.cookie, 'GET', '/api/v1/tasks?view=overdue');
+    const overIds = (over.body as Array<{ id: string }>).map((x) => x.id);
+    expect(overIds).toContain(late.id);
+    expect(overIds).toContain(overdue.id);
+  });
+
+  it('LWW conflict header on stale task patch', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    const res = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, { title: 'new', baseVersion: 0 });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-prime-conflict')).toBe('overwritten');
+  });
+
+  it('idempotency key replays a task create', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const body = { id: newId(), spaceId, title: 'Idem task' };
+    const key = '00000000-0000-7000-8000-000000000099';
+    const first = await api(app, s.cookie, 'POST', '/api/v1/tasks', body, { 'Idempotency-Key': key });
+    expect(first.status).toBe(200);
+    const second = await api(app, s.cookie, 'POST', '/api/v1/tasks', { ...body, title: 'different' }, { 'Idempotency-Key': key });
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    const all = await api(app, s.cookie, 'GET', '/api/v1/tasks?view=unscheduled');
+    expect((all.body as unknown[]).length).toBe(1);
+  });
+
+  it('isolation: user B gets 404 on user A tasks; admin cannot read user data', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    // user A owns the space and task
+    const a = await registerUser(t, 'owner@example.com');
+    const aSpace = await createSpace(app, a.cookie);
+    const { id } = await createTask(app, a.cookie, aSpace);
+    const b = await registerUser(t, 'intruder@example.com');
+    expect((await api(app, b.cookie, 'GET', `/api/v1/tasks/${id}`)).status).toBe(404);
+    expect((await api(app, s.cookie, 'GET', `/api/v1/tasks/${id}`)).status).toBe(404);
+    expect((await api(app, b.cookie, 'POST', `/api/v1/tasks/${id}/schedule`, { startAt: 1, endAt: 2 })).status).toBe(404);
+  });
+});
