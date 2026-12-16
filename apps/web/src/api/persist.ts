@@ -1,5 +1,6 @@
-// IndexedDB query persister: whitelist roots, 7d maxAge,
-// buster = app version + user id.
+// IndexedDB query persister: whitelist roots, 7d maxAge, buster = app version +
+// user id. Only successful queries are dehydrated; error/failure fields that
+// IndexedDB can't clone are stripped before writing.
 import {
   persistQueryClient,
   type Persister,
@@ -17,11 +18,29 @@ function buster(userId?: string): string {
   return `${APP_VERSION}:${userId ?? 'anon'}`;
 }
 
+/** Drop fields that throw DataCloneError in IndexedDB (e.g. Error instances). */
+function sanitize(client: PersistedClient): PersistedClient {
+  return {
+    ...client,
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) => ({
+        ...query,
+        state: {
+          ...query.state,
+          fetchFailureReason: null,
+          fetchMeta: undefined,
+        },
+      })) as never,
+    },
+  };
+}
+
 export function createIdbPersister(): Persister {
   return {
     async persistClient(client: PersistedClient) {
       const db = await getDB();
-      await db.put(QUERY_CACHE_STORE, client, CACHE_KEY);
+      await db.put(QUERY_CACHE_STORE, sanitize(client), CACHE_KEY);
     },
     async restoreClient(): Promise<PersistedClient | undefined> {
       const db = await getDB();
@@ -38,16 +57,16 @@ function isWhitelisted(key: readonly unknown[]): boolean {
 }
 
 /** Attach persistence to a QueryClient with a buster tied to the user id. */
-export function setupPersistence(queryClient: QueryClient, userId?: string): void {
-  void persistQueryClient({
+export function setupPersistence(queryClient: QueryClient, userId?: string): Promise<void> {
+  return persistQueryClient({
     queryClient,
     persister: createIdbPersister(),
     maxAge: PERSIST_MAX_AGE,
     buster: buster(userId),
     dehydrateOptions: {
-      shouldDehydrateQuery: (query) => isWhitelisted(query.queryKey),
+      shouldDehydrateQuery: (query) => query.state.status === 'success' && isWhitelisted(query.queryKey),
     },
-  });
+  })[1];
 }
 
 /** Remove the persisted query cache (on logout / user change). */
