@@ -29,18 +29,11 @@ export async function main(): Promise<void> {
     keys,
   };
 
-  // Scheduler is created by its owning module; start it lazily if present. Variable specifier
-  // so tsc doesn't error while the module is still absent; it gets made
-  // a literal path once the file exists so esbuild bundles it.
-  const schedulerPath = './jobs/scheduler.ts';
-  try {
-    const mod = await import(schedulerPath);
-    if (typeof mod.startScheduler === 'function') {
-      await mod.startScheduler(deps);
-    }
-  } catch {
-    // jobs/scheduler.ts not created yet — that's fine at this milestone.
-  }
+  // Wire cross-service hooks + jobs, then start the scheduler.
+  const { wireHooks } = await import('./services/hooks/wire.ts');
+  wireHooks(deps);
+  const { startScheduler } = await import('./jobs/scheduler.ts');
+  await startScheduler(deps);
 
   const app = createApp(deps);
   const server: ServerType = serve({ fetch: app.fetch, port: config.port });
