@@ -1,0 +1,53 @@
+# --- dependencies ---
+node_modules/
+.pnpm-store/
+
+# --- build output ---
+dist/
+build/
+.vite/
+# vite-plugin-pwa dev service worker
+dev-dist/
+*.tsbuildinfo
+
+# --- tooling caches ---
+.turbo/
+.eslintcache
+coverage/
+
+# --- tests (Playwright *-snapshots/ dirs ARE committed) ---
+playwright-report/
+test-results/
+blob-report/
+e2e/.auth/
+
+# --- nix / direnv ---
+.direnv/
+result
+result-*
+
+# --- local data & secrets (sqlite db, pg cluster, secret.key, vapid keys) ---
+.data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+secret.key
+.env
+.env.*
+!.env.example
+
+# --- logs ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
