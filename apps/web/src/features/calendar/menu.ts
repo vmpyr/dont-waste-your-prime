@@ -1,0 +1,70 @@
+// Context menu on calendar blocks: Open · Complete · Skip · Start timer ·
+// Suggest · Move to… · Duplicate · Delete, with kbd hints from the registry.
+import { create } from 'zustand';
+import { getCommand } from '../../app/commands.ts';
+import type { MenuItem } from '../../ui/index.ts';
+
+export interface MenuItemInfo {
+  type: 'task' | 'event';
+  id: string;
+  title: string;
+  startAt?: number;
+  endAt?: number;
+  eventId?: string;
+  occurrenceKey?: string | null;
+  routineId?: string | null;
+  anchorEl?: HTMLElement | null;
+}
+
+export interface BlockActions {
+  open: () => void;
+  complete: () => void;
+  skip: () => void;
+  startTimer: () => void;
+  suggest: () => void;
+  moveTo: () => void;
+  duplicate: () => void;
+  del: () => void;
+}
+
+interface MenuState {
+  menu: { x: number; y: number; item: MenuItemInfo } | null;
+  open: (x: number, y: number, item: MenuItemInfo) => void;
+  close: () => void;
+}
+
+export const useCalendarMenu = create<MenuState>((set) => ({
+  menu: null,
+  open: (x, y, item) => set({ menu: { x, y, item } }),
+  close: () => set({ menu: null }),
+}));
+
+/** Menu items for a block, in order with kbd hints. */
+export function blockMenuItems(
+  target: MenuItemInfo,
+  actions: BlockActions,
+  t: (key: string) => string,
+): MenuItem[] {
+  return [
+    { id: 'open', icon: 'external-link', label: t('context.open'), onSelect: actions.open },
+    { id: 'complete', icon: 'check', label: t('context.complete'), onSelect: actions.complete },
+    { id: 'skip', icon: 'skip-forward', label: t('context.skip'), onSelect: actions.skip },
+    { id: 'timer', icon: 'timer', label: t('context.startTimer'), onSelect: actions.startTimer },
+    { id: 'suggest', icon: 'sparkles', label: t('context.suggest'), onSelect: actions.suggest },
+    {
+      id: 'moveTo',
+      icon: 'edit',
+      label: t('context.moveTo'),
+      shortcut: getCommand('calendar.moveTo')?.shortcut,
+      onSelect: actions.moveTo,
+    },
+    { id: 'duplicate', icon: 'copy', label: t('context.duplicate'), onSelect: actions.duplicate },
+    {
+      id: 'delete',
+      icon: 'trash',
+      label: t('context.delete'),
+      danger: true,
+      onSelect: actions.del,
+    },
+  ];
+}

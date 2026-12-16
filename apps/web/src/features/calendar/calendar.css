@@ -1,0 +1,476 @@
+/* Feature overrides — cal- prefix. Loads after styles/*.css.
+ Fixes needed because calendar blocks/rows are <button>s, plus the feature's
+ own pieces (create selection, summary rail, month toolbar, stack chip). */
+
+/* ---- button resets for blk / strip / chips / rows ---- */
+.cal button.blk,
+.cal button.night-strip,
+.cal button.cal__day,
+.cal button.ad-chip,
+.cal button.ad-deadline,
+.cal button.mchip,
+.cal button.month__more,
+.agenda button.agenda__row,
+.cal-summary button,
+.cal button.cal-stack {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cal button.night-strip {
+  width: 100%;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.cal button.cal__day {
+  border-top: 0;
+  border-bottom: 0;
+  border-right: 0;
+  background: none;
+}
+
+.cal button.ad-chip,
+.cal button.ad-deadline,
+.cal button.mchip,
+.cal button.month__more {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.cal button.mchip,
+.cal button.month__more {
+  display: flex;
+  min-width: 0;
+}
+
+.cal button.blk {
+  text-align: left;
+  color: var(--c-ink);
+}
+
+/* ---- day view: taller hours + split with the summary rail ---- */
+.cal-day-wrap {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+.cal-day {
+  flex: 1 1 auto;
+  min-width: 0;
+  --hour: 72px;
+}
+.cal-day .cal {
+  --hour: 72px;
+}
+.cal--day {
+  --hour: 72px;
+}
+
+/* ---- day summary rail (.cdk-summary, cal- prefixed) ---- */
+.cal-summary {
+  flex: none;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+}
+.cal-summary__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.cal-summary__title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text);
+}
+.cal-summary__today {
+  font-size: var(--fs-12);
+  color: var(--accent);
+  font-weight: 600;
+}
+.cal-summary__block {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.cal-summary__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.cal-summary__label b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cal-prog {
+  position: relative;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.cal-prog__done {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--success);
+}
+.cal-summary__sub {
+  margin-top: 6px;
+  font-size: var(--fs-11);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cal-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  min-width: 0;
+  border: 0;
+  background: none;
+}
+.cal-item .dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.cal-item__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-13);
+  color: var(--text);
+}
+.cal-item.is-done .cal-item__title {
+  color: var(--text-2);
+}
+.cal-item__time {
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cal-nextup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 16px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+.cal-nextup__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cal-nextup__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+}
+.cal-nextup__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+}
+.cal-nextup__time {
+  font-size: var(--fs-12);
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- click-drag selection rectangle + label (.cdk-sel) ---- */
+.cal-sel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  top: calc((var(--start) - var(--grid-start)) * var(--hour));
+  height: calc(var(--dur) * var(--hour));
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-xs);
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  pointer-events: none;
+}
+.cal-sel__label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(-100%);
+  margin-top: -2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- inline create popover (.cdk-create-pop) ---- */
+.cal-create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--sh-2);
+}
+.cal-create__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cal-create__row .select {
+  flex: 1;
+}
+.cal-create__dur {
+  height: 22px;
+  flex: none;
+}
+.cal-create__time {
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+
+/* ---- +N stack chip (hidden overlap lanes) ---- */
+.cal-stack {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+}
+.cal-stack:hover {
+  color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+/* ---- month view wrapper (.cdk-month-*) ---- */
+.cal-month {
+  display: grid;
+  grid-template-rows: 40px auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+}
+.cal-month__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.cal-month__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.cal-month__head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.cal-month__head span {
+  padding: 6px 8px;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.cal-month .month {
+  height: 100%;
+  min-height: 0;
+}
+.cal-month .month__cell {
+  overflow: visible;
+}
+.cal-month .month__more {
+  flex: none;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+/* skipped month chip: strikethrough (done = faded + fade only) */
+.cal-mchip--skip {
+  opacity: 0.5;
+}
+.cal-mchip--skip .mchip__title {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* ---- "+N more" day popover (.cdk-more) ---- */
+.cal-more {
+  width: 280px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--sh-2);
+}
+.cal-more--pop {
+  position: fixed;
+  z-index: 60;
+}
+.cal-more__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+}
+.cal-more__row:hover {
+  background: var(--surface-2);
+}
+.cal-more__row .dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.cal-more__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-12);
+  color: var(--text);
+}
+.cal-more__time {
+  width: 40px;
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- agenda extras ---- */
+.cal-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid color-mix(in oklab, var(--c-ink, var(--text-2)) 60%, transparent);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  color: #fff;
+}
+.agenda__row--done .cal-check {
+  background: var(--c);
+  border-color: var(--c);
+}
+.cal-check .i {
+  display: none;
+  width: 10px;
+  height: 10px;
+}
+.agenda__row--done .cal-check .i--check {
+  display: block;
+}
+.cal-spacer {
+  width: 16px;
+  flex: none;
+}
+.cal-warn {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--warning);
+}
+.cal-muted {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--text-3);
+}
+
+/* ---- context menu floating over the grid ---- */
+.cal-context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+}
+.cal-context-menu .menu__item {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 8px;
+}
+
+/* ---- move-to dialog fields ---- */
+.cal-move {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

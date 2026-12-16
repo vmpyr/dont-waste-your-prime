@@ -1,0 +1,135 @@
+{
+  "weekday": { "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat", "7": "Sun" },
+  "weekdayFull": {
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday",
+    "7": "Sunday"
+  },
+  "kind": { "task": "Task", "event": "Event" },
+  "status": {
+    "unscheduled": "unscheduled",
+    "scheduled": "scheduled",
+    "in_progress": "in progress",
+    "done": "done",
+    "skipped": "skipped"
+  },
+  "night": {
+    "strip": "Night {{from}}\u2013{{to}}",
+    "expand": "Expand night",
+    "collapse": "Collapse night",
+    "boundary": "{{time}} · next day",
+    "dot": "{{count}} item in night",
+    "placed": "Placed during night"
+  },
+  "block": {
+    "aria": "{{kind}}, {{title}}, {{day}} {{from}} to {{to}}, {{state}}",
+    "missed": "Missed",
+    "actual": "Actual {{from}}\u2013{{to}} · {{duration}}",
+    "resize": "Resize",
+    "notes": "Has notes",
+    "conflict": "Overlaps another item",
+    "dragLabel": "{{day}} {{from}}\u2013{{to}} · {{duration}}",
+    "ghostLabel": "Suggested",
+    "accept": "Accept",
+    "reject": "Reject"
+  },
+  "allDay": {
+    "due": "Due: {{title}}",
+    "lane": "All-day items for {{date}}",
+    "open": "Open {{title}}"
+  },
+  "month": {
+    "showRoutines": "Show routines",
+    "more": "+{{count}} more",
+    "openDay": "Open {{date}}",
+    "cell": "{{weekday}} {{date}}"
+  },
+  "agenda": {
+    "todayHeader": "Today · {{day}}",
+    "dayHeader": "{{day}}",
+    "allDay": "All day",
+    "empty": "Nothing planned for the next 30 days",
+    "loadEarlier": "Load earlier",
+    "planned": "planned {{duration}}"
+  },
+  "toast": {
+    "duplicated": "Duplicated {{title}}",
+    "deleted": "Deleted {{title}}",
+    "timerStarted": "Timer started · {{title}}"
+  },
+  "summary": {
+    "title": "{{day}}",
+    "today": "Today",
+    "planned": "Planned",
+    "done": "Done",
+    "items": "Today's items",
+    "nextUp": "Next up",
+    "progress": "{{percent}}% of planned · {{track}}",
+    "onTrack": "on track",
+    "behind": "behind"
+  },
+  "create": {
+    "task": "Task",
+    "event": "Event",
+    "titlePlaceholder": "Add title",
+    "add": "Add",
+    "cancel": "Cancel",
+    "selection": "{{from}}\u2013{{to}} · {{duration}}"
+  },
+  "context": {
+    "open": "Open",
+    "complete": "Complete",
+    "skip": "Skip",
+    "startTimer": "Start timer",
+    "suggest": "Suggest",
+    "moveTo": "Move to…",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
+  },
+  "moveTo": {
+    "title": "Move to…",
+    "date": "Date",
+    "start": "Start",
+    "apply": "Move",
+    "cancel": "Cancel"
+  },
+  "overlay": {
+    "toggle": "Learned breaks",
+    "break": "{{name}} · learned {{confidence}}%",
+    "blocked": "{{name}}"
+  },
+  "empty": {
+    "title": "Your week is a blank page",
+    "hint1": "Press N to add",
+    "hint2": "Drag from Unscheduled",
+    "hint3": "Plan week"
+  },
+  "drag": {
+    "moved": "Moved {{title}} to {{day}} {{time}}",
+    "scheduled": "Scheduled {{title}} · {{day}} {{time}}",
+    "resized": "Resized {{title}} · {{duration}}",
+    "night": "Placed during night",
+    "applied": "Applied to this occurrence",
+    "applyFollowing": "Apply to following",
+    "applyAll": "Apply to all",
+    "undo": "Undo"
+  },
+  "a11y": {
+    "grid": "Calendar {{view}} view, {{date}}",
+    "dayCell": "{{weekday}} {{day}} {{month}}",
+    "openItem": "Open {{title}}",
+    "prev": "Previous period",
+    "next": "Next period",
+    "today": "Today"
+  },
+  "commands": {
+    "moveTo": "Move to…",
+    "complete": "Complete selected",
+    "skip": "Skip selected",
+    "delete": "Delete selected"
+  }
+}
