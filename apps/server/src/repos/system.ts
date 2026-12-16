@@ -170,9 +170,17 @@ export interface SystemRepos {
     findById(id: string): Promise<SessionDomain | null>;
     insert(session: SessionInsert): Promise<SessionDomain>;
     updateLastSeen(id: string, at: number): Promise<void>;
+    extendExpiry(id: string, expiresAt: number): Promise<void>;
     deleteById(id: string): Promise<void>;
     deleteByUser(userId: string): Promise<void>;
     deleteExpired(now: number): Promise<void>;
+  };
+  /** Unscoped idempotency records (any user) — mirrors services/admin/systemStore.ts. */
+  appliedMutations: {
+    get(userId: string, mutationId: string): Promise<{ status: number; response: string } | null>;
+    put(userId: string, mutationId: string, status: number, response: string, appliedAt: number): Promise<void>;
+    /** Delete rows older than `before` (cleanup job). */
+    purge(before: number): Promise<void>;
   };
   invites: {
     findByTokenHash(hash: string): Promise<InviteDomain | null>;
@@ -318,6 +326,13 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       },
       updateLastSeen: async (id, at) => {
         await db.updateTable('sessions').set({ last_seen_at: at }).where('id', '=', id).execute();
+      },
+      extendExpiry: async (id, expiresAt) => {
+        await db
+          .updateTable('sessions')
+          .set({ expires_at: expiresAt })
+          .where('id', '=', id)
+          .execute();
       },
       deleteById: async (id) => {
         await db.deleteFrom('sessions').where('id', '=', id).execute();
@@ -556,6 +571,26 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       return rows
         .filter((r): r is typeof r & { end_at: number } => r.end_at != null && r.end_at < now)
         .map((r) => ({ taskId: r.id, userId: r.user_id, endAt: r.end_at }));
+    },
+    appliedMutations: {
+      get: async (userId, mutationId) => {
+        const r = await db
+          .selectFrom('applied_mutations')
+          .select(['status', 'response'])
+          .where('user_id', '=', userId)
+          .where('mutation_id', '=', mutationId)
+          .executeTakeFirst();
+        return r ? { status: r.status, response: r.response } : null;
+      },
+      put: async (userId, mutationId, status, response, appliedAt) => {
+        await db
+          .insertInto('applied_mutations')
+          .values({ user_id: userId, mutation_id: mutationId, applied_at: appliedAt, status, response })
+          .execute();
+      },
+      purge: async (before) => {
+        await db.deleteFrom('applied_mutations').where('applied_at', '<', before).execute();
+      },
     },
   };
 }
