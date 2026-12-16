@@ -1,0 +1,110 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@prime/contracts';
+import { api as clientApi } from './client.ts';
+import { getDB, OUTBOX_STORE, resetDBForTests } from './db.ts';
+import {
+  backoffFor,
+  enqueue,
+  flushOnce,
+  isDropStatus,
+  registerCallbacks,
+  type OutboxItem,
+} from './outbox.ts';
+
+vi.mock('./client.ts', () => ({ api: vi.fn(), getClientId: () => 'tab-1' }));
+
+const apiMock = vi.mocked(clientApi);
+const item = (mutationId: string): OutboxItem => ({
+  mutationId,
+  path: '/tasks/:id',
+  method: 'PATCH',
+  body: { title: 'x' },
+  params: { id: 't-1' },
+  createdAt: Date.now(),
+  attempts: 0,
+});
+
+beforeEach(async () => {
+  await resetDBForTests();
+  apiMock.mockReset();
+  // Force offline so `enqueue` doesn't auto-flush; tests drive flushOnce directly.
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  // fake-indexeddb persists across tests, so clear the store each time.
+  const db = await getDB();
+  await db.clear(OUTBOX_STORE);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('outbox helpers', () => {
+  it('backs off 1s→30s', () => {
+    expect(backoffFor(0)).toBe(1000);
+    expect(backoffFor(1)).toBe(2000);
+    expect(backoffFor(5)).toBe(30000);
+    expect(backoffFor(10)).toBe(30000);
+  });
+
+  it('drops 4xx except conflict(409) and rate(429)', () => {
+    expect(isDropStatus(400)).toBe(true);
+    expect(isDropStatus(404)).toBe(true);
+    expect(isDropStatus(409)).toBe(false);
+    expect(isDropStatus(429)).toBe(false);
+    expect(isDropStatus(500)).toBe(false);
+  });
+});
+
+describe('outbox sender', () => {
+  it('sends FIFO in order and removes on success', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const order: string[] = [];
+    registerCallbacks('m-1', { onSuccess: () => order.push('m-1') });
+    registerCallbacks('m-2', { onSuccess: () => order.push('m-2') });
+
+    await enqueue(item('m-1'));
+    await enqueue(item('m-2'));
+    await flushOnce();
+
+    expect(order).toEqual(['m-1', 'm-2']);
+    const db = await getDB();
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('drops on 4xx and runs rollback', async () => {
+    const rollback = vi.fn();
+    registerCallbacks('m-3', { rollback });
+    apiMock.mockRejectedValue(new ApiError('validation', 'bad'));
+
+    await enqueue(item('m-3'));
+    await flushOnce();
+
+    expect(rollback).toHaveBeenCalled();
+    const db = await getDB();
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('keeps the item on 429 (retry)', async () => {
+    apiMock.mockRejectedValue(new ApiError('rate_limited', 'slow down'));
+
+    await enqueue(item('m-4'));
+    await flushOnce();
+
+    const db = await getDB();
+    expect(await db.count(OUTBOX_STORE)).toBe(1);
+  });
+
+  it('treats a conflict header as success and runs onSuccess', async () => {
+    const onSuccess = vi.fn();
+    registerCallbacks('m-5', { onSuccess });
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: true, headers: new Headers() });
+
+    await enqueue(item('m-5'));
+    await flushOnce();
+
+    expect(onSuccess).toHaveBeenCalled();
+    const db = await getDB();
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+});

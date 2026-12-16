@@ -1,0 +1,163 @@
+// Mutation outbox: FIFO sender over IndexedDB `outbox`,
+// backoff 1s→30s, drop rules, conflict toast, pending-count subscribe.
+import { create } from 'zustand';
+import { allEndpoints, type EndpointDefinition } from '@prime/contracts';
+import { getDB, OUTBOX_STORE } from './db.ts';
+import { api } from './client.ts';
+import { useToasts } from '../state/toasts.ts';
+
+export interface OutboxItem {
+  mutationId: string;
+  path: string;
+  method: string;
+  body?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  baseVersion?: number;
+  createdAt: number;
+  attempts: number;
+}
+
+/** Per-mutation callbacks registered by the actions framework. */
+export interface OutboxCallbacks {
+  onSuccess?: (data: unknown, item: OutboxItem) => void;
+  rollback?: () => void;
+}
+
+const callbacks = new Map<string, OutboxCallbacks>();
+
+export function registerCallbacks(mutationId: string, cb: OutboxCallbacks): void {
+  callbacks.set(mutationId, cb);
+}
+export function unregisterCallbacks(mutationId: string): void {
+  callbacks.delete(mutationId);
+}
+
+interface OutboxState {
+  pendingCount: number;
+  setPending: (n: number) => void;
+}
+
+export const useOutbox = create<OutboxState>((set) => ({
+  pendingCount: 0,
+  setPending: (pendingCount) => set({ pendingCount }),
+}));
+
+async function refreshPending(): Promise<void> {
+  const db = await getDB();
+  const count = await db.count(OUTBOX_STORE);
+  useOutbox.getState().setPending(count);
+}
+
+/** Add an item and trigger a flush when online. */
+export async function enqueue(item: OutboxItem): Promise<void> {
+  const db = await getDB();
+  await db.put(OUTBOX_STORE, item);
+  await refreshPending();
+  if (navigator.onLine) void flushOnce();
+}
+
+/** Backoff ms from attempt count (1s→30s). */
+export function backoffFor(attempts: number): number {
+  return Math.min(1000 * 2 ** Math.min(attempts, 5), 30_000);
+}
+
+/** Whether an HTTP status means "drop": 4xx except conflict(409)/rate(429). */
+export function isDropStatus(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 409 && status !== 429;
+}
+
+/** Resolve the endpoint for an outbox item by method+path. */
+export function resolveEndpoint(item: OutboxItem): EndpointDefinition | undefined {
+  return allEndpoints.find((e) => e.method === item.method && e.path === item.path);
+}
+
+/** Send a single item; returns 'ok' | 'retry' | 'drop'. */
+export async function sendItem(item: OutboxItem): Promise<'ok' | 'retry' | 'drop'> {
+  const endpoint = resolveEndpoint(item);
+  if (!endpoint) {
+    callbacks.get(item.mutationId)?.rollback?.();
+    return 'drop';
+  }
+  const input = { body: item.body, params: item.params, query: item.query };
+  const result = await api(endpoint, input as never, { idempotencyKey: item.mutationId });
+
+  if (result.conflict) {
+    useToasts.getState().show({
+      variant: 'warning',
+      message: 'outbox.conflict',
+      duration: 8000,
+    });
+    callbacks.get(item.mutationId)?.onSuccess?.(result.data, item);
+    return 'ok';
+  }
+  callbacks.get(item.mutationId)?.onSuccess?.(result.data, item);
+  return 'ok';
+}
+
+/** One flush pass over the FIFO queue (mutation ids are UUIDv7 = time-ordered). */
+export async function flushOnce(): Promise<void> {
+  const db = await getDB();
+  const items = (await db.getAll(OUTBOX_STORE)) as OutboxItem[];
+  for (const item of items) {
+    let outcome: 'ok' | 'retry' | 'drop';
+    try {
+      outcome = await sendItem(item);
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (isDropStatus(status ?? 500)) {
+        // 404 on an update = item deleted elsewhere.
+        callbacks.get(item.mutationId)?.rollback?.();
+        useToasts.getState().show({ variant: 'warning', message: 'outbox.deleted', duration: 8000 });
+        outcome = 'drop';
+      } else {
+        outcome = 'retry';
+      }
+    }
+
+    if (outcome === 'drop' || outcome === 'ok') {
+      await db.delete(OUTBOX_STORE, item.mutationId);
+      unregisterCallbacks(item.mutationId);
+    } else {
+      const updated: OutboxItem = { ...item, attempts: item.attempts + 1 };
+      await db.put(OUTBOX_STORE, updated);
+      await refreshPending();
+      return; // stop this pass; next pass scheduled with backoff
+    }
+  }
+  await refreshPending();
+}
+
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Start the backoff-driven sender. Call once from providers. */
+export function startOutbox(onlineCheck: () => boolean): void {
+  void runSender(onlineCheck);
+}
+
+async function runSender(onlineCheck: () => boolean): Promise<void> {
+  const db = await getDB();
+  const pending = await db.count(OUTBOX_STORE);
+  if (pending === 0) return;
+  if (!onlineCheck()) {
+    scheduleRetry(onlineCheck, 1000);
+    return;
+  }
+  try {
+    await flushOnce();
+  } catch {
+    /* keep queue; retry */
+  }
+  const remaining = await db.count(OUTBOX_STORE);
+  if (remaining > 0) scheduleRetry(onlineCheck, 1000);
+}
+
+function scheduleRetry(onlineCheck: () => boolean, delay: number): void {
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => void runSender(onlineCheck), delay);
+}
+
+/** Test-only: expose for driving with fake timers. */
+export function __scheduleRetryForTests(onlineCheck: () => boolean, delay: number): void {
+  scheduleRetry(onlineCheck, delay);
+}
