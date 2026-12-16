@@ -59,8 +59,10 @@ describe('login', () => {
     const retryAfter = res.headers.get('retry-after');
     expect(retryAfter).toBeTruthy();
     expect(Number(retryAfter)).toBeGreaterThan(0);
-    const body = (await res.json()) as { error: { code: string } };
+    const body = (await res.json()) as { error: { code: string; details: { retryAfter?: number } } };
     expect(body.error.code).toBe('rate_limited');
+    // the body must carry the same retryAfter as the header (web client can't read headers)
+    expect(body.error.details.retryAfter).toBe(Number(retryAfter));
   });
 });
 
@@ -142,6 +144,43 @@ describe('me / logout', () => {
     expect(out.status).toBe(200);
     const me = await app.request('/api/v1/auth/me', { headers: cookieHeaders(s.cookie) });
     expect(me.status).toBe(401);
+  });
+});
+
+describe('profile', () => {
+  it('PATCH /auth/me updates name and avatar color; email stays read-only', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const res = await app.request('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: {
+        ...cookieHeaders(s.cookie),
+        'Content-Type': 'application/json',
+        'X-Prime-Client': 'web',
+      },
+      body: JSON.stringify({ name: 'Renamed Admin', avatarColor: 'teal' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { user: { name: string; avatarColor: string; email: string }; settings: unknown };
+    expect(body.user.name).toBe('Renamed Admin');
+    expect(body.user.avatarColor).toBe('teal');
+    expect(body.user.email).toBe(s.email);
+    expect(body.settings).toBeTruthy();
+  });
+
+  it('PATCH /auth/me rejects an invalid avatar color', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const res = await app.request('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: {
+        ...cookieHeaders(s.cookie),
+        'Content-Type': 'application/json',
+        'X-Prime-Client': 'web',
+      },
+      body: JSON.stringify({ avatarColor: 'chartreuse' }),
+    });
+    expect(res.status).toBe(422);
   });
 });
 

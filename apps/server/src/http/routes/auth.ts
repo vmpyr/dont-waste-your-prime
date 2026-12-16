@@ -5,6 +5,7 @@ import {
   login as loginEp,
   logout as logoutEp,
   me as meEp,
+  patchMe as patchMeEp,
   register as registerEp,
   inviteInfo as inviteInfoEp,
   acceptInvite as acceptInviteEp,
@@ -61,6 +62,8 @@ export function registerAuth(api: Hono, deps: Deps): void {
   });
 
   registerEndpoint(api, deps, meEp, async (ctx) => auth.meOf(deps, ctx.userId));
+
+  registerEndpoint(api, deps, patchMeEp, async (ctx, _c, input) => auth.patchMe(deps, ctx.userId, input.body));
 
   registerEndpoint(api, deps, registerEp, async (_ctx, c, input) => {
     const result = await auth.register(deps, clientIp(c), input.body, c.req.header('user-agent'));

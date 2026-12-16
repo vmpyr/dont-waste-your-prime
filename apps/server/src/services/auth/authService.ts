@@ -42,6 +42,23 @@ export async function meOf(deps: Deps, userId: string): Promise<MeResponse> {
   return { user: userToDto(user), settings };
 }
 
+/** Update own profile (name, avatar color); email is read-only. */
+export async function patchMe(
+  deps: Deps,
+  userId: string,
+  patch: { name?: string; avatarColor?: string },
+): Promise<MeResponse> {
+  const sys = systemRepos(deps.db);
+  const user = await sys.users.findById(userId);
+  if (!user) throw new ApiError('unauthenticated', 'User not found');
+  const update: Parameters<typeof sys.users.update>[1] = {};
+  if (patch.name !== undefined) update.name = patch.name;
+  if (patch.avatarColor !== undefined) update.avatarColor = patch.avatarColor;
+  const updated = (await sys.users.update(userId, update)) ?? user;
+  const settings = await repos({ db: deps.db, userId }).settings.get();
+  return { user: userToDto(updated), settings };
+}
+
 function buildMe(user: UserDomain, settings: MeResponse['settings']): MeResponse {
   return { user: userToDto(user), settings };
 }

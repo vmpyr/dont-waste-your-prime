@@ -32,6 +32,7 @@ export interface UserInsert {
 }
 
 export interface UserPatch {
+  name?: string;
   passwordHash?: string;
   role?: Role;
   status?: UserStatus;
@@ -286,6 +287,7 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       },
       update: async (id, patch) => {
         const set: Record<string, unknown> = {};
+        if (patch.name !== undefined) set.name = patch.name;
         if (patch.passwordHash !== undefined) set.password_hash = patch.passwordHash;
         if (patch.role !== undefined) set.role = patch.role;
         if (patch.status !== undefined) set.status = patch.status;

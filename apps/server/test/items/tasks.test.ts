@@ -136,6 +136,91 @@ describe('tasks', () => {
     expect(overIds).toContain(overdue.id);
   });
 
+  it('edits the completion record of a done task and recomputes duration', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { estimateMin: 60 });
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/complete`, {
+      finishedAt: Date.parse('2026-12-16T10:00:00Z'),
+      startedAt: Date.parse('2026-12-16T09:00:00Z'),
+      reflectionReason: 'underestimated',
+      reflectionText: 'took longer',
+    });
+    const edited = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: {
+        startedAt: Date.parse('2026-12-16T09:15:00Z'),
+        finishedAt: Date.parse('2026-12-16T10:30:00Z'),
+        reflectionReason: 'distracted',
+        reflectionText: 'revised',
+      },
+    });
+    expect(edited.status).toBe(200);
+    const body = edited.body as {
+      status: string;
+      completion: { startedAt: number | null; finishedAt: number | null; durationMin: number; reflectionReason: string | null; reflectionText: string };
+    };
+    expect(body.status).toBe('done');
+    expect(body.completion.startedAt).toBe(Date.parse('2026-12-16T09:15:00Z'));
+    expect(body.completion.finishedAt).toBe(Date.parse('2026-12-16T10:30:00Z'));
+    expect(body.completion.durationMin).toBe(75);
+    expect(body.completion.reflectionReason).toBe('distracted');
+    expect(body.completion.reflectionText).toBe('revised');
+    // the edit is audited
+    const detail = await api(app, s.cookie, 'GET', `/api/v1/tasks/${id}`);
+    const kinds = (detail.body as { activity: Array<{ kind: string }> }).activity.map((a) => a.kind);
+    expect(kinds).toContain('reflection_edited');
+  });
+
+  it('edits the skip reason/text of a skipped task', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/skip`, { reason: 'no_time', text: 'busy day' });
+    const edited = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { reflectionReason: 'deprioritized', reflectionText: 'moved down' },
+    });
+    expect(edited.status).toBe(200);
+    const completion = (edited.body as { completion: { reflectionReason: string | null; reflectionText: string } }).completion;
+    expect(completion.reflectionReason).toBe('deprioritized');
+    expect(completion.reflectionText).toBe('moved down');
+  });
+
+  it('rejects completion edits with 409/422 in invalid states', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    // not closed yet
+    const notClosed = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { reflectionReason: 'productive' },
+    });
+    expect(notClosed.status).toBe(409);
+    expect((notClosed.body as { error: { code: string } }).error.code).toBe('invalid_transition');
+
+    // skipped task cannot take a reflection (early/late) reason
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/skip`, { reason: 'forgot' });
+    const badReason = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { reflectionReason: 'productive' },
+    });
+    expect(badReason.status).toBe(422);
+
+    // no_reason cannot be newly assigned to a skipped task
+    const noReason = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { reflectionReason: 'no_reason' },
+    });
+    expect(noReason.status).toBe(422);
+    // but keeping an existing no_reason is fine
+    const auto = await createTask(app, s.cookie, spaceId);
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${auto.id}/skip`, { reason: 'no_reason' });
+    const edited = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${auto.id}`, {
+      completion: { reflectionReason: 'no_reason', reflectionText: 'kept' },
+    });
+    expect(edited.status).toBe(200);
+    expect((edited.body as { completion: { reflectionReason: string | null } }).completion.reflectionReason).toBe('no_reason');
+  });
+
   it('LWW conflict header on stale task patch', async () => {
     await fresh();
     const s = await setupInstance(app);

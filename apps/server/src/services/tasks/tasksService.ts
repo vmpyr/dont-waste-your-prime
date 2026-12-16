@@ -2,6 +2,9 @@ import type { Transaction } from 'kysely';
 import {
   ApiError,
   newId,
+  ReflectionReasonSchema,
+  SkipReasonSchema,
+  type CompletionEdit,
   type RecurrenceRule,
   type ReminderRule,
   type Scope,
@@ -54,7 +57,10 @@ export type TaskPatchInput = Partial<
     | 'remindersMode'
     | 'reminders'
   >
->;
+> & {
+  /** Completion-record edit; allowed only on done/skipped tasks. */
+  completion?: CompletionEdit;
+};
 
 type Repos = ReturnType<typeof repos>;
 
@@ -103,6 +109,11 @@ export async function patchTask(
   baseVersion: number | undefined,
 ): Promise<Mut<TaskDTO>> {
   const task = await loadTaskOr404(ctx, id);
+  if (patch.completion !== undefined) {
+    const updated = await editCompletion(ctx, task, patch.completion);
+    const dtoCtx = await dtoContext(ctx);
+    return lww(baseVersion, updated.version, taskToDto(updated, dtoCtx));
+  }
   const isOccurrence = task.routineId != null && (task.occurrenceDate != null || task.periodKey != null);
   if (isOccurrence && (scope === 'following' || scope === 'all')) {
     await editRoutineOccurrence(ctx, task, patch, scope);
@@ -128,6 +139,58 @@ export async function patchTask(
     newIntervals: taskIntervals(updated ?? task),
   });
   return lww(baseVersion, updated?.version ?? task.version, taskToDto(updated ?? task, dtoCtx));
+}
+
+/** Edit the completion record of a done/skipped task (drawer, any time). */
+async function editCompletion(ctx: ServiceCtx, task: TaskDomain, c: CompletionEdit): Promise<TaskDomain> {
+  if (task.status !== 'done' && task.status !== 'skipped') {
+    throw new ApiError('invalid_transition', 'Completion can only be edited on done or skipped tasks', { id: task.id });
+  }
+  const storage: TaskPatch = {};
+  if (task.status === 'done') {
+    if (c.reflectionReason != null && !ReflectionReasonSchema.safeParse(c.reflectionReason).success) {
+      throw new ApiError('validation', 'Reflection reason invalid for a done task', { value: c.reflectionReason });
+    }
+    storage.reflectionReason = c.reflectionReason ?? null;
+    if (c.startedAt !== undefined || c.finishedAt !== undefined) {
+      const startedAt = c.startedAt ?? task.actualStartAt;
+      const finishedAt = c.finishedAt ?? task.finishedAt;
+      storage.actualStartAt = startedAt;
+      storage.finishedAt = finishedAt;
+      if (startedAt != null && finishedAt != null) {
+        storage.actualDurationMin = Math.max(0, Math.round((finishedAt - startedAt) / 60000));
+      }
+    }
+  } else {
+    if (c.reflectionReason != null) {
+      if (!SkipReasonSchema.safeParse(c.reflectionReason).success) {
+        throw new ApiError('validation', 'Skip reason invalid for a skipped task', { value: c.reflectionReason });
+      }
+      if (c.reflectionReason === 'no_reason' && task.reflectionReason !== 'no_reason') {
+        throw new ApiError('validation', 'no_reason can only be kept, not newly assigned', {});
+      }
+    }
+    storage.reflectionReason = c.reflectionReason ?? null;
+  }
+  if (c.reflectionText !== undefined) storage.reflectionText = c.reflectionText;
+
+  const oldIntervals = taskIntervals(task);
+  const updated = await ctx.db.transaction().execute(async (trx) => {
+    const r = repos({ db: trx, userId: ctx.userId });
+    const row = await r.tasks.update(task.id, storage);
+    if (row) {
+      await r.taskActivity.append({
+        taskId: task.id,
+        at: ctx.clock.now(),
+        kind: 'reflection_edited',
+        data: { finishedAt: c.finishedAt ?? task.finishedAt ?? null },
+      });
+    }
+    return row;
+  });
+  if (!updated) throw new ApiError('not_found', 'Task not found');
+  await itemHooks.onItemChanged(ctx, { ref: taskRef(task.id), oldIntervals, newIntervals: taskIntervals(updated) });
+  return updated;
 }
 
 export async function deleteTask(ctx: ServiceCtx, id: string, scope: Scope | undefined): Promise<{ ok: true }> {
