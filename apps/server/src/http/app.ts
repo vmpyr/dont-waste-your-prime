@@ -8,6 +8,7 @@ import { requestLogger } from './middleware/logger.ts';
 import { securityHeaders } from './middleware/security.ts';
 import { errorResponse } from './middleware/error.ts';
 import { routeModules } from './routes/index.ts';
+import { registerIcsPublic } from './routes/ics.ts';
 import { mountStatic } from './static.ts';
 
 /**
@@ -42,6 +43,9 @@ export function createApp(deps: Deps): Hono {
   });
   app.onError((err, c) => errorResponse(c, err, deps.logger));
   app.route('/api/v1', api);
+
+  // Public ICS capability feed, outside /api/v1.
+  registerIcsPublic(app, deps);
 
   const webDist =
     process.env.PRIME_WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
