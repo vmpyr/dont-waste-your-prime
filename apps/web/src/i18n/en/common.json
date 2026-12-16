@@ -1,5 +1,68 @@
 {
   "app": {
     "name": "Prime"
+  },
+  "shell": {
+    "toggleSidebar": "Toggle sidebar",
+    "today": "Today",
+    "previous": "Previous period",
+    "next": "Next period",
+    "quickAdd": "Add task, event…",
+    "notifications": "Notifications",
+    "offline": "You're offline — changes will sync when you reconnect",
+    "offlinePending": " · {{count}} changes pending",
+    "view": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "agenda": "Agenda"
+    },
+    "menu": {
+      "settings": "Settings",
+      "admin": "Admin",
+      "reports": "Reports",
+      "shortcuts": "Shortcuts",
+      "source": "Source code",
+      "signout": "Sign out"
+    },
+    "nav": {
+      "calendar": "Calendar",
+      "backlog": "Backlog",
+      "upcoming": "Upcoming",
+      "more": "More"
+    }
+  },
+  "ui": {
+    "markdown": {
+      "edit": "Edit",
+      "preview": "Preview"
+    }
+  },
+  "commands": {
+    "toggle.sidebar": "Toggle sidebar",
+    "nav.calendar": "Go to calendar",
+    "nav.today": "Go to today",
+    "nav.prev": "Previous period",
+    "nav.next": "Next period",
+    "view.day": "Day view",
+    "view.week": "Week view",
+    "view.month": "Month view",
+    "view.agenda": "Agenda view",
+    "view.night": "Toggle night strip",
+    "overlay.break": "Toggle learned-break overlay",
+    "shortcuts.sheet": "Shortcuts",
+    "palette.open": "Command palette",
+    "quickadd.open": "Quick add",
+    "edit.undo": "Undo",
+    "theme.cycle": "Cycle theme"
+  },
+  "actions": {
+    "couldNotSave": "Couldn't save · Retry",
+    "needsConnection": "Needs a connection",
+    "undo": "Undo"
+  },
+  "outbox": {
+    "conflict": "Your offline change replaced a newer edit",
+    "deleted": "Item was deleted on another device"
   }
 }
