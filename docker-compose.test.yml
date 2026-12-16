@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: postgres:19
+    ports:
+      - '54329:5432'
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: prime_test
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d prime_test']
+      interval: 5s
+      timeout: 3s
+      retries: 10

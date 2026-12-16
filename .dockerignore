@@ -1,0 +1,16 @@
+node_modules/
+**/node_modules/
+.git/
+.direnv/
+.data/
+.env
+.env.*
+*.log
+design/
+playwright-report/
+test-results/
+blob-report/
+dev-dist/
+coverage/
+.turbo/
+*.tsbuildinfo
