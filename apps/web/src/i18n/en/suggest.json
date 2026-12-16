@@ -1,0 +1,100 @@
+{
+  "command": {
+    "planWeek": "Plan week",
+    "planDay": "Plan day",
+    "suggest": "Suggest slots"
+  },
+  "quality": {
+    "best": "Best",
+    "good": "Good",
+    "ok": "OK",
+    "poor": "Poor"
+  },
+  "reason": {
+    "before_deadline": "Before deadline {{day}}",
+    "target_deficit": "{{name}} −{{hours}} vs target",
+    "preferred_window": "Preferred window",
+    "productive_time": "Your productive hours",
+    "near_break": "Near learned break",
+    "fits_gap": "Fits between items"
+  },
+  "unfit": {
+    "no_slot_before_deadline": "No slot before the deadline",
+    "no_free_slot": "No free slot",
+    "too_long": "No single free span is long enough"
+  },
+  "popover": {
+    "title": "Best times for {{title}}",
+    "duration": "· {{duration}}",
+    "close": "Close",
+    "pickOnCalendar": "Pick on calendar",
+    "placeManually": "Place manually",
+    "planWeek": "Plan whole week",
+    "showAfterDeadline": "Show slots after deadline",
+    "neverHere": "Never here",
+    "emptyTitle": "No free {{duration}} slot before the deadline ({{day}})",
+    "emptyHint": "Showing the closest alternatives instead.",
+    "emptyGenericTitle": "No free {{duration}} slot right now",
+    "emptyGenericHint": "Try a shorter duration or free up some time.",
+    "placed": "Scheduled {{day}} {{time}}",
+    "undo": "Undo",
+    "offline": "Needs a connection to find the best times",
+    "error": "Couldn't load suggestions",
+    "retry": "Retry",
+    "conflict": "Conflict"
+  },
+  "drag": {
+    "quality": {
+      "good": "Good",
+      "ok": "OK",
+      "poor": "Poor",
+      "break": "Break",
+      "blocked": "Blocked"
+    },
+    "legend": {
+      "good": "Good",
+      "ok": "OK",
+      "poor": "Poor",
+      "break": "Break",
+      "blocked": "Blocked"
+    }
+  },
+  "plan": {
+    "title": "Planning {{range}}",
+    "count_one": "{{count}} proposal",
+    "count_other": "{{count}} proposals",
+    "cancel": "Cancel",
+    "acceptSelected": "Accept selected ({{count}})",
+    "acceptAll": "Accept all",
+    "accept": "Accept",
+    "reject": "Reject",
+    "options": "Planning options",
+    "onlyHighPriority": "Include: P1–P2 only",
+    "onlyDeadlines": "Only before deadlines",
+    "proposals": "Proposals",
+    "backlog": "Backlog",
+    "routines": "Routines",
+    "notThisTime": "Not this time",
+    "neverHere": "Never here — it's a break",
+    "undo": "Undo",
+    "rejected": "rejected",
+    "empty": "Your backlog is empty and routines are placed",
+    "computing": "Finding good slots…",
+    "unfitCount_one": "{{count}} task couldn't fit",
+    "unfitCount_other": "{{count}} tasks couldn't fit",
+    "accepted_one": "Planned {{count}} task",
+    "accepted_other": "Planned {{count}} tasks",
+    "move": "Move",
+    "moveTitle": "Move {{title}}",
+    "date": "Date",
+    "start": "Start",
+    "apply": "Apply",
+    "conflict": "Conflict"
+  },
+  "ghost": {
+    "suggested": "Suggested"
+  },
+  "daySection": {
+    "today": "Today"
+  }
+}
