@@ -8,9 +8,9 @@ import {
   type TaskStatus,
   type TemplateValues,
 } from '@prime/contracts';
-import type { InsertObject, Selectable } from 'kysely';
+import { sql, type InsertObject, type Selectable } from 'kysely';
 import type { Database, TasksTable } from '../db/schema.ts';
-import { bi, newRowId, nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
+import { bi, newRowId, nowMs, parseJson, serializeJson, type Executor, type ScopedCtx } from './mappers.ts';
 
 export interface TaskDomain {
   id: string;
@@ -51,6 +51,8 @@ export interface TaskDomain {
 }
 
 export interface TaskInsert {
+  /** Client-generated id (creates are offline-safe). */
+  id?: string;
   spaceId: string;
   projectId?: string | null;
   title: string;
@@ -83,7 +85,7 @@ export interface TaskInsert {
   completedAt?: number | null;
 }
 
-export type TaskPatch = Partial<Omit<TaskInsert, 'title' | 'spaceId'>>;
+export type TaskPatch = Partial<TaskInsert>;
 
 export interface TaskRange {
   from: number;
@@ -92,6 +94,8 @@ export interface TaskRange {
 
 export interface TasksRepo {
   find(id: string): Promise<TaskDomain | null>;
+  /** Find a row even when soft-deleted (restore flow). */
+  findIncludingDeleted(id: string): Promise<TaskDomain | null>;
   /** Non-deleted tasks ordered by createdAt desc (id desc tiebreak). */
   list(): Promise<TaskDomain[]>;
   listByIds(ids: string[]): Promise<TaskDomain[]>;
@@ -106,13 +110,33 @@ export interface TasksRepo {
   /** All rows for a routine (incl. soft-deleted) — for materialize conflict checks. */
   listAllByRoutine(routineId: string): Promise<TaskDomain[]>;
   insert(data: TaskInsert): Promise<TaskDomain>;
-  /** Upsert used by routine materialization — no-op on conflict. */
-  insertOccurrence(data: TaskInsert): Promise<void>;
+  /** Upsert used by routine materialization — returns null on conflict (row exists). */
+  insertOccurrence(data: TaskInsert): Promise<TaskDomain | null>;
   update(id: string, patch: TaskPatch): Promise<TaskDomain | null>;
   softDelete(id: string): Promise<void>;
   restore(id: string): Promise<void>;
   /** Set updated_at + bump version (for a touch that mutates no business column). */
   bumpVersion(id: string): Promise<void>;
+  /** Case-insensitive title search for the palette (max 20). */
+  searchByTitle(q: string, limit: number): Promise<TaskDomain[]>;
+  /** Hard-delete every occurrence of a routine (permanent routine delete). */
+  hardDeleteByRoutine(routineId: string): Promise<void>;
+  /**
+   * Hard-delete future untouched occurrences: occurrence_date >= fromDate
+   * (or period_key >= fromPeriodKey), scheduled/unscheduled, not detached, no
+   * time entries, and either unplaced or starting after `now`.
+   */
+  deleteFutureOccurrences(routineId: string, fromDate: string, fromPeriodKey: string, now: number): Promise<number>;
+  /** Same filter as deleteFutureOccurrences but soft-deletes (scope deletes). */
+  softDeleteFuture(routineId: string, fromDate: string, fromPeriodKey: string): Promise<number>;
+  /** Propagate non-schedule field changes to future non-detached occurrences. */
+  updateFutureOccurrences(
+    routineId: string,
+    fromDate: string,
+    fromPeriodKey: string,
+    now: number,
+    patch: TaskPatch,
+  ): Promise<number>;
 }
 
 function taskRow(r: Selectable<TasksTable>): TaskDomain {
@@ -158,7 +182,7 @@ function taskRow(r: Selectable<TasksTable>): TaskDomain {
 function rowValues(data: TaskInsert, userId: string): InsertObject<Database, 'tasks'> {
   const t = TaskStatusSchema.parse(data.status ?? 'unscheduled');
   return {
-    id: newRowId(),
+    id: data.id ?? newRowId(),
     user_id: userId,
     space_id: data.spaceId,
     project_id: data.projectId ?? null,
@@ -198,6 +222,8 @@ function rowValues(data: TaskInsert, userId: string): InsertObject<Database, 'ta
 
 function patchValues(patch: TaskPatch): Record<string, unknown> {
   const set: Record<string, unknown> = { updated_at: nowMs() };
+  if (patch.title !== undefined) set.title = patch.title;
+  if (patch.spaceId !== undefined) set.space_id = patch.spaceId;
   if (patch.projectId !== undefined) set.project_id = patch.projectId;
   if (patch.notesMd !== undefined) set.notes_md = patch.notesMd;
   if (patch.templateValues !== undefined) set.template_values = serializeJson(patch.templateValues);
@@ -239,6 +265,15 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
         .where('user_id', '=', userId)
         .where('id', '=', id)
         .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      return r ? taskRow(r) : null;
+    },
+    findIncludingDeleted: async (id) => {
+      const r = await db
+        .selectFrom('tasks')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('id', '=', id)
         .executeTakeFirst();
       return r ? taskRow(r) : null;
     },
@@ -347,11 +382,13 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
       return taskRow(row);
     },
     insertOccurrence: async (data) => {
-      await db
+      const row = await db
         .insertInto('tasks')
         .values(rowValues(data, userId))
         .onConflict((oc) => oc.doNothing())
-        .execute();
+        .returningAll()
+        .executeTakeFirst();
+      return row ? taskRow(row) : null;
     },
     update: async (id, patch) => {
       const row = await db
@@ -387,5 +424,83 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
         .where('id', '=', id)
         .execute();
     },
+    searchByTitle: async (q, limit) => {
+      const rows = await db
+        .selectFrom('tasks')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('deleted_at', 'is', null)
+        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .orderBy('title', 'asc')
+        .limit(limit)
+        .execute();
+      return rows.map(taskRow);
+    },
+    hardDeleteByRoutine: async (routineId) => {
+      await db.deleteFrom('tasks').where('user_id', '=', userId).where('routine_id', '=', routineId).execute();
+    },
+    deleteFutureOccurrences: async (routineId, fromDate, fromPeriodKey, now) => {
+      const ids = await futureOccurrenceIds(db, userId, routineId, fromDate, fromPeriodKey, now);
+      if (ids.length > 0) {
+        await db.deleteFrom('tasks').where('user_id', '=', userId).where('id', 'in', ids).execute();
+      }
+      return ids.length;
+    },
+    softDeleteFuture: async (routineId, fromDate, fromPeriodKey) => {
+      const ids = await futureOccurrenceIds(db, userId, routineId, fromDate, fromPeriodKey, Number.MAX_SAFE_INTEGER);
+      if (ids.length > 0) {
+        await db
+          .updateTable('tasks')
+          .set({ deleted_at: nowMs(), updated_at: nowMs(), version: (eb) => eb('version', '+', 1) })
+          .where('user_id', '=', userId)
+          .where('id', 'in', ids)
+          .execute();
+      }
+      return ids.length;
+    },
+    updateFutureOccurrences: async (routineId, fromDate, fromPeriodKey, now, patch) => {
+      const ids = await futureOccurrenceIds(db, userId, routineId, fromDate, fromPeriodKey, now);
+      if (ids.length === 0) return 0;
+      const set: Record<string, unknown> = patchValues(patch);
+      await db
+        .updateTable('tasks')
+        .set({ ...set, version: (eb) => eb('version', '+', 1) })
+        .where('user_id', '=', userId)
+        .where('id', 'in', ids)
+        .execute();
+      return ids.length;
+    },
   };
+}
+
+/** Ids of future non-detached occurrences matching the edit/delete filter. */
+async function futureOccurrenceIds(
+  db: Executor,
+  userId: string,
+  routineId: string,
+  fromDate: string,
+  fromPeriodKey: string,
+  now: number,
+): Promise<string[]> {
+  const [rows, withEntries] = await Promise.all([
+    db
+      .selectFrom('tasks')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('routine_id', '=', routineId)
+      .where('deleted_at', 'is', null)
+      .where('detached', '=', 0)
+      .where('status', 'in', ['scheduled', 'unscheduled'])
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('occurrence_date', 'is not', null), eb('occurrence_date', '>=', fromDate)]),
+          eb.and([eb('period_key', 'is not', null), eb('period_key', '>=', fromPeriodKey)]),
+        ]),
+      )
+      .where((eb) => eb.or([eb('start_at', 'is', null), eb('start_at', '>', now)]))
+      .execute(),
+    db.selectFrom('time_entries').select('task_id').where('user_id', '=', userId).where('deleted_at', 'is', null).execute(),
+  ]);
+  const entryIds = new Set(withEntries.map((r) => r.task_id));
+  return rows.map((r) => r.id).filter((id) => !entryIds.has(id));
 }

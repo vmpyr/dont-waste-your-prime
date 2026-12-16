@@ -6,7 +6,7 @@ import {
   type ScheduleSegment,
   type TemplateField,
 } from '@prime/contracts';
-import type { InsertObject, Selectable } from 'kysely';
+import { sql, type InsertObject, type Selectable } from 'kysely';
 import type { Database, RoutinesTable } from '../db/schema.ts';
 import { newRowId, nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
 
@@ -48,6 +48,7 @@ export interface RoutineInsert {
 }
 
 export interface RoutinePatch {
+  spaceId?: string;
   projectId?: string | null;
   title?: string;
   mode?: 'fixed' | 'flexible';
@@ -65,6 +66,8 @@ export interface RoutinePatch {
 export interface RoutinesRepo {
   find(id: string): Promise<RoutineDomain | null>;
   list(): Promise<RoutineDomain[]>;
+  /** Case-insensitive title search for the palette (max 20). */
+  searchByTitle(q: string, limit: number): Promise<RoutineDomain[]>;
   insert(data: RoutineInsert): Promise<RoutineDomain>;
   update(id: string, patch: RoutinePatch): Promise<RoutineDomain | null>;
   softDelete(id: string): Promise<void>;
@@ -119,6 +122,7 @@ function routineValues(data: RoutineInsert, userId: string): InsertObject<Databa
 
 function routinePatchValues(patch: RoutinePatch): Record<string, unknown> {
   const set: Record<string, unknown> = { updated_at: nowMs() };
+  if (patch.spaceId !== undefined) set.space_id = patch.spaceId;
   if (patch.projectId !== undefined) set.project_id = patch.projectId;
   if (patch.title !== undefined) set.title = patch.title;
   if (patch.mode !== undefined) set.mode = patch.mode;
@@ -154,6 +158,18 @@ export function routinesRepo(ctx: ScopedCtx): RoutinesRepo {
         .where('user_id', '=', userId)
         .where('deleted_at', 'is', null)
         .orderBy('created_at', 'desc')
+        .execute();
+      return rows.map(routineRow);
+    },
+    searchByTitle: async (q, limit) => {
+      const rows = await db
+        .selectFrom('routines')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('deleted_at', 'is', null)
+        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .orderBy('title', 'asc')
+        .limit(limit)
         .execute();
       return rows.map(routineRow);
     },

@@ -45,6 +45,8 @@ export interface ReminderInstanceInsert {
 export interface ReminderInstancesRepo {
   listForItem(itemKind: 'task' | 'event', itemId: string): Promise<ReminderInstanceDomain[]>;
   listPending(): Promise<ReminderInstanceDomain[]>;
+  /** Future reminder rows with fire_at in [from, to) (upcoming panel). */
+  listByFireRange(from: number, to: number): Promise<ReminderInstanceDomain[]>;
   find(id: string): Promise<ReminderInstanceDomain | null>;
   insert(instance: ReminderInstanceInsert): Promise<ReminderInstanceDomain>;
   insertMany(instances: ReminderInstanceInsert[]): Promise<void>;
@@ -166,12 +168,22 @@ export interface NotificationInsert {
   occurrenceKey?: string | null;
 }
 
+export interface NotificationCursor {
+  /** createdAt of the last returned row — strict-less paging on (created_at, id). */
+  createdAt: number;
+  id: string;
+}
+
 export interface NotificationsRepo {
   list(limit?: number): Promise<NotificationDomain[]>;
+  /** Cursor page, ordered (created_at desc, id desc); returns up to limit+1 rows. */
+  listPage(cursor: NotificationCursor | null, limit: number): Promise<NotificationDomain[]>;
   find(id: string): Promise<NotificationDomain | null>;
   insert(notification: NotificationInsert): Promise<NotificationDomain>;
   markRead(id: string, at: number): Promise<void>;
   markAllRead(at: number): Promise<void>;
+  /** Delete rows created before `before` (cleanup job). */
+  purge(before: number): Promise<void>;
 }
 
 function notificationRow(r: Selectable<NotificationsTable>): NotificationDomain {
@@ -208,6 +220,18 @@ export function reminderInstancesRepo(ctx: ScopedCtx): ReminderInstancesRepo {
         .selectAll()
         .where('user_id', '=', userId)
         .where('status', '=', 'pending')
+        .orderBy('fire_at', 'asc')
+        .execute();
+      return rows.map(reminderRow);
+    },
+    listByFireRange: async (from, to) => {
+      const rows = await db
+        .selectFrom('reminder_instances')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('status', '=', 'pending')
+        .where('fire_at', '>=', from)
+        .where('fire_at', '<', to)
         .orderBy('fire_at', 'asc')
         .execute();
       return rows.map(reminderRow);
@@ -350,6 +374,23 @@ export function notificationsRepo(ctx: ScopedCtx): NotificationsRepo {
         .execute();
       return rows.map(notificationRow);
     },
+    listPage: async (cursor, limit) => {
+      let q = db.selectFrom('notifications').selectAll().where('user_id', '=', userId);
+      if (cursor) {
+        q = q.where((eb) =>
+          eb.or([
+            eb('created_at', '<', cursor.createdAt),
+            eb.and([eb('created_at', '=', cursor.createdAt), eb('id', '<', cursor.id)]),
+          ]),
+        );
+      }
+      const rows = await q
+        .orderBy('created_at', 'desc')
+        .orderBy('id', 'desc')
+        .limit(limit + 1)
+        .execute();
+      return rows.map(notificationRow);
+    },
     find: async (id) => {
       const r = await db
         .selectFrom('notifications')
@@ -393,6 +434,13 @@ export function notificationsRepo(ctx: ScopedCtx): NotificationsRepo {
         .set({ read_at: at })
         .where('user_id', '=', userId)
         .where('read_at', 'is', null)
+        .execute();
+    },
+    purge: async (before) => {
+      await db
+        .deleteFrom('notifications')
+        .where('user_id', '=', userId)
+        .where('created_at', '<', before)
         .execute();
     },
   };

@@ -80,6 +80,8 @@ export interface TimeEntriesRepo {
   listForTask(taskId: string): Promise<TimeEntryDomain[]>;
   /** The single running timer (end_at IS NULL) for the user — or null. */
   runningTimer(): Promise<TimeEntryDomain | null>;
+  /** Entries overlapping [from, to): started before `to` and ended after `from` (or still open). */
+  listByRange(from: number, to: number): Promise<TimeEntryDomain[]>;
   insert(entry: TimeEntryInsert): Promise<TimeEntryDomain>;
   update(id: string, patch: TimeEntryPatch): Promise<TimeEntryDomain | null>;
   softDelete(id: string): Promise<void>;
@@ -150,6 +152,18 @@ export function timeEntriesRepo(ctx: ScopedCtx): TimeEntriesRepo {
         .where('deleted_at', 'is', null)
         .executeTakeFirst();
       return r ? timeEntryRow(r) : null;
+    },
+    listByRange: async (from, to) => {
+      const rows = await db
+        .selectFrom('time_entries')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('deleted_at', 'is', null)
+        .where('start_at', '<', to)
+        .where((eb) => eb.or([eb('end_at', 'is', null), eb('end_at', '>', from)]))
+        .orderBy('start_at', 'asc')
+        .execute();
+      return rows.map(timeEntryRow);
     },
     insert: async (entry) => {
       const row = await db

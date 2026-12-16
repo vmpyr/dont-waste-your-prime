@@ -2,9 +2,16 @@ import { UserSettingsSchema, type UserSettings } from '@prime/contracts';
 import type { UserSettingsTable } from '../db/schema.ts';
 import { nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
 
+export interface SettingsRowMeta {
+  settings: UserSettings;
+  version: number;
+}
+
 export interface SettingsRepo {
   /** Parsed+validated settings for the user (never null after setup). */
   get(): Promise<UserSettings>;
+  /** Settings plus the stored version (for LWW checks); null when no row yet. */
+  getWithMeta(): Promise<SettingsRowMeta | null>;
   /** Persist a full settings object, bumping updated_at/version. */
   update(settings: UserSettings): Promise<UserSettings>;
 }
@@ -19,6 +26,16 @@ export function settingsRepo(ctx: ScopedCtx): SettingsRepo {
         .where('user_id', '=', userId)
         .executeTakeFirst();
       return row ? parseJson(row.data, UserSettingsSchema) : UserSettingsSchema.parse({});
+    },
+    async getWithMeta() {
+      const row = await db
+        .selectFrom('user_settings')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .executeTakeFirst();
+      return row
+        ? { settings: parseJson(row.data, UserSettingsSchema), version: row.version }
+        : null;
     },
     async update(settings: UserSettings): Promise<UserSettings> {
       const existing = await db

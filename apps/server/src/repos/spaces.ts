@@ -36,6 +36,8 @@ export interface SpaceDomain {
 }
 
 export interface SpaceInsert {
+  /** Client-generated id (creates are offline-safe). */
+  id?: string;
   kind: SpaceKind;
   name: string;
   color: PaletteColor;
@@ -77,6 +79,8 @@ export interface ProjectDomain {
 }
 
 export interface ProjectInsert {
+  /** Client-generated id (creates are offline-safe). */
+  id?: string;
   spaceId: string;
   name: string;
   color: PaletteColor;
@@ -105,6 +109,8 @@ export interface SpacesRepo {
   update(id: string, patch: SpacePatch): Promise<SpaceDomain | null>;
   softDelete(id: string): Promise<void>;
   restore(id: string): Promise<void>;
+  /** Permanent delete — children cascade via spaces.id FKs (space delete). */
+  hardDelete(id: string): Promise<void>;
   projects(): ProjectRepo;
 }
 
@@ -201,7 +207,7 @@ export function spacesRepo(ctx: ScopedCtx): SpacesRepo {
       const row = await db
         .insertInto('projects')
         .values({
-          id: newRowId(),
+          id: data.id ?? newRowId(),
           user_id: userId,
           space_id: data.spaceId,
           name: data.name,
@@ -282,7 +288,7 @@ export function spacesRepo(ctx: ScopedCtx): SpacesRepo {
       const row = await db
         .insertInto('spaces')
         .values({
-          id: newRowId(),
+          id: data.id ?? newRowId(),
           user_id: userId,
           kind: data.kind,
           name: data.name,
@@ -319,6 +325,9 @@ export function spacesRepo(ctx: ScopedCtx): SpacesRepo {
         .where('user_id', '=', userId)
         .where('id', '=', id)
         .execute();
+    },
+    hardDelete: async (id: string): Promise<void> => {
+      await db.deleteFrom('spaces').where('user_id', '=', userId).where('id', '=', id).execute();
     },
     projects: () => project,
   };

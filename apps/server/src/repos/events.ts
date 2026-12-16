@@ -6,7 +6,7 @@ import {
   type RecurrenceRule,
   type ReminderRule,
 } from '@prime/contracts';
-import type { InsertObject, Selectable } from 'kysely';
+import { sql, type InsertObject, type Selectable } from 'kysely';
 import type { Database, EventOverridesTable, EventsTable } from '../db/schema.ts';
 import { bi, newRowId, nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
 
@@ -40,6 +40,8 @@ export interface EventDomain {
 }
 
 export interface EventInsert {
+  /** Client-generated id (creates are offline-safe). */
+  id?: string;
   spaceId: string;
   projectId?: string | null;
   title: string;
@@ -63,9 +65,7 @@ export interface EventInsert {
   seriesParentId?: string | null;
 }
 
-export type EventPatch = Partial<
-  Omit<EventInsert, 'title' | 'spaceId'>
->;
+export type EventPatch = Partial<EventInsert>;
 
 export interface EventOverrideDomain {
   id: string;
@@ -95,6 +95,10 @@ export interface EventsRepo {
   find(id: string): Promise<EventDomain | null>;
   list(): Promise<EventDomain[]>;
   listByIds(ids: string[]): Promise<EventDomain[]>;
+  /** Direct children of a split series (series_parent_id = id), non-deleted. */
+  listBySeriesParent(parentId: string): Promise<EventDomain[]>;
+  /** Case-insensitive title search for the palette (max 20). */
+  searchByTitle(q: string, limit: number): Promise<EventDomain[]>;
   insert(data: EventInsert): Promise<EventDomain>;
   update(id: string, patch: EventPatch): Promise<EventDomain | null>;
   softDelete(id: string): Promise<void>;
@@ -159,7 +163,7 @@ function overrideRow(r: Selectable<EventOverridesTable>): EventOverrideDomain {
 
 function eventValues(data: EventInsert, userId: string): InsertObject<Database, 'events'> {
   return {
-    id: newRowId(),
+    id: data.id ?? newRowId(),
     user_id: userId,
     space_id: data.spaceId,
     project_id: data.projectId ?? null,
@@ -190,7 +194,9 @@ function eventValues(data: EventInsert, userId: string): InsertObject<Database, 
 
 function eventPatchValues(patch: EventPatch): Record<string, unknown> {
   const set: Record<string, unknown> = { updated_at: nowMs() };
+  if (patch.spaceId !== undefined) set.space_id = patch.spaceId;
   if (patch.projectId !== undefined) set.project_id = patch.projectId;
+  if (patch.title !== undefined) set.title = patch.title;
   if (patch.notesMd !== undefined) set.notes_md = patch.notesMd;
   if (patch.allDay !== undefined) set.all_day = bi(patch.allDay);
   if (patch.floating !== undefined) set.floating = bi(patch.floating);
@@ -342,6 +348,28 @@ export function eventsRepo(ctx: ScopedCtx): EventsRepo {
         .where('user_id', '=', userId)
         .where('deleted_at', 'is', null)
         .where('id', 'in', ids)
+        .execute();
+      return rows.map(eventRow);
+    },
+    listBySeriesParent: async (parentId) => {
+      const rows = await db
+        .selectFrom('events')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('series_parent_id', '=', parentId)
+        .where('deleted_at', 'is', null)
+        .execute();
+      return rows.map(eventRow);
+    },
+    searchByTitle: async (q, limit) => {
+      const rows = await db
+        .selectFrom('events')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('deleted_at', 'is', null)
+        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .orderBy('title', 'asc')
+        .limit(limit)
         .execute();
       return rows.map(eventRow);
     },

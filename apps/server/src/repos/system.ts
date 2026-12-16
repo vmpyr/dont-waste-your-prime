@@ -188,11 +188,15 @@ export interface SystemRepos {
     insert(invite: InviteInsert): Promise<InviteDomain>;
     update(id: string, patch: Partial<Pick<InviteDomain, 'usedAt' | 'usedBy' | 'revokedAt' | 'expiresAt'>>): Promise<InviteDomain | null>;
     delete(id: string): Promise<void>;
+    /** Delete unused invites expired before `now` (cleanup job). */
+    purgeExpired(now: number): Promise<void>;
   };
   passwordResets: {
     findByTokenHash(hash: string): Promise<PasswordResetDomain | null>;
     insert(reset: PasswordResetInsert): Promise<PasswordResetDomain>;
     markUsed(id: string, at: number): Promise<void>;
+    /** Delete expired resets (cleanup job). */
+    purgeExpired(now: number): Promise<void>;
   };
   apiTokens: {
     findByTokenHash(hash: string): Promise<ApiTokenDomain | null>;
@@ -215,6 +219,14 @@ export interface SystemRepos {
   /** Job-wide scans (not user-scoped). */
   dueReminders(now: number, limit?: number): Promise<DueReminder[]>;
   occurrencesToAutoSkip(now: number, limit?: number): Promise<DueOccurrence[]>;
+  /** Routine occurrences + recurring events across all users (reminders.extend). */
+  listRecurringReminderTargets(limit?: number): Promise<{ userId: string; kind: 'task' | 'event'; itemId: string }[]>;
+  notifications: {
+    /** Delete rows created before `before` across all users (cleanup job). */
+    purgeOld(before: number): Promise<void>;
+  };
+  /** Cleanup — hard-purge soft-deleted user rows across all tables. */
+  purgeSoftDeleted(before: number): Promise<void>;
 }
 
 export function systemRepos(db: Kysely<Database>): SystemRepos {
@@ -383,6 +395,15 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       delete: async (id) => {
         await db.deleteFrom('invites').where('id', '=', id).execute();
       },
+      purgeExpired: async (now) => {
+        await db
+          .deleteFrom('invites')
+          .where('expires_at', 'is not', null)
+          .where('expires_at', '<', now)
+          .where('used_at', 'is', null)
+          .where('revoked_at', 'is', null)
+          .execute();
+      },
     },
     passwordResets: {
       findByTokenHash: async (hash) => {
@@ -412,6 +433,13 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       },
       markUsed: async (id, at) => {
         await db.updateTable('password_resets').set({ used_at: at }).where('id', '=', id).execute();
+      },
+      purgeExpired: async (now) => {
+        await db
+          .deleteFrom('password_resets')
+          .where('expires_at', '<', now)
+          .where('used_at', 'is', null)
+          .execute();
       },
     },
     apiTokens: {
@@ -562,15 +590,37 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         .select(['id', 'user_id', 'end_at'])
         .where('status', '=', 'scheduled')
         .where('deleted_at', 'is', null)
-        .where('end_at', 'is', null)
+        .where('end_at', 'is not', null)
         .limit(limit)
         .execute();
-      // end_at null can't be auto-skipped; the autoSkip job computes the exact
-      // window from settings (end_at + grace + autoSkipAfter). Return tasks
-      // whose end_at is in the past for the job to refine.
+      // The auto-skip job refines the exact window from user settings
+      // (end_at + grace + autoSkipAfter); here we only need candidates whose
+      // end_at is already in the past.
       return rows
         .filter((r): r is typeof r & { end_at: number } => r.end_at != null && r.end_at < now)
         .map((r) => ({ taskId: r.id, userId: r.user_id, endAt: r.end_at }));
+    },
+    listRecurringReminderTargets: async (limit = 1000) => {
+      const [tasks, events] = await Promise.all([
+        db
+          .selectFrom('tasks')
+          .select(['user_id', 'id'])
+          .where('routine_id', 'is not', null)
+          .where('deleted_at', 'is', null)
+          .limit(limit)
+          .execute(),
+        db
+          .selectFrom('events')
+          .select(['user_id', 'id'])
+          .where('recurrence', 'is not', null)
+          .where('deleted_at', 'is', null)
+          .limit(limit)
+          .execute(),
+      ]);
+      return [
+        ...tasks.map((t) => ({ userId: t.user_id, kind: 'task' as const, itemId: t.id })),
+        ...events.map((e) => ({ userId: e.user_id, kind: 'event' as const, itemId: e.id })),
+      ];
     },
     appliedMutations: {
       get: async (userId, mutationId) => {
@@ -591,6 +641,27 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       purge: async (before) => {
         await db.deleteFrom('applied_mutations').where('applied_at', '<', before).execute();
       },
+    },
+    notifications: {
+      purgeOld: async (before) => {
+        await db.deleteFrom('notifications').where('created_at', '<', before).execute();
+      },
+    },
+    purgeSoftDeleted: async (before) => {
+      const tables = [
+        'tasks',
+        'events',
+        'routines',
+        'spaces',
+        'projects',
+        'time_entries',
+        'blocks',
+        'weekly_reports',
+        'notification_channels',
+      ] as const;
+      for (const table of tables) {
+        await db.deleteFrom(table).where('deleted_at', 'is not', null).where('deleted_at', '<', before).execute();
+      }
     },
   };
 }
