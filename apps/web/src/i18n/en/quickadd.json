@@ -1,0 +1,27 @@
+{
+  "title": "Quick add",
+  "placeholder": "Add a task, event or routine…",
+  "kind": {
+    "task": "Task",
+    "event": "Event",
+    "routine": "Routine"
+  },
+  "typeHint": "Type is detected from the syntax — you can override.",
+  "dueChip": "Due {{day}}",
+  "datetimeChip": "{{day}} {{time}}",
+  "reminderChip": "Reminder {{offset}} before",
+  "recur": {
+    "daily": "Daily",
+    "weekdays": "Weekdays",
+    "weekly": "Weekly {{days}}"
+  },
+  "syntax": "Syntax",
+  "syntaxSample": "#space  !p1  due:fri  45m  ^1h  *daily",
+  "syntaxDetail": "#space/project · !p1–p4 · due:<date> · 45m / 1h30m · ^1h reminder · *daily / *mon,wed routine · tmrw, thu 14:00",
+  "needsRoutineEditor": "This needs the routine editor",
+  "openRoutineEditor": "Open in routine editor",
+  "openFullEditor": "Open full editor",
+  "add": "Add",
+  "shiftEnter": "⇧⏎",
+  "enter": "⏎"
+}
