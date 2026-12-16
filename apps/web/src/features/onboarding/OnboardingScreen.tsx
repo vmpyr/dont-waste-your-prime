@@ -1,4 +1,252 @@
-// Placeholder — owned by the onboarding feature. Overwritten later.
+// Onboarding wizard: 5 skippable steps → finish sets onboardingDone and
+// creates the starter spaces/projects/channels picked along the way.
+import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import {
+  ApiError,
+  createChannel,
+  createProject,
+  createSpace,
+  importIcs,
+  newId,
+  patchSettings,
+  type Id,
+  type MeResponse,
+  type UserSettingsPatch,
+} from '@prime/contracts';
+import { api } from '../../api/client.ts';
+import { queryKeys } from '../../api/queryKeys.ts';
+import { useInstance } from '../../hooks/useQueries.ts';
+import { useToasts } from '../../state/toasts.ts';
+import { Button } from '../../ui/index.ts';
+import { LogoMark } from '../auth/LogoMark.tsx';
+import { localeToPatch, StepLocale, type StepLocaleValue } from './steps/StepLocale.tsx';
+import { defaultBoundaries, StepDay, type StepDayValue } from './steps/StepDay.tsx';
+import { StepSpaces, type StepSpacesValue } from './steps/StepSpaces.tsx';
+import { StepReminders, type StepRemindersValue } from './steps/StepReminders.tsx';
+import { StepImport, type StepImportValue } from './steps/StepImport.tsx';
+import { detectBrowserTimezone } from './steps/StepLocale.tsx';
+import './onboarding.css';
+
+const STEPS = 5;
+const PROJECT_COLORS = ['orange', 'teal', 'pink'] as const;
+
+interface Draft {
+  locale: StepLocaleValue;
+  day: StepDayValue;
+  spaces: StepSpacesValue;
+  reminders: StepRemindersValue;
+  importDraft: StepImportValue;
+}
+
 export default function OnboardingScreen() {
-  return null;
+  const { t } = useTranslation('onboarding');
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: instance } = useInstance();
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState<Draft>(initialDraft());
+  const [busy, setBusy] = useState(false);
+
+  const me = queryClient.getQueryData<MeResponse | null>(['me']);
+
+  const patchDraft = (p: Partial<Draft>): void => setDraft((d) => ({ ...d, ...p }));
+
+  async function applySettings(patch: UserSettingsPatch): Promise<void> {
+    const { data: updated } = await api(patchSettings, { body: patch });
+    queryClient.setQueryData(queryKeys.settings(), updated);
+    if (me) queryClient.setQueryData(['me'], { ...me, settings: { ...me.settings, ...updated } });
+  }
+
+  async function finish(): Promise<void> {
+    setBusy(true);
+    try {
+      const { spaces, reminders, importDraft } = draft;
+      await applySettings({
+        ...localeToPatch(draft.locale),
+        dayBoundaries: draft.day.boundaries,
+        nightRender: draft.day.nightRender,
+        onboardingDone: true,
+      });
+
+      // Starter spaces + goal projects (step 3).
+      const created: { name: string; id: Id }[] = [];
+      if (spaces.birthdays) {
+        const { data } = await api(createSpace, {
+          body: {
+            id: newId(),
+            kind: 'calendar',
+            name: t('step.spaces.birthdays'),
+            color: 'red',
+            icon: 'cake',
+            defaultReminders: [
+              { id: newId(), anchor: 'start', daysBefore: 1, at: '09:00', channels: 'all', allowAtNight: false },
+              { id: newId(), anchor: 'start', offsetMin: 60, channels: 'all', allowAtNight: false },
+            ],
+          },
+        });
+        created.push({ name: t('step.spaces.birthdays'), id: data.id });
+      }
+      if (spaces.personal) {
+        const { data } = await api(createSpace, {
+          body: { id: newId(), kind: 'calendar', name: t('step.spaces.personal'), color: 'blue', icon: 'home' },
+        });
+        created.push({ name: t('step.spaces.personal'), id: data.id });
+      }
+      let lastUsed: Id | null = null;
+      if (spaces.goal) {
+        const goalName = spaces.goalName || t('step.spaces.goal');
+        const { data: goal } = await api(createSpace, {
+          body: {
+            id: newId(),
+            kind: 'goal',
+            name: goalName,
+            color: 'indigo',
+            icon: 'target',
+            weeklyTargetMin: spaces.weeklyTargetMin,
+          },
+        });
+        lastUsed = goal.id;
+        created.push({ name: goalName, id: goal.id });
+        for (const [i, project] of spaces.projects.entries()) {
+          await api(createProject, {
+            params: { id: goal.id },
+            body: { id: newId(), name: project, color: PROJECT_COLORS[i % PROJECT_COLORS.length] ?? 'orange', sortOrder: i },
+          });
+        }
+      }
+      if (lastUsed) await applySettings({ lastUsedSpaceId: lastUsed });
+
+      // Reminder channels (step 4).
+      if (reminders.ntfy?.topic) {
+        await api(createChannel, {
+          body: {
+            id: newId(),
+            kind: 'ntfy',
+            name: 'ntfy',
+            config: { server: reminders.ntfy.server, topic: reminders.ntfy.topic, ...(reminders.ntfy.token ? { token: reminders.ntfy.token } : {}) },
+          },
+        });
+      }
+      if (reminders.gotify?.url) {
+        await api(createChannel, {
+          body: {
+            id: newId(),
+            kind: 'gotify',
+            name: 'Gotify',
+            config: { url: reminders.gotify.url, ...(reminders.gotify.token ? { token: reminders.gotify.token } : {}) },
+          },
+        });
+      }
+
+      // Birthdays ICS import (step 5) — target by the name chosen in step 5.
+      if (importDraft.fileId && importDraft.target) {
+        const target = created.find((c) => c.name === importDraft.target) ?? created[0];
+        if (target) {
+          await api(importIcs, { body: { fileId: importDraft.fileId, spaceId: target.id } });
+        }
+      }
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.spaces() });
+      navigate({ to: '/calendar' });
+    } catch (err) {
+      useToasts.getState().show({
+        variant: 'danger',
+        message: err instanceof ApiError ? err.message : t('done.title'),
+        duration: 6000,
+      });
+      setBusy(false);
+    }
+  }
+
+  async function skipSetup(): Promise<void> {
+    setBusy(true);
+    try {
+      await applySettings({ onboardingDone: true });
+      navigate({ to: '/calendar' });
+    } catch {
+      setBusy(false);
+    }
+  }
+
+  const stepTitles = [
+    'step.locale.title',
+    'step.day.title',
+    'step.spaces.title',
+    'step.reminders.title',
+    'step.import.title',
+  ] as const;
+
+  const targets: { name: string }[] = [
+    ...(draft.spaces.birthdays ? [{ name: t('step.spaces.birthdays') }] : []),
+    ...(draft.spaces.personal ? [{ name: t('step.spaces.personal') }] : []),
+    ...(draft.spaces.goal ? [{ name: draft.spaces.goalName || t('step.spaces.goal') }] : []),
+  ];
+
+  return (
+    <div className="ob-page">
+      <div className="ob-panel">
+        <div className="ob-top">
+          <span className="ob-brand">
+            <LogoMark />
+            {t('brand')}
+          </span>
+          <button className="ob-skipsetup" disabled={busy} onClick={() => void skipSetup()}>
+            {t('skipSetup')}
+          </button>
+        </div>
+        <div className="ob-progress">
+          <span className="ob-segs">
+            {Array.from({ length: STEPS }, (_, i) => (
+              <span key={i} className={['ob-seg', i < step - 1 && 'is-done', i === step - 1 && 'is-current'].filter(Boolean).join(' ')} />
+            ))}
+          </span>
+        </div>
+        <span className="ob-count">{t('stepCount', { current: step, total: STEPS })}</span>
+        <h1 className="ob-title">{t(stepTitles[step - 1] ?? 'step.locale.title')}</h1>
+        <div className="ob-body">
+          {step === 1 && <StepLocale value={draft.locale} onChange={(locale) => patchDraft({ locale })} />}
+          {step === 2 && <StepDay value={draft.day} onChange={(day) => patchDraft({ day })} />}
+          {step === 3 && <StepSpaces value={draft.spaces} onChange={(spaces) => patchDraft({ spaces })} />}
+          {step === 4 && (
+            <StepReminders instance={instance} value={draft.reminders} onChange={(reminders) => patchDraft({ reminders })} />
+          )}
+          {step === 5 && (
+            <StepImport targets={targets} value={draft.importDraft} onChange={(importDraft) => patchDraft({ importDraft })} />
+          )}
+        </div>
+        <div className="ob-foot">
+          <Button variant="ghost" disabled={step === 1 || busy} onClick={() => setStep((s) => s - 1)}>
+            {t('back')}
+          </Button>
+          <button className="ob-skipstep" disabled={busy} onClick={() => (step === STEPS ? void finish() : setStep(STEPS))}>
+            {step === STEPS ? t('step.import.skipImport') : t('skipStep')}
+          </button>
+          <div className="ob-foot__spacer" />
+          <Button variant="primary" loading={busy} disabled={busy} onClick={() => (step === STEPS ? void finish() : setStep((s) => s + 1))}>
+            {step === STEPS ? t('step.import.finish') : t('continue')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function initialDraft(): Draft {
+  return {
+    locale: { timezone: detectBrowserTimezone(), hour12: 'auto', weekStart: 'auto' },
+    day: { boundaries: defaultBoundaries(), nightRender: 'collapsed' },
+    spaces: {
+      birthdays: true,
+      personal: true,
+      goal: true,
+      goalName: 'Competitive Exam',
+      projects: [],
+      weeklyTargetMin: 20 * 60,
+    },
+    reminders: { ntfy: null, gotify: null },
+    importDraft: { fileName: null, fileId: null, count: null, target: '' },
+  };
 }
