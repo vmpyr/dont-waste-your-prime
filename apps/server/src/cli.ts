@@ -102,7 +102,7 @@ const dev = program.command('dev').description('Developer tooling (NODE_ENV != p
 
 dev
   .command('seed')
-  .option('--sample', 'Seed the sample dataset')
+  .option('--sample', 'Seed the demo sample dataset')
   .option('--now <iso>', 'Freeze the clock at an ISO instant')
   .description('Seed sample data')
   .action(async (opts: { sample?: boolean; now?: string }) => {
@@ -118,15 +118,13 @@ dev
     }
     const { deps, close } = await cliDeps();
     try {
-      // Variable specifier: the seed module is provided later; error cleanly until then.
-      const seedPath = './seed/index.ts';
-      const mod = await import(seedPath);
+      const mod = await import('./seed/index.ts');
       if (typeof mod.runSampleSeed !== 'function') {
         throw new Error('seed module has no runSampleSeed export');
       }
       await mod.runSampleSeed(deps, { now: opts.now });
     } catch (err) {
-      console.error('Sample seed not implemented yet:', (err as Error).message);
+      console.error('Sample seed failed:', (err as Error).message);
       process.exitCode = 1;
     } finally {
       await close();
