@@ -1,0 +1,63 @@
+{
+  "close": "Close",
+  "ariaLabel": "Complete task",
+  "logAsDone": "Log as done",
+  "willBePlaced": "Will be placed {{range}} today",
+  "planned": "Planned {{range}} · {{duration}}",
+  "finished": "Finished",
+  "now": "Now {{time}}",
+  "schedEnd": "Sched. end {{time}}",
+  "custom": "Custom",
+  "started": "Started",
+  "fromTimer": "from timer",
+  "duration": "Duration",
+  "estimate": "estimate",
+  "whyShorter": "Why shorter?",
+  "whyLonger": "Why longer?",
+  "notes": "Notes",
+  "notesPlaceholder": "What did you get done? Anything to remember?",
+  "markdown": "Markdown",
+  "skip": "Skip",
+  "done": "Done",
+  "enter": "⏎",
+  "doneHint": "Done · ⇧⏎ new line · Esc",
+  "skipTitle": "Skip “{{title}}”?",
+  "reasonRequired": "Reason (required)",
+  "skipNote": "Note (optional)",
+  "skipNotePlaceholder": "Anything to add?",
+  "skipTask": "Skip task",
+  "back": "Back",
+  "notNeededHint": "“Not needed anymore” doesn't count against your completion %",
+  "discardNote": "Discard your note?",
+  "keepEditing": "Keep editing",
+  "discard": "Discard",
+  "aheadOfPlan": "Completed ahead of plan — the planned block stays, the actual bar shows real time.",
+  "latePrefillHint": "It's been a while — we used the scheduled end",
+  "doneToast": "Done · {{title}}",
+  "skippedToast": "Skipped · {{title}}",
+  "undo": "Undo",
+  "delta": "{{diff}} ({{pct}})",
+  "reason": {
+    "productive": "Productive / focused",
+    "overestimated": "Overestimated",
+    "cut_short": "Slacked / cut short",
+    "underestimated": "Underestimated",
+    "distracted": "Distracted",
+    "scope_grew": "Scope grew"
+  },
+  "skipReason": {
+    "no_time": "No time",
+    "deprioritized": "Deprioritized",
+    "forgot": "Forgot",
+    "not_needed": "Not needed anymore",
+    "no_reason": "No reason"
+  },
+  "template": {
+    "checkbox": "Checkbox"
+  },
+  "command": {
+    "selected": "Complete selected",
+    "instant": "Instant done",
+    "skip": "Skip selected"
+  }
+}
