@@ -1,0 +1,9 @@
+design/
+apps/web/src/styles/
+*.md
+pnpm-lock.yaml
+**/dist/
+**/coverage/
+**/dev-dist/
+node_modules/
+.direnv/

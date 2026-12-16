@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalPassThroughEnv": [
+    "PRIME_PORT",
+    "PRIME_DATA_DIR",
+    "PRIME_DATABASE_URL",
+    "PRIME_PUBLIC_URL",
+    "PRIME_SECRET_KEY",
+    "PRIME_TEST_NOW",
+    "PRIME_TEST_PG_URL",
+    "PRIME_LOG_LEVEL",
+    "PRIME_WEB_DIST",
+    "NODE_ENV",
+    "DB",
+    "CI",
+    "PLAYWRIGHT_BROWSERS_PATH"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {},
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "test:pg": {
+      "dependsOn": ["^build"]
+    },
+    "e2e": {
+      "dependsOn": ["^build"]
+    }
+  }
+}
