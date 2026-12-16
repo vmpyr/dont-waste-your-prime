@@ -1,10 +1,11 @@
-// Sample data for fixture mode. Reference: Wed 16 Dec 2026 15:12
-// Europe/Berlin, week Mon 14 – Sun 20 Dec 2026.
+// Sample data for fixture mode. Reference: Wed 16 Dec 2026 15:12 Europe/Berlin,
+// week Mon 14 – Sun 20 Dec 2026 (matches the sample dataset).
 import type {
   CalendarResponse,
   InstanceDTO,
   MeResponse,
   NotificationDTO,
+  ReportListItem,
   RoutineDTO,
   SpaceDTO,
   TaskDTO,
@@ -21,7 +22,7 @@ export function at(date: string, hhmm: string, tz: string = TZ): number {
     .epochMilliseconds;
 }
 
-/** "15:12" on Wed 16 Dec in the sample TZ — the DESIGN "now". */
+/** "15:12" on Wed 16 Dec in the sample timezone — the example "now". */
 export const NOW = at('2026-12-16', '15:12');
 
 export const instance: InstanceDTO = {
@@ -32,8 +33,6 @@ export const instance: InstanceDTO = {
   sourceUrl: 'https://github.com/example/dont-waste-your-prime',
   vapidPublicKey: null,
 };
-
-const ms = 60_000;
 
 const baseTask = {
   notesMd: '',
@@ -66,7 +65,107 @@ function task(p: Partial<TaskDTO> & Pick<TaskDTO, 'id' | 'spaceId' | 'title'>): 
   return { ...baseTask, ...p } as TaskDTO;
 }
 
+const done = (startedAt: number, finishedAt: number, durationMin: number) => ({
+  startedAt,
+  finishedAt,
+  durationMin,
+  reflectionKind: null,
+  reflectionReason: null,
+  reflectionText: '',
+  autoSkipped: false,
+  logged: true,
+});
+
 export const tasks: TaskDTO[] = [
+  // ---- Routine: Morning run (Fitness, fixed Mon/Wed/Fri 07:15–07:45) ----
+  task({
+    id: '00000000-0000-7000-0000-000000000201',
+    spaceId: 'sp-fitness', title: 'Morning run', estimateMin: 30,
+    routineId: 'rt-run', occurrenceDate: '2026-12-14',
+    startAt: at('2026-12-14', '07:15'), endAt: at('2026-12-14', '07:45'),
+    status: 'done',
+    completion: done(at('2026-12-14', '07:20'), at('2026-12-14', '07:50'), 30),
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000101',
+    spaceId: 'sp-fitness', title: 'Morning run', estimateMin: 30,
+    routineId: 'rt-run', occurrenceDate: '2026-12-16',
+    startAt: at('2026-12-16', '07:15'), endAt: at('2026-12-16', '07:45'),
+    status: 'scheduled', missed: true, missedAt: at('2026-12-16', '08:15'),
+    autoSkipAt: at('2026-12-16', '23:15'),
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000202',
+    spaceId: 'sp-fitness', title: 'Morning run', estimateMin: 30,
+    routineId: 'rt-run', occurrenceDate: '2026-12-18',
+    startAt: at('2026-12-18', '07:15'), endAt: at('2026-12-18', '07:45'),
+    status: 'scheduled',
+  }),
+
+  // ---- Routine: Math practice (Exam/Math, fixed) ----
+  task({
+    id: '00000000-0000-7000-0000-000000000102',
+    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
+    routineId: 'rt-math', occurrenceDate: '2026-12-14',
+    startAt: at('2026-12-14', '14:00'), endAt: at('2026-12-14', '15:00'),
+    status: 'done',
+    completion: done(at('2026-12-14', '14:00'), at('2026-12-14', '15:00'), 60),
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000103',
+    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
+    routineId: 'rt-math', occurrenceDate: '2026-12-15',
+    startAt: at('2026-12-15', '14:00'), endAt: at('2026-12-15', '15:00'),
+    status: 'done',
+    completion: done(at('2026-12-15', '14:00'), at('2026-12-15', '15:00'), 60),
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000104',
+    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
+    routineId: 'rt-math', occurrenceDate: '2026-12-16',
+    startAt: at('2026-12-16', '16:00'), endAt: at('2026-12-16', '17:00'),
+    status: 'scheduled',
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000105',
+    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
+    routineId: 'rt-math', occurrenceDate: '2026-12-16',
+    startAt: at('2026-12-16', '22:00'), endAt: at('2026-12-16', '23:00'),
+    status: 'scheduled', nightPlaced: true,
+  }),
+
+  // ---- Routine: Physics revision (Exam/Physics, flexible 3×/week) ----
+  task({
+    id: '00000000-0000-7000-0000-000000000109',
+    spaceId: 'sp-exam', projectId: 'pr-physics', title: 'Physics revision', estimateMin: 90,
+    routineId: 'rt-rev', periodKey: 'W:2026-12-14',
+    startAt: at('2026-12-14', '09:00'), endAt: at('2026-12-14', '10:30'),
+    status: 'done',
+    completion: done(at('2026-12-14', '09:00'), at('2026-12-14', '10:30'), 90),
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000106',
+    spaceId: 'sp-exam', projectId: 'pr-physics', title: 'Physics revision',
+    estimateMin: 90, routineId: 'rt-rev', periodKey: 'W:2026-12-14',
+    status: 'unscheduled',
+  }),
+  task({
+    id: '00000000-0000-7000-0000-000000000107',
+    spaceId: 'sp-exam', projectId: 'pr-physics', title: 'Physics revision',
+    estimateMin: 90, routineId: 'rt-rev', periodKey: 'W:2026-12-14',
+    status: 'unscheduled',
+  }),
+
+  // ---- Routine: Weekly review (Personal, fixed Sun 18:00–18:30) ----
+  task({
+    id: '00000000-0000-7000-0000-000000000108',
+    spaceId: 'sp-personal', title: 'Weekly review', estimateMin: 30,
+    routineId: 'rt-review', occurrenceDate: '2026-12-20',
+    startAt: at('2026-12-20', '18:00'), endAt: at('2026-12-20', '18:30'),
+    status: 'scheduled',
+  }),
+
+  // ---- Non-routine tasks ----
   task({
     id: '00000000-0000-7000-0000-000000000001',
     spaceId: 'sp-exam', projectId: 'pr-physics',
@@ -170,73 +269,6 @@ export const tasks: TaskDTO[] = [
     startAt: at('2026-12-17', '09:00'), endAt: at('2026-12-17', '10:30'),
     status: 'scheduled',
   }),
-  // Routine occurrences
-  task({
-    id: '00000000-0000-7000-0000-000000000101',
-    spaceId: 'sp-fitness', title: 'Morning run', estimateMin: 30,
-    routineId: 'rt-run', occurrenceDate: '2026-12-16',
-    startAt: at('2026-12-16', '07:15'), endAt: at('2026-12-16', '07:45'),
-    status: 'scheduled', missed: true, missedAt: at('2026-12-16', '08:15'),
-    autoSkipAt: at('2026-12-16', '23:15'),
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000102',
-    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
-    routineId: 'rt-math', occurrenceDate: '2026-12-14',
-    startAt: at('2026-12-14', '14:00'), endAt: at('2026-12-14', '15:00'),
-    status: 'done',
-    completion: {
-      startedAt: at('2026-12-14', '14:00'), finishedAt: at('2026-12-14', '15:00'),
-      durationMin: 60, reflectionKind: null, reflectionReason: null,
-      reflectionText: '', autoSkipped: false, logged: true,
-    },
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000103',
-    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
-    routineId: 'rt-math', occurrenceDate: '2026-12-15',
-    startAt: at('2026-12-15', '14:00'), endAt: at('2026-12-15', '15:00'),
-    status: 'done',
-    completion: {
-      startedAt: at('2026-12-15', '14:00'), finishedAt: at('2026-12-15', '15:00'),
-      durationMin: 60, reflectionKind: null, reflectionReason: null,
-      reflectionText: '', autoSkipped: false, logged: true,
-    },
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000104',
-    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
-    routineId: 'rt-math', occurrenceDate: '2026-12-16',
-    startAt: at('2026-12-16', '16:00'), endAt: at('2026-12-16', '17:00'),
-    status: 'scheduled',
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000105',
-    spaceId: 'sp-exam', projectId: 'pr-math', title: 'Math practice', estimateMin: 60,
-    routineId: 'rt-math', occurrenceDate: '2026-12-16',
-    startAt: at('2026-12-16', '22:00'), endAt: at('2026-12-16', '23:00'),
-    status: 'scheduled',
-  }),
-  // Flexible occurrence (unplaced)
-  task({
-    id: '00000000-0000-7000-0000-000000000106',
-    spaceId: 'sp-exam', projectId: 'pr-physics', title: 'Physics revision',
-    estimateMin: 90, routineId: 'rt-rev', periodKey: 'W:2026-12-14',
-    status: 'unscheduled',
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000107',
-    spaceId: 'sp-exam', projectId: 'pr-physics', title: 'Physics revision',
-    estimateMin: 90, routineId: 'rt-rev', periodKey: 'W:2026-12-14',
-    status: 'unscheduled',
-  }),
-  task({
-    id: '00000000-0000-7000-0000-000000000108',
-    spaceId: 'sp-personal', title: 'Weekly review', estimateMin: 30,
-    routineId: 'rt-review', occurrenceDate: '2026-12-20',
-    startAt: at('2026-12-20', '18:00'), endAt: at('2026-12-20', '18:30'),
-    status: 'scheduled',
-  }),
 ];
 
 const C = (c: string) => c as SpaceDTO['color'];
@@ -319,6 +351,13 @@ export const routines: RoutineDTO[] = [
 
 export const eventInstances: CalendarResponse['eventInstances'] = [
   {
+    key: 'ev-coach@2026-12-15', eventId: 'ev-coach', spaceId: 'sp-exam', projectId: null,
+    title: 'Coaching class', notesMd: '', allDay: false, floating: false, busy: true,
+    startAt: at('2026-12-15', '17:00'), endAt: at('2026-12-15', '19:00'),
+    startDate: null, endDate: null, recurring: true, sinceLabel: null,
+    remindersMode: 'inherit', reminders: [], version: 1,
+  },
+  {
     key: 'ev-lunch', eventId: 'ev-lunch', spaceId: 'sp-personal', projectId: null,
     title: 'Lunch with Priya', notesMd: '', allDay: false, floating: false, busy: true,
     startAt: at('2026-12-16', '13:00'), endAt: at('2026-12-16', '14:00'),
@@ -326,9 +365,9 @@ export const eventInstances: CalendarResponse['eventInstances'] = [
     remindersMode: 'inherit', reminders: [], version: 1,
   },
   {
-    key: 'ev-coach@2026-12-16', eventId: 'ev-coach', spaceId: 'sp-exam', projectId: null,
+    key: 'ev-coach@2026-12-17', eventId: 'ev-coach', spaceId: 'sp-exam', projectId: null,
     title: 'Coaching class', notesMd: '', allDay: false, floating: false, busy: true,
-    startAt: at('2026-12-16', '17:00'), endAt: at('2026-12-16', '19:00'),
+    startAt: at('2026-12-17', '17:00'), endAt: at('2026-12-17', '19:00'),
     startDate: null, endDate: null, recurring: true, sinceLabel: null,
     remindersMode: 'inherit', reminders: [], version: 1,
   },
@@ -350,7 +389,8 @@ export const eventInstances: CalendarResponse['eventInstances'] = [
 
 export const blocks: CalendarResponse['blocks'] = [
   { blockId: 'bk-lunch', kind: 'learned', name: 'Lunch?', startAt: at('2026-12-16', '12:00'), endAt: at('2026-12-16', '13:00'), confidence: 0.82 },
-  { blockId: 'bk-commute', kind: 'explicit', name: 'Commute', startAt: at('2026-12-16', '16:15'), endAt: at('2026-12-16', '17:00'), confidence: null },
+  { blockId: 'bk-commute', kind: 'explicit', name: 'Commute', startAt: at('2026-12-15', '16:15'), endAt: at('2026-12-15', '17:00'), confidence: null },
+  { blockId: 'bk-commute-2', kind: 'explicit', name: 'Commute', startAt: at('2026-12-17', '16:15'), endAt: at('2026-12-17', '17:00'), confidence: null },
 ];
 
 export const timeEntries: CalendarResponse['timeEntries'] = [
@@ -440,16 +480,115 @@ export const notifications: NotificationDTO[] = [
   {
     id: 'nt-1', kind: 'reminder', title: 'Math practice starts in 1h',
     body: 'Math practice · 16:00–17:00', itemKind: 'task', itemId: '00000000-0000-7000-0000-000000000104',
-    occurrenceKey: '2026-12-16', createdAt: NOW - 30 * ms, readAt: null,
+    occurrenceKey: '2026-12-16', createdAt: NOW - 30 * 60_000, readAt: null,
   },
   {
     id: 'nt-2', kind: 'system', title: 'Morning run is missed',
     body: 'Auto-skips in 16h', itemKind: 'task', itemId: '00000000-0000-7000-0000-000000000101',
-    occurrenceKey: null, createdAt: NOW - 60 * ms, readAt: null,
+    occurrenceKey: null, createdAt: NOW - 60 * 60_000, readAt: null,
   },
 ];
 
 export const timerState = {
   task: tasks.find((t) => t.id === '00000000-0000-7000-0000-000000000001') ?? null,
   entry: timeEntries[0] ?? null,
+};
+
+/** 5 weeks of report history (oldest first) matching the sample numbers. */
+export const reportList: ReportListItem[] = [
+  {
+    weekStart: '2026-11-09',
+    completionTime: 0.74,
+    completionCount: 0.69,
+    plannedMin: 1260,
+    actualMin: 940,
+    stale: false,
+    partial: false,
+    generatedAt: at('2026-11-16', '09:00'),
+  },
+  {
+    weekStart: '2026-11-16',
+    completionTime: 0.7,
+    completionCount: 0.66,
+    plannedMin: 1200,
+    actualMin: 840,
+    stale: false,
+    partial: false,
+    generatedAt: at('2026-11-23', '09:00'),
+  },
+  {
+    weekStart: '2026-11-23',
+    completionTime: 0.82,
+    completionCount: 0.76,
+    plannedMin: 1380,
+    actualMin: 1130,
+    stale: false,
+    partial: false,
+    generatedAt: at('2026-11-30', '09:00'),
+  },
+  {
+    weekStart: '2026-11-30',
+    completionTime: 0.64,
+    completionCount: 0.6,
+    plannedMin: 1200,
+    actualMin: 800,
+    stale: false,
+    partial: false,
+    generatedAt: at('2026-12-07', '09:00'),
+  },
+  {
+    weekStart: '2026-12-07',
+    completionTime: 0.78,
+    completionCount: 0.71,
+    plannedMin: 1320,
+    actualMin: 1180,
+    stale: true,
+    partial: false,
+    generatedAt: at('2026-12-14', '09:00'),
+  },
+];
+
+export const adminUsers = [
+  {
+    id: 'usr-maya',
+    email: 'maya@example.com',
+    name: 'Maya Chen',
+    role: 'user',
+    status: 'active',
+    avatarColor: 'indigo',
+    createdAt: NOW,
+    lastActiveAt: NOW,
+    deletionRequestedAt: null,
+  },
+  {
+    id: 'usr-sam',
+    email: 'sam@example.com',
+    name: 'Sam Ortiz',
+    role: 'admin',
+    status: 'active',
+    avatarColor: 'teal',
+    createdAt: NOW - 90 * 86_400_000,
+    lastActiveAt: NOW,
+    deletionRequestedAt: null,
+  },
+];
+
+export const invites = [
+  {
+    id: 'inv-1',
+    url: 'http://localhost:5173/invite/inv-token-1',
+    createdAt: NOW - 2 * 86_400_000,
+    expiresAt: NOW + 5 * 86_400_000,
+    usedAt: null,
+    revokedAt: null,
+    usedBy: null,
+  },
+];
+
+export const adminInstance = {
+  dbBackend: 'sqlite',
+  dbLocation: '/data/prime.db',
+  version: '0.0.0',
+  name: 'Prime @ home',
+  registrationMode: 'invite',
 };

@@ -1,11 +1,17 @@
-// Fixture-mode resolvers: serve sample data keyed by
-// endpoint path so UI work doesn't block on the server.
-import type { EndpointDefinition, EndpointInput } from '@prime/contracts';
+// Fixture-mode resolvers: serve sample data keyed by endpoint path so UI work
+// doesn't need the server.
+import type { EndpointDefinition } from '@prime/contracts';
+import { ApiError } from '@prime/contracts';
+import type { InstanceDTO, MeResponse, UserSettings } from '@prime/contracts';
 import {
+  adminInstance,
+  adminUsers,
   calendarFor,
   instance,
+  invites,
   me,
   notifications,
+  reportList,
   routines,
   settings,
   spaces,
@@ -21,13 +27,64 @@ function register(path: string, handler: Handler): void {
   registry.set(path, handler);
 }
 
+// Fixture-mode state overrides for auth/setup visual checks: `?fixture=setup`
+// (unconfigured instance), `?fixture=anon` (signed out), `?fixture=onboarding`
+// (fresh user), `?fixture=admin` (admin session). Default keeps the standard
+// session so existing fixture screens keep working.
+function fixtureFlag(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('fixture');
+  } catch {
+    return null;
+  }
+}
+
+function fixtureInstance(): InstanceDTO {
+  const flag = fixtureFlag();
+  const next = { ...instance };
+  if (flag === 'setup') next.setupDone = false;
+  return next;
+}
+
+function fixtureMe(): MeResponse | null {
+  const flag = fixtureFlag();
+  if (flag === 'anon' || flag === 'setup') return null;
+  if (flag === 'onboarding') {
+    return { ...me, settings: { ...settings, onboardingDone: false } as UserSettings };
+  }
+  if (flag === 'admin') {
+    return { ...me, user: { ...me.user, role: 'admin' as const } };
+  }
+  return me;
+}
+
 // system / auth / settings
-register('/instance', () => instance);
-register('/auth/me', () => me);
+register('/instance', () => fixtureInstance());
+register('/auth/me', () => {
+  const f = fixtureMe();
+  // null (anon/setup fixtures) must surface as an ApiError so fetchMe returns
+  // null instead of the client's default-empty `{}` (fixtureCall ?? fallback).
+  if (f === null) throw new ApiError('unauthenticated', 'no session');
+  return f;
+});
+register('/auth/logout', () => ({ ok: true }));
+register('/auth/login', () => me);
+register('/auth/register', () => me);
+register('/setup', () => me);
+register('/auth/invite/:token', (input) => {
+  // GET (params only) = inviteInfo, POST (body) = acceptInvite.
+  if (input.body) return fixtureMe();
+  return { valid: true, inviterName: 'Sam Ortiz', instanceName: instance.name };
+});
+register('/auth/reset/:token', () => ({ valid: true }));
 register('/settings', () => settings);
+register('/settings/ics-all-token/rotate', () => ({ icsToken: 'all-ics-token' }));
 
 // spaces + targets
-register('/spaces', () => spaces);
+register('/spaces', (input) => {
+  if (input.archived === 1) return spaces.filter((s) => s.archivedAt != null);
+  return spaces.filter((s) => s.archivedAt == null);
+});
 register('/targets', (input) => ({
   week: input.week,
   spaces: spaces
@@ -76,43 +133,31 @@ register('/upcoming', (input) => {
 register('/timer', () => timerState);
 register('/notifications', () => ({ items: notifications, nextCursor: null }));
 register('/routines', () => routines);
-register('/reports', () => [
-  {
-    weekStart: '2026-12-07',
-    completionTime: 0.78,
-    completionCount: 0.71,
-    plannedMin: 1320,
-    actualMin: 1180,
-    stale: true,
-    partial: false,
-    generatedAt: 1733760000000,
-  },
-  {
-    weekStart: '2026-11-30',
-    completionTime: 0.64,
-    completionCount: 0.6,
-    plannedMin: 1200,
-    actualMin: 800,
-    stale: false,
-    partial: false,
-    generatedAt: 1733155200000,
-  },
-]);
+register('/reports', () => reportList);
 register('/blocks', () => []);
 
-/** Resolve a fixture for an endpoint; null when unhandled. */
+// settings/admin feature fixtures
+register('/channels', () => []);
+register('/tokens', () => []);
+register('/admin/users', () => adminUsers);
+register('/admin/invites', () => invites);
+register('/admin/instance', () => adminInstance);
+
+/** Resolve a fixture for an endpoint; undefined when unhandled. */
 export function fixtureFor(
   endpoint: EndpointDefinition,
   input: Record<string, unknown>,
 ): unknown {
   const handler = registry.get(endpoint.path);
-  if (handler) return handler(input);
-  return undefined;
+  if (!handler) return undefined;
+  // Handlers read their params/query/body fields flat, so merge the
+  // transport-shaped input ({query,params,body}) before dispatch.
+  const raw = input as { body?: Record<string, unknown>; params?: Record<string, unknown>; query?: Record<string, unknown> };
+  const merged = { ...raw.query, ...raw.params, ...raw.body };
+  return handler(merged);
 }
 
 /** Whether an endpoint has a registered fixture. */
 export function hasFixture(endpoint: EndpointDefinition): boolean {
   return registry.has(endpoint.path);
 }
-
-export type { EndpointInput };
