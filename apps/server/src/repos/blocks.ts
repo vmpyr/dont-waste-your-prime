@@ -28,6 +28,8 @@ export interface BlockDomain {
 }
 
 export interface BlockInsert {
+  /** Client-generated id (creates are offline-safe); defaults to a new id. */
+  id?: string;
   kind: BlockKind;
   name: string;
   weekdays: Weekday[];
@@ -40,6 +42,7 @@ export interface BlockInsert {
 }
 
 export interface BlockPatch {
+  kind?: BlockKind;
   name?: string;
   weekdays?: Weekday[];
   start?: string;
@@ -72,6 +75,10 @@ export interface BlocksRepo {
   update(id: string, patch: BlockPatch): Promise<BlockDomain | null>;
   /** Delete an explicit block; mark a learned block suppressed. */
   remove(id: string): Promise<void>;
+  /** Physical delete of one block (learned-break decay removal). */
+  hardDelete(id: string): Promise<void>;
+  /** Physical delete of every learned block (reset). */
+  resetLearned(): Promise<void>;
 }
 
 export interface SuggestionRejectionsRepo {
@@ -136,7 +143,7 @@ export function blocksRepo(ctx: ScopedCtx): BlocksRepo {
       const row = await db
         .insertInto('blocks')
         .values({
-          id: newRowId(),
+          id: data.id ?? newRowId(),
           user_id: userId,
           kind: BlockKindSchema.parse(data.kind),
           name: data.name,
@@ -158,6 +165,7 @@ export function blocksRepo(ctx: ScopedCtx): BlocksRepo {
     },
     update: async (id, patch) => {
       const set: Record<string, unknown> = { updated_at: nowMs() };
+      if (patch.kind !== undefined) set.kind = BlockKindSchema.parse(patch.kind);
       if (patch.name !== undefined) set.name = patch.name;
       if (patch.weekdays !== undefined) set.weekdays = serializeJson(patch.weekdays);
       if (patch.start !== undefined) set.start = patch.start;
@@ -195,6 +203,12 @@ export function blocksRepo(ctx: ScopedCtx): BlocksRepo {
           .where('id', '=', id)
           .execute();
       }
+    },
+    hardDelete: async (id) => {
+      await db.deleteFrom('blocks').where('user_id', '=', userId).where('id', '=', id).execute();
+    },
+    resetLearned: async () => {
+      await db.deleteFrom('blocks').where('user_id', '=', userId).where('kind', '=', 'learned').execute();
     },
   };
 }
