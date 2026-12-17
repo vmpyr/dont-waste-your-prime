@@ -1,7 +1,7 @@
 // Spaces tree: goals/calendars with expandable projects, eye visibility
-// toggles (optimistic + offline-capable), weekly target progress bars and a
+// toggles (optimistic + offline-capable), weekly target progress rings and a
 // hover ⋯ menu (edit / hide / new project / archive).
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
 import { formatDuration } from '@prime/core';
@@ -13,11 +13,9 @@ import { useTargets } from './useQueries.ts';
 import { weekStartOf } from './backlog.ts';
 import { openProjectModalGuarded, openSpaceModalGuarded } from './guards.ts';
 
-/** "9.5" / "20" — hours with one decimal, trailing .0 trimmed. */
-function formatHours(min: number): string {
-  const h = min / 60;
-  return Number.isInteger(h) ? String(h) : h.toFixed(1);
-}
+// Progress ring geometry (viewBox 18×18, stroke 2.5).
+const RING_R = 6.75;
+const RING_C = 2 * Math.PI * RING_R;
 
 function pct(done: number, target: number): number {
   return target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0;
@@ -145,87 +143,116 @@ function SpaceRow({
   onToggleProject: (projectId: string, visible: boolean) => void;
 }) {
   const { t } = useTranslation('sidebar');
+  const [menuOpen, setMenuOpen] = useState(false);
   const shortcut = index + 1 <= 9 ? String(index + 1) : undefined;
   const hasProjects = space.projects.length > 0;
   const goalTarget = target?.target ?? 0;
   const done = target?.done ?? 0;
   const planned = target?.planned ?? 0;
-  // Calendar spaces have no weekly target; only goal spaces render progress.
-  const tnum = target?.target != null ? `${formatHours(done)}/${formatHours(goalTarget)}h` : undefined;
+  const donePct = pct(done, goalTarget);
+  const plannedPct = pct(planned, goalTarget);
+  // Calendar spaces have no weekly target; only goal spaces render the ring.
+  const tooltipLabel = t('spaces.targetTooltip', {
+    done: formatDuration(done),
+    planned: formatDuration(planned),
+    target: formatDuration(goalTarget),
+  });
 
   return (
     <>
       <div
-        className={['space-row', `c-${space.color}`, !space.visible && 'space-row--hidden'].filter(Boolean).join(' ')}
+        className={[
+          'space-row',
+          `c-${space.color}`,
+          !space.visible && 'space-row--hidden',
+          menuOpen && 'is-shown',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
-        <button type="button" className="space-row__eye" aria-label={space.visible ? t('spaces.hide') : t('spaces.show')} onClick={onToggle}>
-          <Icon name={space.visible ? 'eye' : 'eye-off'} />
-        </button>
         <span className="swatch swatch--sm">
           <Icon name={space.icon as IconName} className="sb-swatch-icon" />
         </span>
         <span className="space-row__name">{space.name}</span>
-        {target != null && target.target != null && (
-          <Tooltip
-            label={t('spaces.targetTooltip', {
-              done: formatDuration(done),
-              planned: formatDuration(planned),
-              target: formatDuration(goalTarget),
-            })}
+        <span className="sb-space-actions">
+          <button
+            type="button"
+            className="space-row__eye"
+            aria-label={space.visible ? t('spaces.hide') : t('spaces.show')}
+            onClick={onToggle}
           >
-            <span className="space-row__target">
-              <span className="tnum">{tnum}</span>
-              <span
-                className="space-row__tprog tprog"
-                style={
+            <Icon name={space.visible ? 'eye' : 'eye-off'} />
+          </button>
+          <Popover
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            placement="bottom-end"
+            trigger={
+              <button type="button" className="sb-space-more" aria-label={t('spaces.more')}>
+                <Icon name="more-horizontal" />
+              </button>
+            }
+            content={
+              <Menu
+                className="sb-space-menu"
+                items={[
+                  { id: 'edit', icon: 'edit', label: t('spaces.edit'), onSelect: () => void openSpaceModalGuarded(space.id) },
                   {
-                    '--done': `${pct(done, goalTarget)}%`,
-                    '--planned': `${pct(planned, goalTarget)}%`,
-                    '--tick': '100%',
-                  } as CSSProperties
-                }
-              >
-                <span className="tprog__tick" />
-                <span className="tprog__planned" />
-                <span className="tprog__done" />
-              </span>
+                    id: 'toggle',
+                    icon: space.visible ? 'eye-off' : 'eye',
+                    label: space.visible ? t('spaces.hide') : t('spaces.show'),
+                    shortcut,
+                    onSelect: onToggle,
+                  },
+                  ...(space.kind === 'goal'
+                    ? [
+                        {
+                          id: 'project',
+                          icon: 'plus' as const,
+                          label: t('spaces.addProject'),
+                          onSelect: () => void openProjectModalGuarded(space.id, 'new'),
+                        },
+                      ]
+                    : []),
+                  { id: 'archive', icon: 'archive', label: t('spaces.archive'), danger: true, onSelect: onArchive },
+                ]}
+              />
+            }
+          />
+        </span>
+        {target != null && target.target != null && (
+          <Tooltip label={tooltipLabel} delay={150} placement="top">
+            {/* Focusable non-interactive indicator: Tab exposes the target tooltip. */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <span className="sb-tprog-ring" role="img" tabIndex={0} aria-label={tooltipLabel}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <circle className="sb-tprog-ring__track" cx="9" cy="9" r={RING_R} />
+                {plannedPct > donePct && (
+                  <circle
+                    className="sb-tprog-ring__planned"
+                    cx="9"
+                    cy="9"
+                    r={RING_R}
+                    strokeDasharray={RING_C}
+                    strokeDashoffset={RING_C * (1 - plannedPct / 100)}
+                    transform="rotate(-90 9 9)"
+                  />
+                )}
+                {donePct > 0 && (
+                  <circle
+                    className="sb-tprog-ring__done"
+                    cx="9"
+                    cy="9"
+                    r={RING_R}
+                    strokeDasharray={RING_C}
+                    strokeDashoffset={RING_C * (1 - donePct / 100)}
+                    transform="rotate(-90 9 9)"
+                  />
+                )}
+              </svg>
             </span>
           </Tooltip>
         )}
-        <Popover
-          placement="bottom-end"
-          trigger={
-            <button type="button" className="sb-space-more" aria-label={t('spaces.more')}>
-              <Icon name="more-horizontal" />
-            </button>
-          }
-          content={
-            <Menu
-              className="sb-space-menu"
-              items={[
-                { id: 'edit', icon: 'edit', label: t('spaces.edit'), onSelect: () => void openSpaceModalGuarded(space.id) },
-                {
-                  id: 'toggle',
-                  icon: space.visible ? 'eye-off' : 'eye',
-                  label: space.visible ? t('spaces.hide') : t('spaces.show'),
-                  shortcut,
-                  onSelect: onToggle,
-                },
-                ...(space.kind === 'goal'
-                  ? [
-                      {
-                        id: 'project',
-                        icon: 'plus' as const,
-                        label: t('spaces.addProject'),
-                        onSelect: () => void openProjectModalGuarded(space.id, 'new'),
-                      },
-                    ]
-                  : []),
-                { id: 'archive', icon: 'archive', label: t('spaces.archive'), danger: true, onSelect: onArchive },
-              ]}
-            />
-          }
-        />
         {hasProjects && (
           <button
             type="button"
@@ -256,16 +283,18 @@ function SpaceRow({
                 .filter(Boolean)
                 .join(' ')}
             >
-              <button
-                type="button"
-                className="space-row__eye"
-                aria-label={project.visible ? t('spaces.hide') : t('spaces.show')}
-                onClick={() => onToggleProject(project.id, !project.visible)}
-              >
-                <Icon name={project.visible ? 'eye' : 'eye-off'} />
-              </button>
               <span className="pbar" />
               <span className="space-row__name">{project.name}</span>
+              <span className="sb-space-actions">
+                <button
+                  type="button"
+                  className="space-row__eye"
+                  aria-label={project.visible ? t('spaces.hide') : t('spaces.show')}
+                  onClick={() => onToggleProject(project.id, !project.visible)}
+                >
+                  <Icon name={project.visible ? 'eye' : 'eye-off'} />
+                </button>
+              </span>
             </div>
           ))}
     </>

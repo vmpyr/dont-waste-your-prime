@@ -6,12 +6,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   ApiError,
+  archiveSpace,
   createChannel,
   createProject,
   createSpace,
+  deleteSpace,
   importIcs,
+  listSpaces,
   newId,
   patchSettings,
+  patchSpace,
   type Id,
   type MeResponse,
   type UserSettingsPatch,
@@ -76,30 +80,61 @@ export default function OnboardingScreen() {
       const done = createdRef.current;
       const created = done.spaces;
 
+      // Signup already creates a starter Personal space; reuse it instead of
+      // duplicating it, and remove it when the user unchecks Personal.
+      const { data: existingSpaces } = await api(listSpaces, { query: {} });
+      const findExisting = (name: string) =>
+        existingSpaces.find(
+          (s) => s.archivedAt == null && s.name.toLowerCase() === name.toLowerCase(),
+        );
+
       // Starter spaces + goal projects (step 3). Each step records what it
       // created before moving on, so a retry resumes where the last attempt
       // stopped instead of re-creating resources that already exist.
       if (spaces.birthdays && !created.some((c) => c.name === t('step.spaces.birthdays'))) {
-        const { data } = await api(createSpace, {
-          body: {
-            id: newId(),
-            kind: 'calendar',
-            name: t('step.spaces.birthdays'),
-            color: 'red',
-            icon: 'cake',
-            defaultReminders: [
-              { id: newId(), anchor: 'start', daysBefore: 1, at: '09:00', channels: 'all', allowAtNight: false },
-              { id: newId(), anchor: 'start', offsetMin: 60, channels: 'all', allowAtNight: false },
-            ],
-          },
-        });
-        created.push({ name: t('step.spaces.birthdays'), id: data.id });
+        const existing = findExisting(t('step.spaces.birthdays'));
+        if (existing) {
+          created.push({ name: t('step.spaces.birthdays'), id: existing.id });
+        } else {
+          const { data } = await api(createSpace, {
+            body: {
+              id: newId(),
+              kind: 'calendar',
+              name: t('step.spaces.birthdays'),
+              color: 'red',
+              icon: 'cake',
+              defaultReminders: [
+                { id: newId(), anchor: 'start', daysBefore: 1, at: '09:00', channels: 'all', allowAtNight: false },
+                { id: newId(), anchor: 'start', offsetMin: 60, channels: 'all', allowAtNight: false },
+              ],
+            },
+          });
+          created.push({ name: t('step.spaces.birthdays'), id: data.id });
+        }
       }
       if (spaces.personal && !created.some((c) => c.name === t('step.spaces.personal'))) {
-        const { data } = await api(createSpace, {
-          body: { id: newId(), kind: 'calendar', name: t('step.spaces.personal'), color: 'blue', icon: 'home' },
-        });
-        created.push({ name: t('step.spaces.personal'), id: data.id });
+        const existingPersonal = findExisting(t('step.spaces.personal'));
+        if (existingPersonal) {
+          // Restyle the signup-created space to match onboarding.
+          await api(patchSpace, {
+            params: { id: existingPersonal.id },
+            body: { color: 'blue', icon: 'home' },
+          });
+          created.push({ name: t('step.spaces.personal'), id: existingPersonal.id });
+        } else {
+          const { data } = await api(createSpace, {
+            body: { id: newId(), kind: 'calendar', name: t('step.spaces.personal'), color: 'blue', icon: 'home' },
+          });
+          created.push({ name: t('step.spaces.personal'), id: data.id });
+        }
+      } else if (!spaces.personal && (spaces.birthdays || spaces.goal)) {
+        const existingPersonal = findExisting(t('step.spaces.personal'));
+        if (existingPersonal) {
+          // Unchecking Personal while another space is being created: remove
+          // the starter space instead of leaving it behind.
+          await api(archiveSpace, { params: { id: existingPersonal.id }, body: {} });
+          await api(deleteSpace, { params: { id: existingPersonal.id } });
+        }
       }
       let lastUsed: Id | null = null;
       if (spaces.goal) {

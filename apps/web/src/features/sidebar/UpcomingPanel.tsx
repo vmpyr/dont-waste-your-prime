@@ -2,16 +2,26 @@
 // day header; each day lists tasks, events and reminder rows chronologically.
 // Empty days are omitted. Clicking a row jumps the calendar to that item.
 import { useMemo } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { EventInstanceDTO, SpaceDTO, TaskDTO, UpcomingDayDTO, UpcomingReminderDTO } from '@prime/contracts';
+import type {
+  EventInstanceDTO,
+  SpaceDTO,
+  TaskDTO,
+  UpcomingDayDTO,
+  UpcomingReminderDTO,
+  ViewKind,
+} from '@prime/contracts';
 import { formatDayLabel, formatTime } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { EmptyState, Icon } from '../../ui/index.ts';
 import { colorsFor } from '../calendar/data.ts';
 import { inVisibleSpace } from './backlog.ts';
+import { openCompletionGuarded } from './guards.ts';
 import { useUnscheduledTasks, useUpcoming } from './useQueries.ts';
+
+const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
 
 type UpRow =
   | { kind: 'task'; task: TaskDTO; time: number }
@@ -183,9 +193,14 @@ function UpcomingTaskRow({
   tz: string;
   hour12: boolean;
 }) {
+  const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
+  const location = useLocation();
   const { color, projectColor } = colorsFor(spaces, task.spaceId, task.projectId);
-  const open = () => navigate({ to: '/calendar', search: { date, item: task.id } });
+  const search = (location.search ?? {}) as { view?: string };
+  const view = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : undefined;
+  const open = () =>
+    navigate({ to: '/calendar', search: { date, item: `task:${task.id}`, ...(view ? { view } : {}) } });
   return (
     <div
       role="button"
@@ -204,11 +219,21 @@ function UpcomingTaskRow({
         <span className={['dot', projectColor ? 'dot--project' : ''].filter(Boolean).join(' ')} />
       </span>
       <span className="sb-up-title">{task.title}</span>
-      <span className="checkbox sb-up-type" aria-hidden="true">
+      <button
+        type="button"
+        className={['checkbox', 'sb-up-type', 'sb-up-check', task.status === 'done' && 'is-checked']
+          .filter(Boolean)
+          .join(' ')}
+        aria-label={t('overdue.done')}
+        onClick={(e) => {
+          e.stopPropagation();
+          void openCompletionGuarded(task.id, e.currentTarget);
+        }}
+      >
         <span className="checkbox__box">
           <Icon name="check" />
         </span>
-      </span>
+      </button>
     </div>
   );
 }
@@ -228,8 +253,12 @@ function UpcomingEventRow({
 }) {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
+  const location = useLocation();
   const { color } = colorsFor(spaces, event.spaceId, event.projectId);
-  const open = () => navigate({ to: '/calendar', search: { date, item: event.key } });
+  const search = (location.search ?? {}) as { view?: string };
+  const view = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : undefined;
+  const open = () =>
+    navigate({ to: '/calendar', search: { date, item: `event:${event.key}`, ...(view ? { view } : {}) } });
   return (
     <div
       role="button"

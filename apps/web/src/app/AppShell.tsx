@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, type CSSProperties } from 'react';
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { logout, type LocalDate, type ViewKind } from '@prime/contracts';
+import { addDays } from '@prime/core';
 import { IconButton, Button, Popover, Menu, Kbd, Icon, type MenuItem } from '../ui/index.ts';
 import { Slot } from './slots.tsx';
 import { getCommand, registerCalendarNav, registerNavigation, registerViewNav } from './commands.ts';
 import { useMe, useInstance } from '../hooks/useQueries.ts';
 import { useBreakpoint } from '../hooks/useBreakpoint.ts';
 import { useOnline } from '../hooks/useOnline.ts';
+import { useResolvedLocale } from '../hooks/useResolvedLocale.ts';
 import { useUi } from '../state/ui.ts';
 import { useOutbox } from '../api/outbox.ts';
 import { api } from '../api/client.ts';
@@ -32,11 +34,14 @@ function shift(date: LocalDate, view: ViewKind, dir: -1 | 1): LocalDate {
   return d.add(step[view]).toString() as LocalDate;
 }
 
-function weekRange(date: LocalDate, tz: string): { from: LocalDate; to: LocalDate } {
+function weekRange(date: LocalDate, weekStart: number): { from: LocalDate; to: LocalDate } {
   const d = Temporal.PlainDate.from(date);
-  const wd = d.toZonedDateTime({ timeZone: tz }).dayOfWeek;
-  const monday = d.subtract({ days: wd - 1 });
-  return { from: monday.toString() as LocalDate, to: monday.add({ days: 6 }).toString() as LocalDate };
+  const delta = (d.dayOfWeek - weekStart + 7) % 7;
+  const start = d.subtract({ days: delta });
+  return {
+    from: start.toString() as LocalDate,
+    to: start.add({ days: 6 }).toString() as LocalDate,
+  };
 }
 
 export function AppShell() {
@@ -53,8 +58,14 @@ export function AppShell() {
   const setQuickAddOpen = useUi((s) => s.setQuickAddOpen);
 
   const tz = me?.settings.timezone ?? 'UTC';
+  const locale = useResolvedLocale(me?.settings);
   const search = (location.search ?? {}) as { view?: string; date?: string };
   const view = (VIEW_LABEL.includes(search.view as ViewKind) ? search.view : undefined) as ViewKind | undefined;
+  const defaultView: ViewKind =
+    breakpoint === 'mobile'
+      ? (me?.settings.defaultViewMobile ?? 'day')
+      : (me?.settings.defaultViewDesktop ?? 'week');
+  const effectiveView: ViewKind = view ?? defaultView;
   const date = (search.date as LocalDate | undefined) ?? todayIn(tz);
   const today = todayIn(tz);
 
@@ -70,11 +81,11 @@ export function AppShell() {
 
   const goToday = useCallback(() => {
     if (location.pathname.startsWith('/calendar')) {
-      navigate({ to: '/calendar', search: { view: view ?? 'week', date: today } });
+      navigate({ to: '/calendar', search: { view: effectiveView, date: today } });
     } else {
       navigate({ to: '/calendar' });
     }
-  }, [location.pathname, navigate, view, today]);
+  }, [location.pathname, navigate, effectiveView, today]);
 
   const shiftView = useCallback(
     (dir: -1 | 1) => {
@@ -82,19 +93,39 @@ export function AppShell() {
         navigate({ to: '/calendar' });
         return;
       }
-      const v = view ?? 'week';
+      const v = effectiveView;
       goTo(v, shift(date, v, dir));
     },
-    [location.pathname, navigate, view, date, goTo],
+    [location.pathname, navigate, effectiveView, date, goTo],
   );
 
   useEffect(() => registerCalendarNav(goToday, shiftView), [goToday, shiftView]);
   useEffect(() => registerViewNav((v) => goTo(v as ViewKind, date)), [goTo, date]);
 
   const range = useMemo(() => {
-    const { from, to } = weekRange(date, tz);
+    const d = Temporal.PlainDate.from(date);
+    if (effectiveView === 'day') {
+      return new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(d.year, d.month - 1, d.day)));
+    }
+    if (effectiveView === 'month') {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(d.year, d.month - 1, 1)));
+    }
+    if (effectiveView === 'agenda') {
+      return formatDateRange(date, addDays(date, 29));
+    }
+    const { from, to } = weekRange(date, locale.weekStart);
     return formatDateRange(from, to);
-  }, [date, tz]);
+  }, [date, effectiveView, locale.weekStart]);
 
   const initials = useMemo(() => {
     const name = me?.user.name ?? '';
@@ -156,7 +187,7 @@ export function AppShell() {
             {VIEW_LABEL.map((v) => (
               <button
                 key={v}
-                className={['segmented__item', v === view && 'is-active'].filter(Boolean).join(' ')}
+                className={['segmented__item', v === effectiveView && 'is-active'].filter(Boolean).join(' ')}
                 onClick={() => goTo(v, date)}
               >
                 {t(`shell.view.${v}`)}

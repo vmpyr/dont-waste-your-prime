@@ -130,7 +130,7 @@ describe('space rows without projects', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Birthdays')).toBeTruthy();
-    expect(screen.queryByText('0/0h')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('a space without projects still shows the More menu', async () => {
@@ -156,6 +156,6 @@ describe('space rows without projects', () => {
         <SpacesTree />
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('0.5/4h')).toBeTruthy();
+    expect(await screen.findByRole('img', { name: 'Done 30m · Planned 2h · Target 4h' })).toBeTruthy();
   });
 });

@@ -13,6 +13,7 @@ import { useSelection } from '../../state/selection.ts';
 import { Button, DeadlineBadge, EmptyState, Icon, Menu, Popover, PriorityFlag, Tooltip } from '../../ui/index.ts';
 import { colorsFor } from '../calendar/data.ts';
 import { useDragSource } from '../calendar/drag/useDragSource.ts';
+import { dragController } from '../calendar/drag/controller.ts';
 import {
   BACKLOG_SORTS,
   groupUnscheduled,
@@ -459,6 +460,7 @@ function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[]
       className={['side-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
       onPointerDown={onPointerDown}
       onClick={() => {
+        if (dragController.shouldSuppressClick()) return;
         select({ kind: 'task', id: first.id });
         void openTaskDrawerGuarded(first.id);
       }}
@@ -492,6 +494,7 @@ function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[]
           type="button"
           className="side-row__suggest"
           aria-label={t('suggest')}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             void openSuggestGuarded(first.id, e.currentTarget);
@@ -535,6 +538,7 @@ function TaskRow({
         .join(' ')}
       onPointerDown={onPointerDown}
       onClick={() => {
+        if (dragController.shouldSuppressClick()) return;
         select({ kind: 'task', id: task.id });
         void openTaskDrawerGuarded(task.id);
       }}
@@ -565,6 +569,7 @@ function TaskRow({
           type="button"
           className="side-row__complete"
           aria-label={t('overdue.done')}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             void openCompletionGuarded(task.id, e.currentTarget);
@@ -578,6 +583,7 @@ function TaskRow({
           type="button"
           className="side-row__suggest"
           aria-label={t('suggest')}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             void openSuggestGuarded(task.id, e.currentTarget);

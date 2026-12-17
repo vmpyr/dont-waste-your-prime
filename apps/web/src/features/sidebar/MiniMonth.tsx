@@ -1,16 +1,19 @@
 // Mini-month: 7-column grid with the current-week band, today accent and item
 // dots (visible spaces only). Prev/next month nav; clicking a day jumps the
 // calendar to that date. Collapsible via the chevron in the header.
-import { useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { CalendarResponse, LocalDate, TimeZone } from '@prime/contracts';
+import type { CalendarResponse, LocalDate, TimeZone, ViewKind } from '@prime/contracts';
 import { addDays } from '@prime/core';
-import { useCalendarRange, visibleResponse } from '../calendar/data.ts';
+import { useCalendarRange, useResolvedWeekStart, visibleResponse } from '../calendar/data.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
+import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
 import { Icon } from '../../ui/index.ts';
 import { weekStartOf } from './backlog.ts';
 import { localDateOf } from './labels.ts';
+
+const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
 
 /** Local dates (in `tz`) that carry a task/event/deadline marker. */
 function datesWithItems(data: CalendarResponse, tz: TimeZone): Set<LocalDate> {
@@ -27,16 +30,39 @@ function datesWithItems(data: CalendarResponse, tz: TimeZone): Set<LocalDate> {
 export function MiniMonth() {
   const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
+  const location = useLocation();
+  const breakpoint = useBreakpoint();
   const { data: settings } = useSettings();
   const { data: spaces } = useSpaces();
   const tz = settings?.timezone ?? 'UTC';
-  const weekStart = settings?.weekStart ?? 1;
+  const weekStart = useResolvedWeekStart();
 
   const today = useMemo(() => Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString(), [tz]);
   const [month, setMonth] = useState<LocalDate>(() =>
     Temporal.Now.zonedDateTimeISO(tz).toPlainDate().with({ day: 1 }).toString(),
   );
   const [collapsed, setCollapsed] = useState(false);
+
+  // Active view/date come from the URL so highlighting and day-click navigation
+  // match the calendar's actual state instead of guessing from `today`.
+  const search = (location.search ?? {}) as { view?: string; date?: string };
+  const activeView: ViewKind =
+    (VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : undefined) ??
+    (breakpoint === 'mobile'
+      ? (settings?.defaultViewMobile ?? 'day')
+      : (settings?.defaultViewDesktop ?? 'week'));
+  const activeDate = (search.date as LocalDate | undefined) ?? today;
+
+  // Follow external date changes (calendar nav) into that month while letting
+  // the prev/next buttons browse independently.
+  const prevActiveMonth = useRef(activeDate.slice(0, 7));
+  useEffect(() => {
+    const activeMonth = activeDate.slice(0, 7);
+    if (prevActiveMonth.current !== activeMonth) {
+      prevActiveMonth.current = activeMonth;
+      setMonth(Temporal.PlainDate.from(activeDate).with({ day: 1 }).toString() as LocalDate);
+    }
+  }, [activeDate]);
 
   const from = month;
   const to = Temporal.PlainDate.from(month).add({ months: 1 }).subtract({ days: 1 }).toString() as LocalDate;
@@ -59,11 +85,11 @@ export function MiniMonth() {
     return out;
   }, [month, weekStart]);
 
-  // The current week's dates (band highlight).
+  // The active week's dates (band highlight), anchored to the URL's date.
   const weekDates = useMemo(() => {
-    const start = weekStartOf(today, weekStart);
+    const start = weekStartOf(activeDate, weekStart);
     return new Set(Array.from({ length: 7 }, (_, i) => addDays(start, i)));
-  }, [today, weekStart]);
+  }, [activeDate, weekStart]);
 
   return (
     <div className="mini-month">
@@ -107,13 +133,17 @@ export function MiniMonth() {
                 type="button"
                 className={[
                   'mini-month__day',
-                  weekDates.has(date) && 'is-between',
+                  activeView === 'week' && weekDates.has(date) && 'is-between',
+                  activeView !== 'week' &&
+                    date === activeDate &&
+                    date !== today &&
+                    'sb-mm-selected',
                   date === today && 'is-today',
                   dots.has(date) && 'sb-mm-has',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                onClick={() => navigate({ to: '/calendar', search: { date } })}
+                onClick={() => navigate({ to: '/calendar', search: { view: activeView, date } })}
               >
                 {Temporal.PlainDate.from(date).day}
                 {dots.has(date) && <span className="sb-mm-dot" />}

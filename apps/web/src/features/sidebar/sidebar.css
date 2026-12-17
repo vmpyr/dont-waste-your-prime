@@ -26,18 +26,6 @@
   overflow-y: auto;
   position: relative;
 }
-/* subtle bottom fade — only when the region's content overflows */
-.sb-tabpanel__scroll--fade::after,
-.sb-bottom__scroll--fade::after {
-  content: "";
-  position: sticky;
-  bottom: 0;
-  display: block;
-  height: 24px;
-  margin-top: -24px;
-  background: linear-gradient(to bottom, transparent, var(--surface));
-  pointer-events: none;
-}
 /* bottom region: ≤45%, its OWN internal scroll (mini-month + Spaces);
    footer links pinned at the very bottom of the sidebar, outside it */
 .sb-bottom {
@@ -136,6 +124,25 @@
 .sb-up-row--event .sb-up-title { font-weight: 500; }
 .sb-up-meta { color: var(--text-3); font-size: var(--fs-11); flex: none; }
 .sb-up-type { width: 14px; height: 14px; color: var(--text-3); flex: none; }
+/* quick-complete checkbox on upcoming rows: strip button chrome */
+button.sb-up-check {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+button.sb-up-check.is-checked .checkbox__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+button.sb-up-check.is-checked .checkbox__box .i {
+  display: block;
+}
 
 /* ---- Overdue rows: dot + title on line 1, meta line 2 ---- */
 .sb-od-row {
@@ -230,6 +237,117 @@
 .space-row:hover .sb-space-more, .space-row.is-shown .sb-space-more { opacity: 1; }
 .sb-space-more .i { width: 13px; height: 13px; }
 .sb-space-menu { width: 224px; min-width: 224px; }
+
+/* compact left-aligned space rows (flushed to the .side-group 14px edge) */
+.sb .space-row {
+  padding: 0 8px 0 10px;
+  gap: 6px;
+}
+.sb .space-row--project {
+  padding-left: 26px;
+}
+/* hover-reveal action cluster (eye + ⋯ menu) — collapses to zero width */
+.sb-space-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.sb .space-row:hover .sb-space-actions,
+.sb .space-row:has(:focus-visible) .sb-space-actions,
+.sb .space-row.is-shown .sb-space-actions {
+  max-width: 48px;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+.sb .space-row--hidden .sb-space-actions {
+  max-width: 24px;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+.sb .space-row--hidden:hover .sb-space-actions,
+.sb .space-row--hidden:has(:focus-visible) .sb-space-actions,
+.sb .space-row--hidden.is-shown .sb-space-actions {
+  max-width: 48px;
+}
+.sb .space-row:hover .space-row__eye,
+.sb .space-row:has(:focus-visible) .space-row__eye,
+.sb .space-row.is-shown .space-row__eye {
+  opacity: 1;
+}
+.sb .space-row--hidden .sb-space-more {
+  display: none;
+}
+.sb .space-row--hidden:hover .sb-space-more,
+.sb .space-row--hidden:has(:focus-visible) .sb-space-more,
+.sb .space-row--hidden.is-shown .sb-space-more {
+  display: flex;
+  opacity: 1;
+}
+.sb .space-row__chev {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+  border-radius: var(--r-sm);
+}
+.sb .space-row__chev:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+/* circular weekly-target progress ring (18px, exact time on hover) */
+.sb-tprog-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  cursor: default;
+}
+.sb-tprog-ring:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sb-tprog-ring svg {
+  display: block;
+}
+.sb-tprog-ring__track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 2.5;
+}
+.sb-tprog-ring__planned {
+  fill: none;
+  stroke: color-mix(in oklab, var(--c, var(--accent)) 30%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.sb-tprog-ring__done {
+  fill: none;
+  stroke: var(--c, var(--accent));
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* selected day in Day/Month/Agenda views (no week band there) */
+.mini-month__day.sb-mm-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
 
 /* mini-month item dots */
 .sb-mm-has { position: relative; }

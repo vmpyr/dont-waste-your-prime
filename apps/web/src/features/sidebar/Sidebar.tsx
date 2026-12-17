@@ -74,14 +74,14 @@ export function Sidebar() {
           <TabButton active={tab === 'upcoming'} label={t('tab.upcoming')} onClick={() => setTab('upcoming')} />
           <TabButton active={tab === 'overdue'} danger showBadge count={overdueCount} label={t('tab.overdue')} onClick={() => setTab('overdue')} />
         </div>
-        <div className="sb-tabpanel__scroll sb-tabpanel__scroll--fade" ref={scrollRef}>
+        <div className="sb-tabpanel__scroll" ref={scrollRef}>
           {tab === 'unscheduled' && <UnscheduledPanel scrollRef={scrollRef} />}
           {tab === 'upcoming' && <UpcomingPanel />}
           {tab === 'overdue' && <OverduePanel />}
         </div>
       </div>
       <div className="sb-bottom">
-        <div className="sb-bottom__scroll sb-bottom__scroll--fade">
+        <div className="sb-bottom__scroll">
           <MiniMonth />
           <SpacesTree />
         </div>
