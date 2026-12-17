@@ -42,7 +42,7 @@ export function CompletionSheet({ request, initialMode = 'complete', onClose }: 
   })();
 
   return (
-    <Sheet open onClose={onClose} title={undefined} detent={92}>
+    <Sheet open onClose={onClose} hideHeader detent={92}>
       <div className="cp-sheet-body" data-testid="completion-sheet">
         {body}
       </div>

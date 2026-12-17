@@ -7,6 +7,7 @@
   width: 360px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 16px;
   display: flex;
@@ -107,11 +108,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   flex: 1;
   min-width: 0;
 }
+.cp-row__main .ti-wrap {
+  width: 96px;
+  flex: none;
+}
 .cp-row__main .input--time {
-  width: 84px;
+  width: 96px;
+}
+.cp-row__main .input.cp-dur {
+  width: 92px;
+  flex: none;
 }
 .cp-dur {
   width: 92px;
@@ -333,12 +343,18 @@
 .cp-sheet-body .cp-pop {
   width: 100%;
   max-width: none;
+  padding: 4px 0 8px;
+  overflow: visible;
 }
 .cp-sheet-body .cp-footer {
   position: sticky;
   bottom: 0;
   padding-top: 10px;
   background: var(--surface);
+  justify-content: space-between;
+}
+.cp-sheet-body .cp-footer__hint {
+  display: none;
 }
 .cp-sheet-body .cp-chip {
   height: 44px;
@@ -361,6 +377,14 @@
 }
 .cp-sheet-body .cp-dur {
   width: 116px;
+}
+.cp-sheet-body .cp-row__main .ti-wrap {
+  width: 116px;
+  flex: none;
+}
+.cp-sheet-body .cp-row__main .input.cp-dur {
+  width: 116px;
+  flex: none;
 }
 .cp-sheet-body .cp-textarea {
   min-height: 110px;
