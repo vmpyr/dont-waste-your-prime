@@ -1,10 +1,13 @@
 # SQLite single-container deployment (default backend).
 # Postgres variant: docker-compose.pg.yml.
+# Run behind a TLS-terminating reverse proxy; set PRIME_PUBLIC_URL to the https
+# URL so the session cookie gets the Secure flag and HSTS is emitted.
 services:
   prime:
     image: prime:local
     build: .
     ports:
+      # Optionally bind to '127.0.0.1:8080:8080' when a reverse proxy fronts it.
       - '8080:8080'
     volumes:
       - prime-data:/data
