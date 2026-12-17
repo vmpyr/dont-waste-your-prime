@@ -213,6 +213,8 @@
 .ob-perday__inp { display: flex; align-items: center; gap: 5px; }
 .ob-perday__lbl { font-size: var(--fs-11); color: var(--text-3); }
 .ob-perday__inp .input--time { width: 78px; height: 28px; font-size: var(--fs-12); }
+.ob-perday__inp .input--time[aria-invalid='true'] { border-color: var(--danger); color: var(--danger); }
+.ob-perday__error { margin: 8px 12px 10px; font-size: var(--fs-12); color: var(--danger); }
 
 /* radio option cards (night display) */
 .ob-opt { position: relative; display: block; cursor: pointer; flex: 1; min-width: 0; }
@@ -421,6 +423,7 @@
 .ob-chan__fields { display: flex; gap: var(--sp-3); }
 .ob-chan__fields .field { margin-top: 0; flex: 1; min-width: 0; }
 .ob-chan__hint { font-size: var(--fs-12); color: var(--text-3); line-height: 16px; }
+.ob-chan__hint--err { color: var(--danger); }
 
 /* step 5 · dropzone + file row */
 .ob-drop {
@@ -434,6 +437,8 @@
   background: var(--surface-2);
   text-align: center;
 }
+.ob-drop.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
+.ob-import__error { margin-top: var(--sp-2); font-size: var(--fs-12); color: var(--danger); }
 .ob-drop__icon { display: flex; color: var(--text-3); margin-bottom: var(--sp-1); }
 .ob-drop__main { font-size: var(--fs-13); font-weight: 500; color: var(--text); }
 .ob-drop__sub { font-size: var(--fs-12); color: var(--text-2); }

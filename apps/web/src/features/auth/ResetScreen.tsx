@@ -78,11 +78,7 @@ export default function ResetScreen() {
           </div>
         </div>
       ) : (
-        <ResetForm
-          token={token}
-          email={''}
-          onDone={() => setDone(true)}
-        />
+        <ResetForm token={token} onDone={() => setDone(true)} />
       )}
     </AuthShell>
   );
@@ -90,11 +86,10 @@ export default function ResetScreen() {
 
 interface ResetFormProps {
   token: string;
-  email: string;
   onDone: () => void;
 }
 
-export function ResetForm({ token, email, onDone }: ResetFormProps) {
+export function ResetForm({ token, onDone }: ResetFormProps) {
   const { t } = useTranslation('auth');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -139,7 +134,7 @@ export function ResetForm({ token, email, onDone }: ResetFormProps) {
         </div>
       )}
       <h1 className="au-card__title">{t('reset.title')}</h1>
-      <p className="au-card__sub">{t('reset.sub', { email: email || '…' })}</p>
+      <p className="au-card__sub">{t('reset.sub')}</p>
       <Field label={t('reset.password')} htmlFor="s02r-pass" error={errors.password}>
         <Input id="s02r-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} autoComplete="new-password" />
         <PasswordMeter password={password} />

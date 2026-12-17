@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { BoundarySettings, DayBoundary, Granularity, NightRender, ViewKind } from '@prime/contracts';
 import { useSettings } from '../../../hooks/useQueries.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
-import { Icon, Radio, Switch } from '../../../ui/index.ts';
+import { Icon, Switch } from '../../../ui/index.ts';
 import { DayRing } from '../../onboarding/DayRing.tsx';
 import { Row, SaveStatus, Section } from '../controls.tsx';
 import { useSettingsPatch } from '../useSettingsPatch.ts';
@@ -58,7 +58,7 @@ export function DisplayPage() {
           onChange={(start, end) => setBoundary({ ...boundaries, perWeekday: false, default: { start, end } })}
         />
       </Row>
-      <Row label={t('display.perWeekday')} desc={t('display.dayBoundariesDesc')}>
+      <Row label={t('display.perWeekday')} desc={t('display.perWeekdayDesc')}>
         <Switch
           checked={boundaries.perWeekday}
           onChange={togglePerWeekday}
@@ -82,22 +82,27 @@ export function DisplayPage() {
           })}
         </div>
       )}
-      <Row label={t('display.nightRender')} desc={t('display.dayBoundariesDesc')}>
+      <Row label={t('display.nightRender')} desc={t('display.nightRenderDesc')}>
         <div className="st-night">
           {(['collapsed', 'hidden'] as NightRender[]).map((mode) => (
-            <div key={mode} className={['st-night__opt', (settings?.nightRender ?? 'collapsed') === mode && 'is-active'].filter(Boolean).join(' ')}>
+            <label key={mode} className={['st-night__opt', (settings?.nightRender ?? 'collapsed') === mode && 'is-active'].filter(Boolean).join(' ')}>
               <span className={['st-night__prev', mode === 'collapsed' && 'st-night__prev--strip'].filter(Boolean).join(' ')} />
               <span className="st-night__row">
-                <Radio
-                  checked={(settings?.nightRender ?? 'collapsed') === mode}
-                  onChange={() => patch({ nightRender: mode })}
-                  name="night"
-                  label={t(`display.night${mode === 'collapsed' ? 'Collapsed' : 'Hidden'}`)}
-                />
+                <span className="radio">
+                  <input
+                    type="radio"
+                    name="night"
+                    checked={(settings?.nightRender ?? 'collapsed') === mode}
+                    disabled={!online}
+                    aria-label={t(`display.night${mode === 'collapsed' ? 'Collapsed' : 'Hidden'}`)}
+                    onChange={() => patch({ nightRender: mode })}
+                  />
+                  <span className="radio__box" />
+                </span>
                 <span className="st-night__title">{mode === 'collapsed' ? t('display.nightCollapsed') : t('display.nightHidden')}</span>
               </span>
               <span className="st-row__desc">{mode === 'collapsed' ? t('display.nightCollapsedDesc') : t('display.nightHiddenDesc')}</span>
-            </div>
+            </label>
           ))}
         </div>
       </Row>

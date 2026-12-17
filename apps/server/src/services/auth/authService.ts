@@ -86,12 +86,17 @@ export interface SessionResult {
 
 async function createSession(deps: Deps, userId: string, userAgent?: string): Promise<string> {
   const token = randomToken(32);
+  const now = deps.clock.now();
   await systemRepos(deps.db).sessions.insert({
     id: sha256Hex(token),
     userId,
-    expiresAt: deps.clock.now() + SESSION_TTL_MS,
+    expiresAt: now + SESSION_TTL_MS,
     userAgent: userAgent ?? null,
   });
+  // Mark the user active right away: the per-request touch throttles to
+  // every 5 minutes, so a freshly signed-in user would otherwise read
+  // "never" in the admin list until the first throttle window passes.
+  await systemRepos(deps.db).users.update(userId, { lastActiveAt: now });
   return token;
 }
 
@@ -302,6 +307,11 @@ export async function acceptInvite(
   const sys = systemRepos(deps.db);
   const invite = await sys.invites.findByTokenHash(sha256Hex(token));
   if (!invite) throw new ApiError('token_invalid', 'This invite is invalid or has expired');
+  if (await sys.users.findByEmail(body.email)) {
+    // A generic sign-in failure would be misleading here: the invite form
+    // collects a fresh address, so a collision means the account already exists.
+    throw new ApiError('conflict', 'An account with this email already exists');
+  }
   const buckets = [
     { key: throttleKey(ip, `invite:${sha256Hex(token)}`), free: ACCOUNT_FREE },
     { key: throttleKey(ip, 'ip-global'), free: IP_FREE },

@@ -171,6 +171,27 @@ describe('admin invites', () => {
     const del = await adminReq(s.cookie, `/api/v1/admin/invites/${id}`, { method: 'DELETE' });
     expect(del.status).toBe(200);
   });
+
+  it('accepting an invite with an existing email returns a clear 409, not a sign-in failure', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const create = await adminReq(s.cookie, '/api/v1/admin/invites', {
+      method: 'POST',
+      body: JSON.stringify({ expiresIn: '24h' }),
+    });
+    const { url } = (await create.json()) as { url: string };
+    const token = url.split('/invite/')[1] ?? '';
+
+    const res = await app.request(`/api/v1/auth/invite/${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Prime-Client': 'web' },
+      body: JSON.stringify({ name: 'Duplicate', email: s.email, password: 'password12345' }),
+    });
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('conflict');
+    expect(body.error.message).toMatch(/already exists/i);
+  });
 });
 
 describe('admin instance', () => {

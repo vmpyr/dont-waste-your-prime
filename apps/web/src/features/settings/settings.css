@@ -302,6 +302,9 @@
 /* ---- explicit blocks (s54) ---- */
 .st-blocks { padding: 4px 0; }
 .st-block { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border-subtle); }
+.st-block__edit { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm); }
+.st-block__edit:hover { background: var(--surface-2); }
+.st-block__edit .st-block__meta { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-block:last-child { border-bottom: 0; }
 .st-block__icon { color: var(--text-3); width: 14px; height: 14px; }
 .st-block__name { font-weight: 600; }

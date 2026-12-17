@@ -20,11 +20,12 @@ interface StepImportProps {
 export function StepImport({ targets, value, onChange }: StepImportProps) {
   const { t } = useTranslation('onboarding');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
-  async function pickFile(e: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function parseFile(file: File): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
       const form = new FormData();
       form.append('file', file);
@@ -37,11 +38,25 @@ export function StepImport({ targets, value, onChange }: StepImportProps) {
       const data = (await res.json()) as { fileId: string; count: number };
       onChange({ fileName: file.name, fileId: data.fileId, count: data.count, target: value.target || (targets[0]?.name ?? '') });
     } catch {
+      setError(t('step.import.error'));
       onChange({ fileName: null, fileId: null, count: null, target: value.target });
     } finally {
       setBusy(false);
     }
   }
+
+  async function pickFile(e: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await parseFile(file);
+  }
+
+  const onDrop = (e: React.DragEvent): void => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) void parseFile(file);
+  };
 
   const clear = (): void => onChange({ fileName: null, fileId: null, count: null, target: value.target });
 
@@ -75,7 +90,15 @@ export function StepImport({ targets, value, onChange }: StepImportProps) {
           <IconButton icon="x" size="sm" label={t('step.import.remove')} onClick={clear} />
         </div>
       ) : (
-        <label className="ob-drop">
+        <label
+          className={['ob-drop', dragging && 'is-dragging'].filter(Boolean).join(' ')}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
           {busy ? (
             <span>
               <span className="spinner" />
@@ -94,6 +117,11 @@ export function StepImport({ targets, value, onChange }: StepImportProps) {
             </>
           )}
         </label>
+      )}
+      {error && (
+        <p className="ob-import__error" role="alert">
+          {error}
+        </p>
       )}
       <p className="ob-helper">
         <svg className="i">

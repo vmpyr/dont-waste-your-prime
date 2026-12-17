@@ -9,7 +9,7 @@ import { queryKeys } from '../../api/queryKeys.ts';
 import { useInstance } from '../../hooks/useQueries.ts';
 import { useOnline } from '../../hooks/useOnline.ts';
 import { useToasts } from '../../state/toasts.ts';
-import { Button, Icon, Input, Radio } from '../../ui/index.ts';
+import { Button, Icon, Input } from '../../ui/index.ts';
 import { Row, SaveStatus, Section } from '../settings/controls.tsx';
 import '../settings/settings.css';
 
@@ -75,22 +75,26 @@ export function InstancePage() {
       </Row>
       <Row label={t('instance.regMode')} desc={t('instance.regModeDesc')} stack>
         {(['invite', 'open', 'closed'] as RegistrationMode[]).map((mode) => (
-          <div
+          <label
             key={mode}
             className={['st-radio-card', regMode === mode && 'is-active'].filter(Boolean).join(' ')}
           >
-            <Radio
-              checked={regMode === mode}
-              onChange={() => patchMut.mutate({ registrationMode: mode })}
-              name="reg-mode"
-              label={t(`instance.reg${mode === 'invite' ? 'Invite' : mode === 'open' ? 'Open' : 'Closed'}`)}
-              disabled={!online}
-            />
+            <span className="radio">
+              <input
+                type="radio"
+                name="reg-mode"
+                checked={regMode === mode}
+                disabled={!online}
+                aria-label={t(`instance.reg${mode === 'invite' ? 'Invite' : mode === 'open' ? 'Open' : 'Closed'}`)}
+                onChange={() => patchMut.mutate({ registrationMode: mode })}
+              />
+              <span className="radio__box" />
+            </span>
             <span className="st-radio-card__text">
               <span className="st-radio-card__title">{t(`instance.reg${mode === 'invite' ? 'Invite' : mode === 'open' ? 'Open' : 'Closed'}`)}</span>
               <span className="st-radio-card__desc">{t(`instance.reg${mode === 'invite' ? 'Invite' : mode === 'open' ? 'Open' : 'Closed'}Desc`)}</span>
             </span>
-          </div>
+          </label>
         ))}
       </Row>
 

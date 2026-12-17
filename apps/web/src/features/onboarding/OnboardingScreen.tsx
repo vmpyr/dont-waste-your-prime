@@ -1,6 +1,6 @@
 // Onboarding wizard: 5 skippable steps → finish sets onboardingDone and
 // creates the starter spaces/projects/channels picked along the way.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -52,6 +52,15 @@ export default function OnboardingScreen() {
 
   const me = queryClient.getQueryData<MeResponse | null>(['me']);
 
+  // Resources created by a previous finish attempt (a partial failure leaves
+  // onboardingDone unset and the user retries — these must not be duplicated).
+  const createdRef = useRef<{
+    spaces: { name: string; id: Id }[];
+    projects: string[];
+    channels: { ntfy: boolean; gotify: boolean };
+    imported: boolean;
+  }>({ spaces: [], projects: [], channels: { ntfy: false, gotify: false }, imported: false });
+
   const patchDraft = (p: Partial<Draft>): void => setDraft((d) => ({ ...d, ...p }));
 
   async function applySettings(patch: UserSettingsPatch): Promise<void> {
@@ -64,16 +73,13 @@ export default function OnboardingScreen() {
     setBusy(true);
     try {
       const { spaces, reminders, importDraft } = draft;
-      await applySettings({
-        ...localeToPatch(draft.locale),
-        dayBoundaries: draft.day.boundaries,
-        nightRender: draft.day.nightRender,
-        onboardingDone: true,
-      });
+      const done = createdRef.current;
+      const created = done.spaces;
 
-      // Starter spaces + goal projects (step 3).
-      const created: { name: string; id: Id }[] = [];
-      if (spaces.birthdays) {
+      // Starter spaces + goal projects (step 3). Each step records what it
+      // created before moving on, so a retry resumes where the last attempt
+      // stopped instead of re-creating resources that already exist.
+      if (spaces.birthdays && !created.some((c) => c.name === t('step.spaces.birthdays'))) {
         const { data } = await api(createSpace, {
           body: {
             id: newId(),
@@ -89,7 +95,7 @@ export default function OnboardingScreen() {
         });
         created.push({ name: t('step.spaces.birthdays'), id: data.id });
       }
-      if (spaces.personal) {
+      if (spaces.personal && !created.some((c) => c.name === t('step.spaces.personal'))) {
         const { data } = await api(createSpace, {
           body: { id: newId(), kind: 'calendar', name: t('step.spaces.personal'), color: 'blue', icon: 'home' },
         });
@@ -98,29 +104,34 @@ export default function OnboardingScreen() {
       let lastUsed: Id | null = null;
       if (spaces.goal) {
         const goalName = spaces.goalName || t('step.spaces.goal');
-        const { data: goal } = await api(createSpace, {
-          body: {
-            id: newId(),
-            kind: 'goal',
-            name: goalName,
-            color: 'indigo',
-            icon: 'target',
-            weeklyTargetMin: spaces.weeklyTargetMin,
-          },
-        });
-        lastUsed = goal.id;
-        created.push({ name: goalName, id: goal.id });
+        let goalId = created.find((c) => c.name === goalName)?.id ?? null;
+        if (!goalId) {
+          const { data: goal } = await api(createSpace, {
+            body: {
+              id: newId(),
+              kind: 'goal',
+              name: goalName,
+              color: 'indigo',
+              icon: 'target',
+              weeklyTargetMin: spaces.weeklyTargetMin,
+            },
+          });
+          goalId = goal.id;
+          created.push({ name: goalName, id: goal.id });
+        }
+        lastUsed = goalId;
         for (const [i, project] of spaces.projects.entries()) {
+          if (done.projects.includes(project)) continue;
           await api(createProject, {
-            params: { id: goal.id },
+            params: { id: goalId },
             body: { id: newId(), name: project, color: PROJECT_COLORS[i % PROJECT_COLORS.length] ?? 'orange', sortOrder: i },
           });
+          done.projects.push(project);
         }
       }
-      if (lastUsed) await applySettings({ lastUsedSpaceId: lastUsed });
 
       // Reminder channels (step 4).
-      if (reminders.ntfy?.topic) {
+      if (reminders.ntfy?.topic && !done.channels.ntfy) {
         await api(createChannel, {
           body: {
             id: newId(),
@@ -129,8 +140,9 @@ export default function OnboardingScreen() {
             config: { server: reminders.ntfy.server, topic: reminders.ntfy.topic, ...(reminders.ntfy.token ? { token: reminders.ntfy.token } : {}) },
           },
         });
+        done.channels.ntfy = true;
       }
-      if (reminders.gotify?.url) {
+      if (reminders.gotify?.url && !done.channels.gotify) {
         await api(createChannel, {
           body: {
             id: newId(),
@@ -139,15 +151,29 @@ export default function OnboardingScreen() {
             config: { url: reminders.gotify.url, ...(reminders.gotify.token ? { token: reminders.gotify.token } : {}) },
           },
         });
+        done.channels.gotify = true;
       }
 
       // Birthdays ICS import (step 5) — target by the name chosen in step 5.
-      if (importDraft.fileId && importDraft.target) {
+      if (!done.imported && importDraft.fileId && importDraft.target) {
         const target = created.find((c) => c.name === importDraft.target) ?? created[0];
         if (target) {
           await api(importIcs, { body: { fileId: importDraft.fileId, spaceId: target.id } });
+          done.imported = true;
         }
       }
+
+      // Settings last: onboardingDone flips only once every picked resource
+      // exists, so a failed finish never looks complete (and a reload sends the
+      // user back to finish, not past it).
+      const settingsPatch: UserSettingsPatch = {
+        ...localeToPatch(draft.locale),
+        dayBoundaries: draft.day.boundaries,
+        nightRender: draft.day.nightRender,
+        onboardingDone: true,
+      };
+      if (lastUsed) settingsPatch.lastUsedSpaceId = lastUsed;
+      await applySettings(settingsPatch);
 
       void queryClient.invalidateQueries({ queryKey: queryKeys.spaces() });
       navigate({ to: '/calendar' });
@@ -221,7 +247,7 @@ export default function OnboardingScreen() {
           <Button variant="ghost" disabled={step === 1 || busy} onClick={() => setStep((s) => s - 1)}>
             {t('back')}
           </Button>
-          <button className="ob-skipstep" disabled={busy} onClick={() => (step === STEPS ? void finish() : setStep(STEPS))}>
+          <button className="ob-skipstep" disabled={busy} onClick={() => (step === STEPS ? void finish() : setStep((s) => s + 1))}>
             {step === STEPS ? t('step.import.skipImport') : t('skipStep')}
           </button>
           <div className="ob-foot__spacer" />

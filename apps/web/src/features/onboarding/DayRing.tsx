@@ -78,6 +78,39 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
     moveHandle(which)(e);
   };
 
+  // Keyboard equivalent of the drag handles: arrows move in 15-minute steps.
+  const keyMove = (which: 'start' | 'end') => (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    const dir = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    if (which === 'start') {
+      const next = Math.min(1425, Math.max(0, toMin(start) + dir * SNAP));
+      onChange(toTime(next), end);
+    } else {
+      const current = endRaw === 0 ? 1440 : endRaw;
+      const next = Math.min(1440, Math.max(0, current + dir * SNAP));
+      onChange(start, next >= 1440 ? '00:00' : toTime(next));
+    }
+  };
+
+  // Slider props shared by both variants' handles.
+  const sliderProps = (which: 'start' | 'end') => {
+    const valueMin = which === 'start' ? toMin(start) : endRaw === 0 ? 1440 : endRaw;
+    const time = which === 'start' ? start : end;
+    const label = which === 'start' ? tob('step.day.dayStarts', { time }) : tob('step.day.dayEnds', { time });
+    return {
+      role: 'slider' as const,
+      'aria-label': label,
+      'aria-valuemin': 0,
+      'aria-valuemax': 1440,
+      'aria-valuenow': valueMin,
+      'aria-valuetext': `${label} · ${valueMin / 60}h`,
+      tabIndex: disabled ? -1 : 0,
+      onKeyDown: keyMove(which),
+    };
+  };
+
   if (ob) {
     return (
       <div className="ob-day__row">
@@ -92,6 +125,7 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
             <span
               className="ob-day__handle ob-day__handle--start"
               style={{ left: `${startPos}%` }}
+              {...sliderProps('start')}
               onPointerDown={onPointerDown('start')}
               onPointerMove={(e) => e.buttons > 0 && moveHandle('start')(e)}
             >
@@ -102,6 +136,7 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
             <span
               className="ob-day__handle ob-day__handle--end"
               style={{ left: `${endPos}%` }}
+              {...sliderProps('end')}
               onPointerDown={onPointerDown('end')}
               onPointerMove={(e) => e.buttons > 0 && moveHandle('end')(e)}
             >
@@ -140,12 +175,14 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
         <span
           className="st-daybar__handle"
           style={{ left: `calc(${startPos}% - 7px)` }}
+          {...sliderProps('start')}
           onPointerDown={onPointerDown('start')}
           onPointerMove={(e) => e.buttons > 0 && moveHandle('start')(e)}
         />
         <span
           className="st-daybar__handle"
           style={{ left: `calc(${endPos}% - 14px)` }}
+          {...sliderProps('end')}
           onPointerDown={onPointerDown('end')}
           onPointerMove={(e) => e.buttons > 0 && moveHandle('end')(e)}
         />

@@ -118,7 +118,7 @@ export function SetupForm({ onDone }: SetupFormProps) {
       <span className="au-sec">{t('setup.secReg')}</span>
       <div className="au-opts">
         {REG_MODES.map((mode) => (
-          <div className="au-opt" key={mode}>
+          <label className="au-opt" key={mode}>
             <input className="au-opt__input" type="radio" name="s01-reg" aria-label={t(`setup.reg${mode === 'invite' ? 'Invite' : mode === 'open' ? 'Open' : 'Closed'}`)} checked={regMode === mode} disabled={submitting} onChange={() => setRegMode(mode)} />
             <span className="au-opt__box">
               <span className="au-opt__icon">
@@ -133,7 +133,7 @@ export function SetupForm({ onDone }: SetupFormProps) {
               </span>
               <span className="au-opt__radio" />
             </span>
-          </div>
+          </label>
         ))}
       </div>
       <Button variant="primary" className="au-submit" loading={submitting} disabled={submitting} type="submit">

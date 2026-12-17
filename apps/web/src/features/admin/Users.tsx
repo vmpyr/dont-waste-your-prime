@@ -226,25 +226,35 @@ export function UsersPage() {
                         onClick={() => setMenuFor(menuFor === u.id ? null : u.id)}
                       />
                       {menuFor === u.id && (
-                        <div className="menu st-rowmenu">
-                          <button className="menu__item" onClick={() => { setMenuFor(null); setResetUser(u); setResetUrl(null); resetMut.mutate(u.id); }}>
+                        <div className="menu st-rowmenu" role="menu" aria-label={t('menuLabel', { name: u.name })}>
+                          <button className="menu__item" role="menuitem" onClick={() => { setMenuFor(null); setResetUser(u); setResetUrl(null); resetMut.mutate(u.id); }}>
                             <Icon name="key" />
                             {t('menu.reset')}
                           </button>
                           {u.status === 'active' || u.status === 'disabled' ? (
-                            <button className="menu__item" onClick={() => { setMenuFor(null); toggleStatus(u); }}>
+                            <button className="menu__item" role="menuitem" onClick={() => { setMenuFor(null); toggleStatus(u); }}>
                               <Icon name="user" />
                               {u.status === 'disabled' ? t('menu.enable') : t('menu.disable')}
                             </button>
                           ) : (
-                            <button className="menu__item" onClick={() => { setMenuFor(null); restoreMut.mutate(u.id); }}>
+                            <button className="menu__item" role="menuitem" onClick={() => { setMenuFor(null); restoreMut.mutate(u.id); }}>
                               <Icon name="undo" />
                               {t('menu.restore')}
                             </button>
                           )}
-                          <div className="menu__sep" />
+                          <div className="menu__sep" role="separator" />
+                          <button
+                            className="menu__item"
+                            role="menuitem"
+                            onClick={() => { setMenuFor(null); patchMut.mutate({ id: u.id, body: { role: u.role === 'admin' ? 'user' : 'admin' } }); }}
+                          >
+                            <Icon name="shield" />
+                            {u.role === 'admin' ? t('menu.makeMember') : t('menu.makeAdmin')}
+                          </button>
+                          <div className="menu__sep" role="separator" />
                           <button
                             className="menu__item menu__item--danger"
+                            role="menuitem"
                             disabled={u.id === meId}
                             onClick={() => { setMenuFor(null); setDeleteUserTarget(u); }}
                           >
@@ -366,8 +376,8 @@ function InviteDialog({
       title={t('inviteDialog.title')}
       footer={
         result ? (
-          <Button variant="secondary" onClick={onClose}>
-            {t('cancel')}
+          <Button variant="primary" onClick={onClose}>
+            {t('inviteDialog.done')}
           </Button>
         ) : (
           <>

@@ -36,6 +36,15 @@ describe('login', () => {
     expect(body.settings).toBeTruthy();
   });
 
+  it('stamps lastActiveAt on login so newly active users never read "never"', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const res = await login(s.email, 'password12345');
+    expect(res.status).toBe(200);
+    const user = await systemRepos(t.db.db).users.findById(s.adminId);
+    expect(user?.lastActiveAt).not.toBeNull();
+  });
+
   it('returns a generic 401 on wrong password', async () => {
     await fresh();
     const s = await setupInstance(app);

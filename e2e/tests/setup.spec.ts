@@ -7,7 +7,7 @@ import { FRESH_URL } from '../paths.ts';
 test.describe('first run', () => {
   test.use({ baseURL: FRESH_URL });
 
-  test('creates the instance, skips onboarding, lands on the week view', async ({ page }) => {
+  test('creates the instance, completes onboarding and the calendar responds without a reload', async ({ page }) => {
     await page.goto('/setup');
     await expect(page.getByRole('heading', { name: 'Set up Prime' })).toBeVisible();
 
@@ -22,7 +22,8 @@ test.describe('first run', () => {
     // Onboarding (5 skippable steps) appears with the step indicator.
     await expect(page.locator('.ob-page')).toBeVisible();
     await expect(page.getByText('Step 1 of 5')).toBeVisible();
-    await page.click('.ob-skipsetup');
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Finish' }).click();
 
     // Week view: 7 day columns in the calendar grid.
     await page.waitForURL(`${FRESH_URL}/calendar**`);
@@ -31,5 +32,9 @@ test.describe('first run', () => {
     await expect(page.getByRole('gridcell')).toHaveCount(7);
     // The empty-state hint for a first run.
     await expect(page.getByText('Your week is a blank page')).toBeVisible();
+
+    // The shell must be interactive straight after onboarding.
+    await page.getByRole('button', { name: 'Month', exact: true }).click();
+    await expect(page).toHaveURL(/view=month/);
   });
 });

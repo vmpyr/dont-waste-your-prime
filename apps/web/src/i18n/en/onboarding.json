@@ -52,7 +52,8 @@
       "collapseDesc": "Slim bar, expandable.",
       "hiddenTitle": "Hidden",
       "hiddenDesc": "Night time not shown.",
-      "tick": "{{hour}}"
+      "tick": "{{hour}}",
+      "invalidTime": "Use 24-hour times like 07:00 — hours 00–23, minutes 00–59."
     },
     "spaces": {
       "title": "Starter spaces",
@@ -85,6 +86,7 @@
       "pushHint": "Browser notifications for reminders — no account needed. Delivered while Prime is open.",
       "ntfy": "ntfy",
       "ntfyHint": "Delivered to a phone via the ntfy app or another browser tab.",
+      "ntfyPrivateHint": "Private/LAN address — this channel only delivers when the server runs with PRIME_NOTIFY_ALLOW_PRIVATE=true.",
       "ntfyServer": "Server URL",
       "ntfyTopic": "Topic",
       "gotify": "Gotify",
@@ -108,10 +110,11 @@
       "found": "{{count}} events found",
       "into": "into",
       "remove": "Remove file",
-      "importHelp": "Imported events repeat yearly and get the calendar's default reminders.",
+      "importHelp": "Imported events with a repeat rule recur yearly; single-date entries import as-is. All land as all-day events with the calendar’s default reminders.",
       "skipImport": "Skip import",
       "finish": "Finish",
-      "parsing": "Parsing…"
+      "parsing": "Parsing…",
+      "error": "Couldn’t read that file. Make sure it’s a valid .ics file and try again."
     }
   },
   "done": {

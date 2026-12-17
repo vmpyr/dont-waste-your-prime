@@ -6,6 +6,12 @@ import { DayRing } from '../DayRing.tsx';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
+
+/** HH:MM; the end of the day may also be 00:00 (midnight at day end). */
+export function isValidBoundaryTime(v: string): boolean {
+  return TIME_RE.test(v);
+}
 
 export interface StepDayValue {
   boundaries: BoundarySettings;
@@ -39,15 +45,27 @@ export function StepDay({ value, onChange }: StepDayProps) {
     });
   };
   const setPerWeekday = (on: boolean): void => {
+    // First time the table is shown it seeds from the dragged default bar,
+    // so Mon–Sun don't linger on the initial 08:00–00:00 preset.
+    const seeded: BoundarySettings['days'] = on && !boundaries.perWeekday
+      ? { 1: boundaries.default, 2: boundaries.default, 3: boundaries.default, 4: boundaries.default, 5: boundaries.default, 6: boundaries.default, 7: boundaries.default }
+      : boundaries.days;
     onChange({
       ...value,
-      boundaries: { ...boundaries, perWeekday: on },
+      boundaries: { ...boundaries, perWeekday: on, days: seeded },
     });
   };
   const setDay = (weekday: number, b: DayBoundary): void => {
     const days = { ...boundaries.days, [weekday]: b };
     onChange({ ...value, boundaries: { ...boundaries, perWeekday: true, days } });
   };
+
+  const invalidDays = boundaries.perWeekday
+    ? WEEKDAYS.filter((d) => {
+        const b = boundaries.days[d] ?? boundaries.default;
+        return !isValidBoundaryTime(b.start) || !isValidBoundaryTime(b.end);
+      })
+    : [];
 
   return (
     <>
@@ -74,28 +92,34 @@ export function StepDay({ value, onChange }: StepDayProps) {
         <div className="ob-perday">
           {WEEKDAYS.map((d) => {
             const b = boundaries.days[d] ?? boundaries.default;
+            const bad = !isValidBoundaryTime(b.start) || !isValidBoundaryTime(b.end);
             return (
               <div className="ob-perday__row" key={d}>
                 <span className="ob-perday__day">{t(`step.day.weekday.${DAY_KEYS[d - 1]}`)}</span>
                 <span className="ob-perday__grow" />
                 <span className="ob-perday__inp">
                   <span className="ob-perday__lbl">{t('step.day.starts')}</span>
-                  <input className="input input--time" value={b.start} onChange={(e) => setDay(d, { ...b, start: e.target.value })} />
+                  <input className="input input--time" value={b.start} aria-invalid={bad || undefined} onChange={(e) => setDay(d, { ...b, start: e.target.value })} />
                 </span>
                 <span className="ob-perday__inp">
                   <span className="ob-perday__lbl">{t('step.day.ends')}</span>
-                  <input className="input input--time" value={b.end} onChange={(e) => setDay(d, { ...b, end: e.target.value })} />
+                  <input className="input input--time" value={b.end} aria-invalid={bad || undefined} onChange={(e) => setDay(d, { ...b, end: e.target.value })} />
                 </span>
               </div>
             );
           })}
+          {invalidDays.length > 0 && (
+            <p className="ob-perday__error" role="alert">
+              {t('step.day.invalidTime')}
+            </p>
+          )}
         </div>
       )}
       <div className="ob-group">
         <span className="ob-group__title">{t('step.day.nightGroup')}</span>
         <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
           {(['collapsed', 'hidden'] as NightRender[]).map((mode) => (
-            <div key={mode} className="ob-opt">
+            <label key={mode} className="ob-opt">
               <input className="ob-opt__input" type="radio" name="night-render" aria-label={t(`step.day.${mode === 'collapsed' ? 'collapseTitle' : 'hiddenTitle'}`)} checked={nightRender === mode} onChange={() => onChange({ ...value, nightRender: mode })} />
               <span className="ob-opt__box">
                 <span className="ob-opt__body">
@@ -110,7 +134,7 @@ export function StepDay({ value, onChange }: StepDayProps) {
                 </span>
                 <span className="ob-opt__radio" />
               </span>
-            </div>
+            </label>
           ))}
         </div>
       </div>

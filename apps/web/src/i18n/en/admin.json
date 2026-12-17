@@ -37,7 +37,9 @@
     "disable": "Disable",
     "enable": "Enable",
     "delete": "Delete user…",
-    "restore": "Restore account"
+    "restore": "Restore account",
+    "makeAdmin": "Make admin",
+    "makeMember": "Make member"
   },
   "inviteDialog": {
     "title": "Create invite link",
@@ -47,7 +49,8 @@
     "never": "Never",
     "neverWarn": "Anyone with this link can join at any time.",
     "create": "Create invite link",
-    "createdNote": "Anyone with this link can create an account."
+    "createdNote": "Anyone with this link can create an account.",
+    "done": "Done"
   },
   "resetDialog": {
     "title": "Reset password · {{name}}",
@@ -91,5 +94,6 @@
       "sqlite": "SQLite",
       "postgres": "Postgres"
     }
-  }
+  },
+  "menuLabel": "Actions for {{name}}"
 }
