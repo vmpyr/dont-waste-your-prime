@@ -119,7 +119,7 @@ export function MobileQuickAdd() {
   if (!open) return null;
 
   return (
-    <Sheet open onClose={() => setOpen(false)} title={undefined} detent={92}>
+    <Sheet open onClose={() => setOpen(false)} hideHeader detent={92}>
       <div className="mw-qa-header">
         <button
           type="button"
@@ -176,6 +176,11 @@ export function MobileQuickAdd() {
             </Button>
           </div>
         )}
+      </div>
+      <div className="mw-qa-actions">
+        <Button variant="secondary" size="sm" disabled={!parsed || kind == null} onClick={() => submit(true)}>
+          {t('quickadd.openFullEditor')}
+        </Button>
       </div>
       <div className="mw-helper" aria-label={t('quickadd.helperLabel')}>
         {HELPER_KEYS.map((key) => (

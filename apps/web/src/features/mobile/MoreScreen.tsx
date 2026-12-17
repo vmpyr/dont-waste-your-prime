@@ -5,23 +5,27 @@ import { useMemo, type CSSProperties } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
+import { formatDuration } from '@prime/core';
 import { logout } from '@prime/contracts';
 import { api } from '../../api/client.ts';
 import { router } from '../../app/router.tsx';
 import { useInstance, useMe, useSettings, useSpaces } from '../../hooks/useQueries.ts';
-import { Icon } from '../../ui/index.ts';
+import { Icon, Tooltip } from '../../ui/index.ts';
+import type { IconName } from '../../ui/index.ts';
 import { clearSession } from '../auth/session.ts';
+import { useResolvedWeekStart } from '../calendar/data.ts';
 import { toggleSpaceVisibilityById } from '../sidebar/actions.ts';
 import { weekStartOf } from '../sidebar/backlog.ts';
 import { useTargets } from '../sidebar/useQueries.ts';
 import { useNotificationsUi } from './notificationsUi.ts';
 import { useUnreadNotifications } from './NotificationsSheet.tsx';
-import type { IconName } from '../../ui/index.ts';
 
-/** "9.5" / "20" hour labels for the target progress (1dp, no trailing zeros). */
-function hourLabel(min: number): string {
-  const h = min / 60;
-  return Number.isInteger(h) ? String(h) : h.toFixed(1);
+// Progress ring geometry (viewBox 20×20, stroke 2.5).
+const RING_R = 7.5;
+const RING_C = 2 * Math.PI * RING_R;
+
+function pct(done: number, target: number): number {
+  return target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0;
 }
 
 export default function MoreScreen() {
@@ -45,7 +49,7 @@ export default function MoreScreen() {
   }, [meData]);
 
   const tz = settings?.timezone ?? 'UTC';
-  const weekStart = settings?.weekStart ?? 1;
+  const weekStart = useResolvedWeekStart();
   const week = useMemo(() => weekStartOf(Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString(), weekStart), [tz, weekStart]);
   const { data: targets } = useTargets(week);
   const targetBySpace = useMemo(() => new Map((targets?.spaces ?? []).map((s) => [s.spaceId, s])), [targets]);
@@ -92,7 +96,7 @@ export default function MoreScreen() {
   return (
     <div className="mw-list">
       <div className="mw-profile">
-        <span className="avatar avatar--lg" style={{ '--avatar-bg': meData?.user.avatarColor ?? 'var(--accent)' } as CSSProperties}>
+        <span className={['avatar', 'avatar--lg', `c-${meData?.user.avatarColor ?? 'indigo'}`].join(' ')} style={{ '--avatar-bg': 'var(--c)' } as CSSProperties}>
           {initials || '?'}
         </span>
         <div style={{ minWidth: 0 }}>
@@ -154,7 +158,6 @@ function SpaceRows({ space, target }: { space: SpaceDTO; target: SpaceTarget | u
           key={project.id}
           className={['mw-spacerow', 'mw-spacerow--project', `c-${space.color}`, `p-${project.color}`].filter(Boolean).join(' ')}
         >
-          <span className="mw-spacerow__eye" style={{ visibility: 'hidden' }} />
           <span className="mw-pbar" />
           <span className="mw-spacerow__name">{project.name}</span>
         </div>
@@ -165,10 +168,60 @@ function SpaceRows({ space, target }: { space: SpaceDTO; target: SpaceTarget | u
 
 function SpaceRow({ space, target }: { space: SpaceDTO; target: SpaceTarget | undefined }) {
   const { t } = useTranslation('mobile');
+  const { t: ts } = useTranslation('sidebar');
   const hidden = !space.visible;
+  const goalTarget = target?.target ?? 0;
+  const done = target?.done ?? 0;
+  const planned = target?.planned ?? 0;
+  const donePct = pct(done, goalTarget);
+  const plannedPct = pct(planned, goalTarget);
+  const tooltipLabel = ts('spaces.targetTooltip', {
+    done: formatDuration(done),
+    planned: formatDuration(planned),
+    target: formatDuration(goalTarget),
+  });
 
   return (
     <div className={['mw-spacerow', `c-${space.color}`, hidden && 'mw-spacerow--hidden'].filter(Boolean).join(' ')}>
+      <span className="mw-spacerow__swatch">
+        <span className="swatch swatch--sm">
+          <Icon name={space.icon as IconName} className="i" />
+        </span>
+      </span>
+      <span className="mw-spacerow__name">{space.name}</span>
+      {target && target.target != null && (
+        <Tooltip label={tooltipLabel} delay={100} placement="top" openOnClick>
+          {/* Focusable non-interactive indicator: Tab exposes the target tooltip. */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <span className="mw-tprog-ring" role="img" tabIndex={0} aria-label={tooltipLabel}>
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <circle className="mw-tprog-ring__track" cx="10" cy="10" r={RING_R} />
+              {plannedPct > donePct && (
+                <circle
+                  className="mw-tprog-ring__planned"
+                  cx="10"
+                  cy="10"
+                  r={RING_R}
+                  strokeDasharray={RING_C}
+                  strokeDashoffset={RING_C * (1 - plannedPct / 100)}
+                  transform="rotate(-90 10 10)"
+                />
+              )}
+              {donePct > 0 && (
+                <circle
+                  className="mw-tprog-ring__done"
+                  cx="10"
+                  cy="10"
+                  r={RING_R}
+                  strokeDasharray={RING_C}
+                  strokeDashoffset={RING_C * (1 - donePct / 100)}
+                  transform="rotate(-90 10 10)"
+                />
+              )}
+            </svg>
+          </span>
+        </Tooltip>
+      )}
       <button
         type="button"
         className="mw-spacerow__eye"
@@ -177,31 +230,6 @@ function SpaceRow({ space, target }: { space: SpaceDTO; target: SpaceTarget | un
       >
         <Icon name={hidden ? 'eye-off' : 'eye'} />
       </button>
-      <span className="mw-spacerow__swatch">
-        <span className="swatch swatch--sm">
-          <Icon name={space.icon as IconName} className="i" />
-        </span>
-      </span>
-      <span className="mw-spacerow__name">{space.name}</span>
-      {target && target.target != null && target.target > 0 && (
-        <span className="mw-spacerow__target">
-          <span className="tnum">{`${hourLabel(target.done)}/${hourLabel(target.target)}h`}</span>
-          <span
-            className="tprog"
-            style={
-              {
-                '--done': `${Math.min(100, (target.done / target.target) * 100)}%`,
-                '--planned': `${Math.min(100, (target.planned / target.target) * 100)}%`,
-                '--tick': '100%',
-              } as CSSProperties
-            }
-          >
-            <span className="tprog__tick" />
-            <span className="tprog__planned" />
-            <span className="tprog__done" />
-          </span>
-        </span>
-      )}
     </div>
   );
 }

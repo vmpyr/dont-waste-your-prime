@@ -11,7 +11,7 @@ import { formatDayLabel, formatDuration, formatTime } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Icon, PriorityFlag } from '../../ui/index.ts';
-import { colorsFor } from '../calendar/data.ts';
+import { colorsFor, useResolvedWeekStart } from '../calendar/data.ts';
 import { openCompletion, openSkip } from '../completion/index.ts';
 import { openSuggest } from '../suggest/index.ts';
 import { inVisibleSpace } from '../sidebar/backlog.ts';
@@ -228,7 +228,7 @@ function UpcomingTaskRow({
   const { t } = useTranslation('mobile');
   const navigate = useNavigate();
   const { color, projectColor } = colorsFor(spaces, task.spaceId, task.projectId);
-  const open = () => navigate({ to: '/calendar', search: { date, item: task.id } });
+  const open = () => navigate({ to: '/calendar', search: { date, item: `task:${task.id}` } });
   const meta =
     task.status === 'in_progress'
       ? `${t('upcoming.inProgress')} · ${formatDuration(task.estimateMin)}`
@@ -254,6 +254,21 @@ function UpcomingTaskRow({
         <span className="mw-row__title">{task.title}</span>
         <span className="mw-row__meta">{meta}</span>
       </span>
+      <button
+        type="button"
+        className={['mw-up-check', task.status === 'done' && 'is-checked'].filter(Boolean).join(' ')}
+        aria-label={t('upcoming.done')}
+        onClick={(e) => {
+          e.stopPropagation();
+          openCompletion(task.id);
+        }}
+      >
+        <span className="checkbox">
+          <span className="checkbox__box">
+            <Icon name="check" />
+          </span>
+        </span>
+      </button>
       <span className="mw-row__chev">
         <Icon name="chevron-right" />
       </span>
@@ -277,7 +292,7 @@ function UpcomingEventRow({
   const { t } = useTranslation('mobile');
   const navigate = useNavigate();
   const { color } = colorsFor(spaces, event.spaceId, event.projectId);
-  const open = () => navigate({ to: '/calendar', search: { date, item: event.key } });
+  const open = () => navigate({ to: '/calendar', search: { date, item: `event:${event.key}` } });
   const durationMin = Math.max(1, Math.round((event.endAt - event.startAt) / 60000));
   const meta = event.allDay ? undefined : t('upcoming.eventMeta', { duration: formatDuration(durationMin) });
   return (
@@ -348,7 +363,7 @@ function OverdueList() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? 'UTC';
   const hour12 = settings?.hour12 ?? false;
-  const weekStart = settings?.weekStart ?? 1;
+  const weekStart = useResolvedWeekStart();
   const now = useNow(60_000);
 
   const visible = useMemo(() => (data ?? []).filter((task) => inVisibleSpace(task.spaceId, task.projectId, spaces)), [data, spaces]);

@@ -14,6 +14,7 @@
 
 /* Bottom nav: five equal slots with the FAB in the middle slot so tabs
    stretch edge-to-edge and the raised FAB never covers a tab. */
+.m-bottomnav .m-nav__item { grid-row: 1; }
 .m-bottomnav .m-nav__item:nth-child(1) { grid-column: 1; }
 .m-bottomnav .m-nav__item:nth-child(2) { grid-column: 2; }
 .m-bottomnav .m-nav__item:nth-child(3) { grid-column: 4; }
@@ -23,8 +24,10 @@
   top: auto;
   left: auto;
   transform: none;
+  grid-row: 1;
   grid-column: 3;
   justify-self: center;
+  align-self: start;
   margin-top: -12px;
 }
 .m-bottomnav .m-fab:active { transform: scale(0.96); }
@@ -39,8 +42,31 @@
   background: var(--bg);
 }
 
-/* week strip swipes horizontally (pan-y keeps vertical gestures native) */
-.m-weekstrip.m-weekstrip { touch-action: pan-y; }
+/* week strip swipes horizontally (pan-y keeps vertical gestures native);
+   taller day pills keep the today badge circular instead of an oval */
+.m-weekstrip.m-weekstrip {
+  touch-action: pan-y;
+  height: 58px;
+  padding: 4px 8px;
+}
+.m-weekstrip .m-weekstrip__day {
+  padding: 3px 0;
+  gap: 3px;
+  border: 0;
+  background: none;
+}
+.m-weekstrip .m-weekstrip__day.is-selected {
+  background: var(--surface-2);
+}
+.m-weekstrip .m-weekstrip__num {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  line-height: 1;
+}
+.m-weekstrip .m-weekstrip__dots {
+  flex: none;
+}
 
 /* ---------------------------------------------------------------- */
 /* shared list rows / groups (Backlog · Upcoming · Overdue · More)   */
@@ -78,6 +104,14 @@
 .mw-row__action:active { background: var(--surface-2); color: var(--accent); }
 .mw-row__chev { flex: none; color: var(--text-3); display: flex; }
 .mw-row__chev .i { width: 18px; height: 18px; }
+.mw-up-check {
+  border: 0; background: none; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; cursor: pointer;
+  width: 36px; height: 36px;
+}
+.mw-up-check.is-checked .checkbox__box { background: var(--accent); border-color: var(--accent); }
+.mw-up-check.is-checked .checkbox__box .i { display: block; }
 .mw-row__dot .i { width: 18px; height: 18px; color: var(--text-3); }
 .mw-row.is-selected { background: var(--accent-soft); }
 .mw-pill-keep {
@@ -124,7 +158,7 @@
 }
 .mw-spacerow__eye {
   flex: none; display: flex; align-items: center; justify-content: center;
-  width: 44px; height: 44px; margin-left: -10px;
+  width: 44px; height: 44px; margin-left: 0; margin-right: -10px;
   border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3);
 }
 .mw-spacerow__eye .i { width: 18px; height: 18px; }
@@ -132,10 +166,42 @@
 .mw-spacerow__swatch .swatch .i { width: 9px; height: 9px; color: #fff; position: absolute; inset: 0; margin: auto; }
 .mw-spacerow__name { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mw-spacerow--hidden .mw-spacerow__name { color: var(--text-3); }
-.mw-spacerow__target { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.mw-spacerow__target .tprog { width: 56px; }
 .mw-spacerow--project { padding-left: 34px; }
-.mw-spacerow--project .mw-pbar { flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--p, var(--c)); margin-left: -12px; }
+.mw-spacerow--project .mw-pbar { flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--p, var(--c)); margin-left: 0; }
+
+/* circular weekly-target progress ring (20px, exact time on hover) */
+.mw-tprog-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  cursor: default;
+}
+.mw-tprog-ring:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mw-tprog-ring svg { display: block; }
+.mw-tprog-ring__track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 2.5;
+}
+.mw-tprog-ring__planned {
+  fill: none;
+  stroke: color-mix(in oklab, var(--c, var(--accent)) 30%, transparent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.mw-tprog-ring__done {
+  fill: none;
+  stroke: var(--c, var(--accent));
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
 
 /* ---------------------------------------------------------------- */
 /* FAB long-press menu                                                */
@@ -256,6 +322,13 @@
 .mw-qa-header .segmented { flex: 1; justify-content: center; }
 .mw-qa-header .btn { flex: none; }
 .mw-qa-input-wrap { position: relative; }
+/* quick-add open-full-editor action bar (above the helper keys) */
+.mw-qa-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface);
+}
 .mw-helper {
   display: flex; align-items: center; gap: 6px;
   height: 44px; padding: 0 16px;

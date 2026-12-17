@@ -8,8 +8,10 @@ import { formatDuration } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Button, DeadlineBadge, Icon, Menu, Popover, PriorityFlag } from '../../ui/index.ts';
-import { colorsFor } from '../calendar/data.ts';
+import { colorsFor, useResolvedWeekStart } from '../calendar/data.ts';
+import { dragController } from '../calendar/drag/controller.ts';
 import { useDragSource } from '../calendar/drag/useDragSource.ts';
+import { openCompletion } from '../completion/index.ts';
 import { openTaskDrawer } from '../drawer/entries.ts';
 import { openSuggest } from '../suggest/index.ts';
 import { useQuickAdd } from '../quickadd/store.ts';
@@ -71,7 +73,7 @@ export default function BacklogScreen() {
   const { data: routines } = useRoutines();
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? 'UTC';
-  const weekStart = settings?.weekStart ?? 1;
+  const weekStart = useResolvedWeekStart();
   const now = useNow(60_000);
   const missedGraceMin = settings?.missedGraceMin ?? 30;
 
@@ -329,7 +331,10 @@ function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[]
       tabIndex={0}
       className={['mw-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
       onPointerDown={onPointerDown}
-      onClick={() => void openTaskDrawer(first.id)}
+      onClick={() => {
+        if (dragController.shouldSuppressClick()) return;
+        void openTaskDrawer(first.id);
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -357,6 +362,7 @@ function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[]
         type="button"
         className="mw-row__action"
         aria-label={t('backlog.suggest')}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           void openSuggest(first.id);
@@ -392,7 +398,10 @@ function TaskRow({
       tabIndex={0}
       className={['mw-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
       onPointerDown={onPointerDown}
-      onClick={() => void openTaskDrawer(task.id)}
+      onClick={() => {
+        if (dragController.shouldSuppressClick()) return;
+        void openTaskDrawer(task.id);
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -414,7 +423,20 @@ function TaskRow({
       <button
         type="button"
         className="mw-row__action"
+        aria-label={t('upcoming.done')}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          openCompletion(task.id);
+        }}
+      >
+        <Icon name="check-circle" />
+      </button>
+      <button
+        type="button"
+        className="mw-row__action"
         aria-label={t('backlog.suggest')}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           void openSuggest(task.id);

@@ -12,7 +12,7 @@ import { useSettings, useSpaces } from '../hooks/useQueries.ts';
 import { useUi } from '../state/ui.ts';
 import { Icon, type IconName } from '../ui/index.ts';
 import { Slot } from './slots.tsx';
-import { colorsFor, useCalendarRange, weekStartDate } from '../features/calendar/data.ts';
+import { colorsFor, useCalendarRange, useResolvedWeekStart, weekStartDate } from '../features/calendar/data.ts';
 import { TimerMiniBar } from '../features/timer/TimerMiniBar.tsx';
 import { MobileQuickAdd } from '../features/mobile/MobileQuickAdd.tsx';
 import { NotificationsSheet, useUnreadNotifications } from '../features/mobile/NotificationsSheet.tsx';
@@ -53,7 +53,8 @@ export function MobileShell() {
   const today = todayIn(tz);
   const pathname = location.pathname;
   const search = (location.search ?? {}) as { view?: string; date?: string };
-  const view: ViewKind = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : 'day';
+  const defaultView: ViewKind = settings?.defaultViewMobile ?? 'day';
+  const view: ViewKind = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : defaultView;
   const date = (search.date as LocalDate | undefined) ?? today;
 
   const overdueCount = useMemo(
@@ -197,7 +198,7 @@ function WeekStrip({ date, view }: { date: LocalDate; view: ViewKind }) {
   const { data: settings } = useSettings();
   const { data: spaces } = useSpaces();
   const tz = settings?.timezone ?? 'UTC';
-  const weekStart: Weekday = settings?.weekStart ?? 1;
+  const weekStart: Weekday = useResolvedWeekStart();
   const today = todayIn(tz);
 
   const weekDates = useMemo(() => {

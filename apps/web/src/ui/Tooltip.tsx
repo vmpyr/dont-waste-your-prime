@@ -5,6 +5,7 @@ import {
   flip,
   offset,
   shift,
+  useClick,
   useDismiss,
   useFloating,
   useFocus,
@@ -20,10 +21,12 @@ export interface TooltipProps {
   placement?: Placement;
   /** Open delay in ms (default 500). */
   delay?: number;
+  /** Also toggle on click/tap (for touch devices without hover). */
+  openOnClick?: boolean;
 }
 
 /** Tooltip on hover/focus with 500ms default delay; flips/shifts to stay on-screen. */
-export function Tooltip({ label, children, placement = 'top', delay = 500 }: TooltipProps) {
+export function Tooltip({ label, children, placement = 'top', delay = 500, openOnClick = false }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const { refs, floatingStyles, context } = useFloating({
     open,
@@ -37,8 +40,9 @@ export function Tooltip({ label, children, placement = 'top', delay = 500 }: Too
     move: false,
   });
   const focus = useFocus(context);
+  const click = useClick(context, { enabled: openOnClick });
   const dismiss = useDismiss(context);
-  const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss]);
+  const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, click, dismiss]);
 
   return (
     <>
