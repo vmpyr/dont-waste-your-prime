@@ -32,9 +32,11 @@ export async function main(): Promise<void> {
     keys,
   };
 
-  // Wire cross-service hooks + jobs, then start the scheduler.
+  // Wire cross-service hooks + jobs, then start the scheduler. The deps call
+  // (not a no-op even when the route registry wired without deps at import
+  // time) pre-warms VAPID keys before we start listening.
   const { wireHooks } = await import('./services/hooks/wire.ts');
-  wireHooks(deps);
+  await wireHooks(deps);
   const { startScheduler } = await import('./jobs/scheduler.ts');
   await startScheduler(deps);
 

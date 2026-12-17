@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { Providers } from './app/providers.tsx';
 import { router } from './app/router.tsx';
 import { applyStoredTheme } from './app/theme.ts';
+import { registerServiceWorker } from './sw/register.ts';
 import './fonts/fonts.css';
 import './styles/tokens.css';
 import './styles/components.css';
@@ -13,6 +14,9 @@ import './icons/icons.css';
 
 // Apply the persisted theme before first paint (CSP forbids inline scripts).
 applyStoredTheme();
+
+// Production only: register the service worker (offline shell, push).
+registerServiceWorker();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('missing #root element');

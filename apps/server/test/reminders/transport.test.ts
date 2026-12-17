@@ -6,7 +6,11 @@ import type { ChannelDomain } from '../../src/repos/reminders.ts';
 import type { OutboundMessage } from '../../src/services/notify/deliver.ts';
 import { ntfyTransport } from '../../src/services/notify/ntfy.ts';
 import { gotifyTransport } from '../../src/services/notify/gotify.ts';
-import { webpushTransport, checkPushEndpoint, type PushSender } from '../../src/services/notify/webpush.ts';
+import {
+  webpushTransport,
+  checkPushEndpoint,
+  type PushSender,
+} from '../../src/services/notify/webpush.ts';
 import type { LookupFn } from '../../src/services/notify/ssrf.ts';
 import { createTestApp, type TestApp } from '../app.ts';
 import { createUser } from './helpers.ts';
@@ -26,7 +30,11 @@ function lookupFnFor(map: Record<string, string[]>): LookupFn {
   };
 }
 
-const PUBLIC_DNS = lookupFnFor({ 'ntfy.example': ['93.184.216.34'], 'gotify.example': ['93.184.216.34'], 'push.example.com': ['93.184.216.34'] });
+const PUBLIC_DNS = lookupFnFor({
+  'ntfy.example': ['93.184.216.34'],
+  'gotify.example': ['93.184.216.34'],
+  'push.example.com': ['93.184.216.34'],
+});
 
 const message: OutboundMessage = {
   nid: 'nid-1',
@@ -73,7 +81,7 @@ describe('ntfy transport payload shape', () => {
     }).send(channel, message);
 
     expect(result).toEqual({ ok: true });
-    expect(capturedUrl).toBe('https://ntfy.example/alerts');
+    expect(capturedUrl).toBe('https://ntfy.example/');
     expect(capturedInit?.headers).toMatchObject({ Authorization: 'Bearer sekret' });
     const body = JSON.parse(String(capturedInit?.body)) as {
       topic: string;
@@ -246,7 +254,9 @@ describe('gotify transport payload shape', () => {
       token: 'super-secret-token',
     });
     const fetchFn: typeof fetch = async () => {
-      throw new Error('Failed to parse URL from http://gotify.example/message?token=super-secret-token');
+      throw new Error(
+        'Failed to parse URL from http://gotify.example/message?token=super-secret-token',
+      );
     };
     const result = await gotifyTransport({
       keys: t.deps.keys,
@@ -333,9 +343,9 @@ describe('web push transport payload shape', () => {
 describe('web push endpoint guard', () => {
   it('refuses non-https endpoints without resolving', async () => {
     t = await createTestApp();
-    await expect(checkPushEndpoint('http://push.example.com/1', { lookupFn: PUBLIC_DNS })).resolves.toBe(
-      'invalid_url',
-    );
+    await expect(
+      checkPushEndpoint('http://push.example.com/1', { lookupFn: PUBLIC_DNS }),
+    ).resolves.toBe('invalid_url');
   });
 
   it('refuses endpoints resolving to a private address before sending', async () => {

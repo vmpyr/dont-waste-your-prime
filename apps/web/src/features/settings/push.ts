@@ -6,9 +6,42 @@ import { api } from '../../api/client.ts';
 
 export type PushState = 'unsupported' | 'default' | 'granted' | 'denied';
 
+/** Client-side heuristic: is this ntfy/gotify URL on a private/LAN network? */
+export function looksLikePrivateServer(server: string): boolean {
+  try {
+    const url = new URL(server);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+    const host = url.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.lan') ||
+      host.endsWith('.internal')
+    )
+      return true;
+    const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (m) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      if (a === 10 || a === 127 || a === 0) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true;
+    }
+    return false;
+  } catch {
+    return true; // unparseable server → surface the hint, the test will fail anyway
+  }
+}
+
 /** Live browser push permission state. */
 export function pushPermissionState(): PushState {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window)
+  ) {
     return 'unsupported';
   }
   return Notification.permission as PushState;
@@ -17,7 +50,8 @@ export function pushPermissionState(): PushState {
 /** Device name from the user agent ("Firefox on Linux"). */
 export function deviceNameFromUA(ua: string): string {
   const browser = /(firefox|edg|chrome|safari)/i.exec(ua)?.[1] ?? 'browser';
-  const pretty = browser.toLowerCase() === 'edg' ? 'Edge' : browser.charAt(0).toUpperCase() + browser.slice(1);
+  const pretty =
+    browser.toLowerCase() === 'edg' ? 'Edge' : browser.charAt(0).toUpperCase() + browser.slice(1);
   const os = /\(([^)]+)\)/.exec(ua)?.[1]?.split(';')[0] ?? '';
   return `${pretty} on ${os}`.trim();
 }
@@ -43,7 +77,9 @@ function urlBase64ToUint8Array(base64: string): ArrayBuffer {
  * Subscribe this device to Web Push and register it as a channel.
  * Returns `{ok:false, errorKey}` for denied/unsupported/missing VAPID.
  */
-export async function subscribePush(opts: { vapidPublicKey: string | null }): Promise<SubscribeResult> {
+export async function subscribePush(opts: {
+  vapidPublicKey: string | null;
+}): Promise<SubscribeResult> {
   if (pushPermissionState() === 'unsupported') return { ok: false, errorKey: 'unsupported' };
   if (!opts.vapidPublicKey) return { ok: false, errorKey: 'unsupported' };
 
@@ -55,10 +91,12 @@ export async function subscribePush(opts: { vapidPublicKey: string | null }): Pr
 
   const registration = await navigator.serviceWorker.ready;
   const existing = await registration.pushManager.getSubscription();
-  const raw = existing ?? (await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(opts.vapidPublicKey),
-  }));
+  const raw =
+    existing ??
+    (await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(opts.vapidPublicKey),
+    }));
 
   const subscription: PushSubscription = {
     endpoint: raw.endpoint,

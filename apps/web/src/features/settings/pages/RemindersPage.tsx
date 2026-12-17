@@ -18,7 +18,7 @@ import { useInstance, useSettings } from '../../../hooks/useQueries.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
 import { Button, Field, Icon, IconButton, Input, Switch } from '../../../ui/index.ts';
 import { Row, SaveStatus, Section } from '../controls.tsx';
-import { subscribePush, type PushState } from '../push.ts';
+import { looksLikePrivateServer, subscribePush, type PushState } from '../push.ts';
 import { useSettingsPatch } from '../useSettingsPatch.ts';
 import '../settings.css';
 
@@ -38,6 +38,23 @@ function ruleLabel(rule: ReminderRule): string {
     return `${m / 1440} day before @ 09:00`;
   }
   return `${rule.daysBefore ?? 0} day before @ ${rule.at ?? '09:00'}`;
+}
+
+/** Map a transport error code to an actionable, human-readable message. */
+function channelErrorText(error: string | undefined, t: (key: string) => string): string | null {
+  if (!error) return null;
+  switch (error) {
+    case 'blocked':
+      return t('reminders.errorBlocked');
+    case 'invalid_url':
+      return t('reminders.errorInvalidUrl');
+    case 'network_error':
+    case 'delivery failed':
+    case 'test failed':
+      return t('reminders.errorNetwork');
+    default:
+      return t('reminders.testFailed');
+  }
 }
 
 export function RemindersPage() {
@@ -82,7 +99,11 @@ export function RemindersPage() {
           id: newId(),
           kind: 'ntfy' as const,
           name: 'ntfy',
-          config: { server: ntfyForm.server, topic: ntfyForm.topic, ...(ntfyForm.token ? { token: ntfyForm.token } : {}) },
+          config: {
+            server: ntfyForm.server,
+            topic: ntfyForm.topic,
+            ...(ntfyForm.token ? { token: ntfyForm.token } : {}),
+          },
         },
       }).then((r) => r.data),
     onSuccess: () => {
@@ -95,7 +116,12 @@ export function RemindersPage() {
   const createGotify = useMutation({
     mutationFn: () =>
       api(createChannel, {
-        body: { id: newId(), kind: 'gotify' as const, name: 'Gotify', config: { url: gotifyForm.url, ...(gotifyForm.token ? { token: gotifyForm.token } : {}) } },
+        body: {
+          id: newId(),
+          kind: 'gotify' as const,
+          name: 'Gotify',
+          config: { url: gotifyForm.url, ...(gotifyForm.token ? { token: gotifyForm.token } : {}) },
+        },
       }).then((r) => r.data),
     onSuccess: () => {
       invalidate();
@@ -109,8 +135,21 @@ export function RemindersPage() {
   const addRule = (): void => {
     const opt = OFFSETS.find((o) => o.min === offset);
     const rule: ReminderRule = opt?.day
-      ? { id: newId(), anchor: 'start', daysBefore: 1, at: '09:00', channels: 'all', allowAtNight: false }
-      : { id: newId(), anchor: 'start', offsetMin: opt?.min ?? 60, channels: 'all', allowAtNight: false };
+      ? {
+          id: newId(),
+          anchor: 'start',
+          daysBefore: 1,
+          at: '09:00',
+          channels: 'all',
+          allowAtNight: false,
+        }
+      : {
+          id: newId(),
+          anchor: 'start',
+          offsetMin: opt?.min ?? 60,
+          channels: 'all',
+          allowAtNight: false,
+        };
     patch({ defaultReminders: [...rules, rule] });
   };
   const removeRule = (id: string): void => {
@@ -130,11 +169,16 @@ export function RemindersPage() {
     }
   }
 
-  const pushState = ('Notification' in window ? Notification.permission : 'unsupported') as PushState;
+  const pushState = (
+    'Notification' in window ? Notification.permission : 'unsupported'
+  ) as PushState;
 
   return (
     <>
-      <Section title={t('reminders.title')} status={<SaveStatus saving={saving} online={online} />} />
+      <Section
+        title={t('reminders.title')}
+        status={<SaveStatus saving={saving} online={online} />}
+      />
       <Row label={t('reminders.title')} desc={t('reminders.desc')} stack>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
           {rules.map((r) => (
@@ -142,12 +186,21 @@ export function RemindersPage() {
               <Icon name="bell" className="st-block__icon" />
               <span className="st-dev__name">{ruleLabel(r)}</span>
               <span className="st-dev__acts">
-                <IconButton icon="trash" size="sm" label={t('reminders.remove')} onClick={() => removeRule(r.id)} />
+                <IconButton
+                  icon="trash"
+                  size="sm"
+                  label={t('reminders.remove')}
+                  onClick={() => removeRule(r.id)}
+                />
               </span>
             </div>
           ))}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <select className="select" value={offset} onChange={(e) => setOffset(Number(e.target.value))}>
+            <select
+              className="select"
+              value={offset}
+              onChange={(e) => setOffset(Number(e.target.value))}
+            >
               {OFFSETS.map((o) => (
                 <option key={o.min} value={o.min}>
                   {o.label}
@@ -161,7 +214,12 @@ export function RemindersPage() {
         </div>
       </Row>
       <Row label={t('reminders.quietNight')} desc={t('reminders.quietNightDesc')}>
-        <Switch checked={settings?.quietNight ?? true} onChange={(v) => patch({ quietNight: v })} disabled={!online} label={t('reminders.quietNight')} />
+        <Switch
+          checked={settings?.quietNight ?? true}
+          onChange={(v) => patch({ quietNight: v })}
+          disabled={!online}
+          label={t('reminders.quietNight')}
+        />
       </Row>
 
       <Section title={t('reminders.channelsTitle')} />
@@ -185,12 +243,22 @@ export function RemindersPage() {
             )}
           </span>
           {pushState !== 'granted' && pushState !== 'unsupported' && (
-            <Button variant="secondary" size="sm" loading={pushBusy} disabled={!online || pushBusy} onClick={() => void enablePush()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={pushBusy}
+              disabled={!online || pushBusy}
+              onClick={() => void enablePush()}
+            >
               {t('reminders.enable')}
             </Button>
           )}
         </div>
-        {pushState === 'denied' && <p className="st-note" style={{ marginTop: 0 }}>{t('reminders.deniedHint')}</p>}
+        {pushState === 'denied' && (
+          <p className="st-note" style={{ marginTop: 0 }}>
+            {t('reminders.deniedHint')}
+          </p>
+        )}
         {pushMsg && (
           <p className={pushMsg.ok ? 'st-test-ok' : 'st-test-err'} style={{ margin: 0 }}>
             {pushMsg.text}
@@ -198,7 +266,13 @@ export function RemindersPage() {
         )}
         <div>
           {pushChannels.map((c) => (
-            <ChannelRow key={c.id} channel={c} onDelete={() => deleteMut.mutate(c.id)} testMutate={() => testMut.mutate(c.id)} testResult={testState(c)} />
+            <ChannelRow
+              key={c.id}
+              channel={c}
+              onDelete={() => deleteMut.mutate(c.id)}
+              testMutate={() => testMut.mutate(c.id)}
+              testResult={testState(c)}
+            />
           ))}
         </div>
       </div>
@@ -222,21 +296,50 @@ export function RemindersPage() {
         </div>
         <div className="st-fields">
           <Field label={t('reminders.server')} htmlFor="ntfy-server">
-            <Input id="ntfy-server" value={ntfyForm.server} onChange={(e) => setNtfyForm((f) => ({ ...f, server: e.target.value }))} />
+            <Input
+              id="ntfy-server"
+              value={ntfyForm.server}
+              onChange={(e) => setNtfyForm((f) => ({ ...f, server: e.target.value }))}
+            />
           </Field>
           <Field label={t('reminders.topic')} htmlFor="ntfy-topic">
-            <Input id="ntfy-topic" value={ntfyForm.topic} onChange={(e) => setNtfyForm((f) => ({ ...f, topic: e.target.value }))} />
+            <Input
+              id="ntfy-topic"
+              value={ntfyForm.topic}
+              onChange={(e) => setNtfyForm((f) => ({ ...f, topic: e.target.value }))}
+            />
           </Field>
         </div>
-        {ntfyErr && <p className="st-test-err" style={{ margin: 0 }}>{ntfyErr}</p>}
+        {looksLikePrivateServer(ntfyForm.server) && (
+          <p className="st-note" style={{ margin: 0 }}>
+            {t('reminders.privateServerHint')}
+          </p>
+        )}
+        {ntfyErr && (
+          <p className="st-test-err" style={{ margin: 0 }}>
+            {ntfyErr}
+          </p>
+        )}
         <div className="st-chan__foot">
-          <Button variant="secondary" size="sm" disabled={!online || ntfyForm.topic === ''} loading={createNtfy.isPending} onClick={() => createNtfy.mutate()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!online || ntfyForm.topic === ''}
+            loading={createNtfy.isPending}
+            onClick={() => createNtfy.mutate()}
+          >
             {t('reminders.enable')}
           </Button>
         </div>
         <div>
           {ntfyChannels.map((c) => (
-            <ChannelRow key={c.id} channel={c} onDelete={() => deleteMut.mutate(c.id)} testMutate={() => testMut.mutate(c.id)} testResult={testState(c)} />
+            <ChannelRow
+              key={c.id}
+              channel={c}
+              onDelete={() => deleteMut.mutate(c.id)}
+              testMutate={() => testMut.mutate(c.id)}
+              testResult={testState(c)}
+            />
           ))}
         </div>
       </div>
@@ -260,21 +363,46 @@ export function RemindersPage() {
         </div>
         <div className="st-fields">
           <Field label={t('reminders.server')} htmlFor="gotify-url">
-            <Input id="gotify-url" value={gotifyForm.url} onChange={(e) => setGotifyForm((f) => ({ ...f, url: e.target.value }))} />
+            <Input
+              id="gotify-url"
+              value={gotifyForm.url}
+              onChange={(e) => setGotifyForm((f) => ({ ...f, url: e.target.value }))}
+            />
           </Field>
           <Field label={t('reminders.token')} htmlFor="gotify-token">
-            <Input id="gotify-token" type="password" value={gotifyForm.token} onChange={(e) => setGotifyForm((f) => ({ ...f, token: e.target.value }))} />
+            <Input
+              id="gotify-token"
+              type="password"
+              value={gotifyForm.token}
+              onChange={(e) => setGotifyForm((f) => ({ ...f, token: e.target.value }))}
+            />
           </Field>
         </div>
-        {gotifyErr && <p className="st-test-err" style={{ margin: 0 }}>{gotifyErr}</p>}
+        {gotifyErr && (
+          <p className="st-test-err" style={{ margin: 0 }}>
+            {gotifyErr}
+          </p>
+        )}
         <div className="st-chan__foot">
-          <Button variant="secondary" size="sm" disabled={!online || gotifyForm.url === ''} loading={createGotify.isPending} onClick={() => createGotify.mutate()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!online || gotifyForm.url === ''}
+            loading={createGotify.isPending}
+            onClick={() => createGotify.mutate()}
+          >
             {t('reminders.enable')}
           </Button>
         </div>
         <div>
           {gotifyChannels.map((c) => (
-            <ChannelRow key={c.id} channel={c} onDelete={() => deleteMut.mutate(c.id)} testMutate={() => testMut.mutate(c.id)} testResult={testState(c)} />
+            <ChannelRow
+              key={c.id}
+              channel={c}
+              onDelete={() => deleteMut.mutate(c.id)}
+              testMutate={() => testMut.mutate(c.id)}
+              testResult={testState(c)}
+            />
           ))}
         </div>
       </div>
@@ -302,15 +430,26 @@ function ChannelRow({
       : channel.kind === 'gotify' && 'url' in cfg
         ? cfg.url
         : '';
+  // A fresh test result shadows the persisted last-delivery error; the stored
+  // error stays visible otherwise so blocked/LAN failures are explained.
+  const errorText =
+    testResult !== undefined
+      ? testResult.ok
+        ? null
+        : channelErrorText(testResult.error, t)
+      : channelErrorText(channel.lastError ?? undefined, t);
 
   return (
     <div className="st-dev" style={{ flexWrap: 'wrap' }}>
       <Icon name="bell" className="st-block__icon" />
       <span className="st-dev__name">{name}</span>
       {meta && <span className="st-dev__meta">{meta}</span>}
-      {testResult !== undefined && (
-        <span className={testResult.ok ? 'st-test-ok' : 'st-test-err'}>
-          {testResult.ok ? t('reminders.testSent') : testResult.error ?? t('reminders.testFailed')}
+      {testResult !== undefined && testResult.ok && (
+        <span className="st-test-ok">{t('reminders.testSent')}</span>
+      )}
+      {errorText && (
+        <span className="st-test-err" style={{ flexBasis: '100%' }}>
+          {errorText}
         </span>
       )}
       <span className="st-dev__acts">

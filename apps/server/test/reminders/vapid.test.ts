@@ -75,4 +75,20 @@ describe('vapid keys', () => {
       'mailto:ops@example.com',
     );
   });
+
+  it('wireHooks(deps) pre-warms keys so GET /instance exposes vapidPublicKey', async () => {
+    t = await createTestApp();
+    resetVapidCache();
+    const { wireHooks } = await import('../../src/services/hooks/wire.ts');
+    // The route registry already called wireHooks() without deps at import
+    // time; the boot call with deps must still generate the keys.
+    await wireHooks(t.deps);
+
+    expect(await systemRepos(t.deps.db).instanceKv.get(VAPID_PUBLIC)).toBeTruthy();
+    const res = await t.app.request('/api/v1/instance');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { vapidPublicKey: string | null };
+    expect(typeof body.vapidPublicKey).toBe('string');
+    expect((body.vapidPublicKey ?? '').length).toBeGreaterThan(16);
+  });
 });

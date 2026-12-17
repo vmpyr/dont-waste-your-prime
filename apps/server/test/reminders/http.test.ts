@@ -75,14 +75,23 @@ describe('channels CRUD + encryption', () => {
       id: string;
       kind: string;
       name: string;
+      version: number;
       config: { server: string; topic: string; hasToken: boolean };
     };
     expect(created.kind).toBe('ntfy');
-    expect(created.config).toEqual({ server: `http://127.0.0.1:${local.port}`, topic: 'alerts', hasToken: true });
+    expect(created.config).toEqual({
+      server: `http://127.0.0.1:${local.port}`,
+      topic: 'alerts',
+      hasToken: true,
+    });
     expect('token' in created.config).toBe(false);
 
     // encrypted at rest: the stored blob is not the plaintext JSON and round-trips
-    const raw = await t.db.db.selectFrom('notification_channels').select('config').where('id', '=', created.id).executeTakeFirst();
+    const raw = await t.db.db
+      .selectFrom('notification_channels')
+      .select('config')
+      .where('id', '=', created.id)
+      .executeTakeFirst();
     expect(raw?.config).not.toContain('sekret');
     expect(raw?.config).not.toContain('alerts');
     expect(JSON.parse(aesDecrypt(raw?.config ?? '', t.deps.keys.aesKey))).toEqual({
@@ -91,19 +100,24 @@ describe('channels CRUD + encryption', () => {
       token: 'sekret',
     });
 
-    const list = await t.app.request('/api/v1/channels', { headers: { cookie: `prime_session=${cookie}` } });
+    const list = await t.app.request('/api/v1/channels', {
+      headers: { cookie: `prime_session=${cookie}` },
+    });
     expect(list.status).toBe(200);
     expect(((await list.json()) as unknown[]).length).toBe(1);
 
     const patch = await t.app.request(`/api/v1/channels/${created.id}`, {
       method: 'PATCH',
       headers: jsonHeaders(cookie),
-      body: JSON.stringify({ name: 'renamed', config: { token: '' }, baseVersion: 0 }),
+      body: JSON.stringify({ name: 'renamed', config: { token: '' }, baseVersion: created.version }),
     });
     expect(patch.status).toBe(200);
     const patched = (await patch.json()) as { name: string; config: { hasToken: boolean } };
     expect(patched.name).toBe('renamed');
     expect(patched.config.hasToken).toBe(false);
+    // up-to-date baseVersion must not be flagged as a conflict (the local lww
+    // used to compare against the post-update version)
+    expect(patch.headers.get('x-prime-conflict')).toBeNull();
 
     // stale baseVersion → conflict marker + header
     const stale = await t.app.request(`/api/v1/channels/${created.id}`, {
@@ -122,7 +136,10 @@ describe('channels CRUD + encryption', () => {
     const testBody = (await testRes.json()) as { ok: boolean; error?: string };
     expect(testBody.ok).toBe(true);
     expect(local.bodies.length).toBe(1);
-    expect(JSON.parse(local.bodies[0] ?? '{}')).toMatchObject({ topic: 'alerts', title: 'Prime test' });
+    expect(JSON.parse(local.bodies[0] ?? '{}')).toMatchObject({
+      topic: 'alerts',
+      title: 'Prime test',
+    });
 
     const del = await t.app.request(`/api/v1/channels/${created.id}`, {
       method: 'DELETE',
@@ -130,7 +147,9 @@ describe('channels CRUD + encryption', () => {
       body: JSON.stringify({}),
     });
     expect(del.status).toBe(200);
-    const afterDelete = await t.app.request('/api/v1/channels', { headers: { cookie: `prime_session=${cookie}` } });
+    const afterDelete = await t.app.request('/api/v1/channels', {
+      headers: { cookie: `prime_session=${cookie}` },
+    });
     expect(((await afterDelete.json()) as unknown[]).length).toBe(0);
     local.close();
   });
@@ -142,7 +161,10 @@ describe('channels CRUD + encryption', () => {
     const body = {
       baseVersion: 0,
       deviceName: 'Firefox on Linux',
-      subscription: { endpoint: 'https://push.example.com/dev1', keys: { p256dh: 'k1', auth: 'a1' } },
+      subscription: {
+        endpoint: 'https://push.example.com/dev1',
+        keys: { p256dh: 'k1', auth: 'a1' },
+      },
     };
     const first = await t.app.request('/api/v1/channels/webpush', {
       method: 'POST',
@@ -161,7 +183,9 @@ describe('channels CRUD + encryption', () => {
       body: JSON.stringify({ ...body, deviceName: 'Firefox on macOS' }),
     });
     expect(again.status).toBe(200);
-    const list = await t.app.request('/api/v1/channels', { headers: { cookie: `prime_session=${cookie}` } });
+    const list = await t.app.request('/api/v1/channels', {
+      headers: { cookie: `prime_session=${cookie}` },
+    });
     const channels = (await list.json()) as { kind: string; config: { deviceName: string } }[];
     expect(channels.length).toBe(1);
     expect(channels[0]?.config.deviceName).toBe('Firefox on macOS');
@@ -178,21 +202,29 @@ describe('notifications list/read/snooze', () => {
       await ctx.repos.notifications.insert({ kind: 'reminder', title: `n${i}`, body: 'b' });
     }
 
-    const page1 = await t.app.request('/api/v1/notifications?limit=2', { headers: { cookie: `prime_session=${cookie}` } });
+    const page1 = await t.app.request('/api/v1/notifications?limit=2', {
+      headers: { cookie: `prime_session=${cookie}` },
+    });
     const p1 = (await page1.json()) as { items: { title: string }[]; nextCursor: string | null };
     expect(p1.items.length).toBe(2);
     expect(p1.nextCursor).toBeTruthy();
 
-    const page2 = await t.app.request(`/api/v1/notifications?limit=2&cursor=${encodeURIComponent(p1.nextCursor ?? '')}`, {
-      headers: { cookie: `prime_session=${cookie}` },
-    });
+    const page2 = await t.app.request(
+      `/api/v1/notifications?limit=2&cursor=${encodeURIComponent(p1.nextCursor ?? '')}`,
+      {
+        headers: { cookie: `prime_session=${cookie}` },
+      },
+    );
     const p2 = (await page2.json()) as { items: unknown[]; nextCursor: string | null };
     expect(p2.items.length).toBe(2);
     expect(p2.nextCursor).toBeTruthy();
 
-    const page3 = await t.app.request(`/api/v1/notifications?limit=2&cursor=${encodeURIComponent(p2.nextCursor ?? '')}`, {
-      headers: { cookie: `prime_session=${cookie}` },
-    });
+    const page3 = await t.app.request(
+      `/api/v1/notifications?limit=2&cursor=${encodeURIComponent(p2.nextCursor ?? '')}`,
+      {
+        headers: { cookie: `prime_session=${cookie}` },
+      },
+    );
     const p3 = (await page3.json()) as { items: unknown[]; nextCursor: string | null };
     expect(p3.items.length).toBe(1);
     expect(p3.nextCursor).toBeNull();
@@ -215,7 +247,10 @@ describe('notifications list/read/snooze', () => {
     expect(readAll.status).toBe(200);
     expect((await ctx.repos.notifications.list()).every((n) => n.readAt != null)).toBe(true);
 
-    await ctx.repos.settings.update({ ...DEFAULT_SETTINGS, defaultReminders: [rule({ id: 'r-http' })] });
+    await ctx.repos.settings.update({
+      ...DEFAULT_SETTINGS,
+      defaultReminders: [rule({ id: 'r-http' })],
+    });
     const task = await createTask(t, s.adminId, (await createSpace(t, s.adminId)).id, {
       startAt: toInstant('2026-12-20', '10:00', 'UTC'),
     });
@@ -237,7 +272,9 @@ describe('notifications list/read/snooze', () => {
       body: JSON.stringify({ preset: '10m' }),
     });
     expect(snooze.status).toBe(200);
-    const snoozed = (await ctx.repos.reminderInstances.listForItem('task', task.id)).find((i) => i.snoozed);
+    const snoozed = (await ctx.repos.reminderInstances.listForItem('task', task.id)).find(
+      (i) => i.snoozed,
+    );
     expect(snoozed).toBeTruthy();
     expect(snoozed?.fireAt).toBe(t.deps.clock.now() + 10 * 60000);
   });
@@ -253,14 +290,22 @@ describe('isolation', () => {
       name: 'A',
       config: 'enc',
     });
-    const note = await ctxA.repos.notifications.insert({ kind: 'reminder', title: 'A note', body: 'b' });
+    const note = await ctxA.repos.notifications.insert({
+      kind: 'reminder',
+      title: 'A note',
+      body: 'b',
+    });
 
     await createUser(t, 'b@example.com', { timezone: 'UTC' });
     const bCookie = await login(t, 'b@example.com');
 
-    const channels = await t.app.request('/api/v1/channels', { headers: { cookie: `prime_session=${bCookie}` } });
+    const channels = await t.app.request('/api/v1/channels', {
+      headers: { cookie: `prime_session=${bCookie}` },
+    });
     expect(((await channels.json()) as unknown[]).length).toBe(0);
-    const notes = await t.app.request('/api/v1/notifications', { headers: { cookie: `prime_session=${bCookie}` } });
+    const notes = await t.app.request('/api/v1/notifications', {
+      headers: { cookie: `prime_session=${bCookie}` },
+    });
     expect(((await notes.json()) as { items: unknown[] }).items.length).toBe(0);
 
     for (const [method, path, body] of [

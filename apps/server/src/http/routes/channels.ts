@@ -16,6 +16,7 @@ import type { DerivedKeys } from '../../crypto/secret.ts';
 import { issueActionToken, reserveChannelTest } from '../../services/notify/actions.ts';
 import { makeTransports, type OutboundMessage } from '../../services/notify/deliver.ts';
 import { checkPushEndpoint } from '../../services/notify/webpush.ts';
+import { lww } from '../../services/mut.ts';
 import type { ChannelDomain, ChannelPatch } from '../../repos/reminders.ts';
 import type { Deps } from '../../services/context.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
@@ -113,17 +114,6 @@ function tokenPatch(next: string | undefined, prev: unknown): { token?: string }
   return { token: next };
 }
 
-/** LWW — a stale baseVersion surfaces `X-Prime-Conflict: overwritten`. */
-function lww(
-  baseVersion: number | undefined,
-  row: { version: number },
-  dto: ChannelDTO,
-): ChannelDTO & { conflict?: true } {
-  if (baseVersion !== undefined && baseVersion < row.version)
-    return { ...dto, conflict: true as const };
-  return dto;
-}
-
 export function registerChannels(api: Hono, deps: Deps): void {
   registerEndpoint(
     api,
@@ -161,7 +151,8 @@ export function registerChannels(api: Hono, deps: Deps): void {
       }
       const updated = await ctx.repos.notificationChannels.update(channel.id, patch);
       if (!updated) throw new ApiError('not_found', 'Channel not found');
-      return lww(input.body.baseVersion, updated, redactChannel(updated, deps.keys));
+      const mut = lww(input.body.baseVersion, channel.version, redactChannel(updated, deps.keys));
+      return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
     },
     { invalidate: ['channels'] },
   );
@@ -253,7 +244,12 @@ export function registerChannels(api: Hono, deps: Deps): void {
             config: aesEncrypt(JSON.stringify({ deviceName, subscription }), deps.keys.aesKey),
           });
           if (!updated) throw new ApiError('not_found', 'Channel not found');
-          return lww(input.body.baseVersion, updated, redactChannel(updated, deps.keys));
+          const mut = lww(
+            input.body.baseVersion,
+            channel.version,
+            redactChannel(updated, deps.keys),
+          );
+          return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
         }
       }
       const row = await ctx.repos.notificationChannels.insert({

@@ -19,9 +19,11 @@ function deliveryError(err: unknown): string {
 }
 
 /**
- * JSON publish with a click URL + view/http actions (incl. Start timer).
- * The server URL goes through the SSRF guard (DNS + address checks, no
- * redirects, timeout); failures are reported as generic codes.
+ * JSON publish to the server root (ntfy's API): POST `{topic, title, message,
+ * click, actions}` with the topic in the body — posting JSON to `/<topic>`
+ * would make ntfy show the raw JSON as the message text. The server URL goes
+ * through the SSRF guard (DNS + address checks, no redirects, timeout);
+ * failures are reported as generic codes.
  */
 export function ntfyTransport(env: {
   keys: DerivedKeys;
@@ -59,7 +61,7 @@ export function ntfyTransport(env: {
       if (config.token) headers.Authorization = `Bearer ${config.token}`;
       try {
         const res = await safeFetch(
-          `${server}/${encodeURIComponent(topic)}`,
+          `${server}/`,
           {
             method: 'POST',
             headers,
