@@ -31,6 +31,8 @@ function resolveFromBrowser(): ResolvedLocale {
 /**
  * Returns the locale the app should use for formatting, and persists it to
  * settings.resolvedLocale when it differs from the server's auto value.
+ * Explicit hour12/weekStart settings take precedence; auto fields fall back
+ * to the server-stored resolved value, then the browser.
  */
 export function useResolvedLocale(settings?: UserSettings): ResolvedLocale {
   const queryClient = useQueryClient();
@@ -44,17 +46,22 @@ export function useResolvedLocale(settings?: UserSettings): ResolvedLocale {
 
   const browser = resolveFromBrowser();
   const settingsResolved = settings?.resolvedLocale ?? meData?.settings.resolvedLocale;
-  const auto = settings?.hour12 == null || settings?.weekStart == null;
+  const resolved: ResolvedLocale = {
+    hour12: settings?.hour12 ?? settingsResolved?.hour12 ?? browser.hour12,
+    weekStart: settings?.weekStart ?? settingsResolved?.weekStart ?? browser.weekStart,
+  };
 
   useEffect(() => {
-    if (
-      auto &&
-      settingsResolved &&
-      (settingsResolved.hour12 !== browser.hour12 || settingsResolved.weekStart !== browser.weekStart)
-    ) {
-      patch.mutate(browser);
+    // Keep the server's resolvedLocale in sync: explicit fields are mirrored
+    // by the server itself, auto fields use the browser value.
+    const want: ResolvedLocale = {
+      hour12: settings?.hour12 ?? browser.hour12,
+      weekStart: settings?.weekStart ?? browser.weekStart,
+    };
+    if (settingsResolved && (settingsResolved.hour12 !== want.hour12 || settingsResolved.weekStart !== want.weekStart)) {
+      patch.mutate(want);
     }
-  }, [auto, settingsResolved, browser.hour12, browser.weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings?.hour12, settings?.weekStart, settingsResolved, browser.hour12, browser.weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return auto ? browser : (settingsResolved ?? browser);
+  return resolved;
 }

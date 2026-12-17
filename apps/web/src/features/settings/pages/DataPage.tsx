@@ -55,6 +55,9 @@ export function DataPage() {
       setCounts(null);
       useToasts.getState().show({ variant: 'success', message: `${t('data.imported')} · ${total}`, duration: 5000 });
     },
+    onError: (err) => {
+      useToasts.getState().show({ variant: 'danger', message: err instanceof ApiError ? err.message : t('saveError'), duration: 6000 });
+    },
   });
   const deleteMut = useMutation({
     mutationFn: () => api(deleteAccount, { body: { email: email.trim() } }).then((r) => r.data),

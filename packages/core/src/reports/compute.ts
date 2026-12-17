@@ -290,16 +290,37 @@ function buildHeatmap(done: CountedTaskLike[], input: ComputeWeeklyReportInput):
   const heatmap = new Array<number>(168).fill(0);
   const weekStart = weekdayOf(input.weekStartDate);
   const weekEnd = addDays(input.weekStartDate, 6);
+  const HOUR_MS = 3600000;
   for (const d of done) {
-    const at = d.finishedAt ?? d.startAt;
-    if (at == null) continue;
-    const lday = logicalDayOf(at, input.settings.dayBoundaries, input.tz);
+    const anchor = d.finishedAt ?? d.startAt;
+    if (anchor == null) continue;
+    const lday = logicalDayOf(anchor, input.settings.dayBoundaries, input.tz);
     if (lday < input.weekStartDate || lday > weekEnd) continue;
-    const row = (weekdayOf(lday) - weekStart + 7) % 7;
+    const minutes = actualMinutes(d, input);
+    if (minutes <= 0) continue;
+    // Work window: finished tasks worked up to the finish moment; otherwise
+    // the block from startAt forward. Clipped to the logical day.
+    const from = d.finishedAt != null && d.startAt != null ? Math.min(d.startAt, d.finishedAt) : anchor;
+    const to = d.finishedAt != null && d.startAt != null ? d.finishedAt : anchor + minutes * 60000;
     const dayStart = dayStartInstant(lday, input.settings.dayBoundaries, input.tz);
-    const hour = Math.min(23, Math.floor((at - dayStart) / 3600000));
-    const idx = row * 24 + hour;
-    heatmap[idx] = (heatmap[idx] ?? 0) + actualMinutes(d, input);
+    const dayEnd = dayStartInstant(addDays(lday, 1), input.settings.dayBoundaries, input.tz);
+    const a = Math.max(from, dayStart);
+    const b = Math.min(to, dayEnd);
+    if (a >= b) continue;
+    const row = (weekdayOf(lday) - weekStart + 7) % 7;
+    const spanMin = (b - a) / 60000;
+    // Spread the actual minutes across the wall-clock hours they cover.
+    let cur = a;
+    while (cur < b) {
+      const bucket = Math.floor((cur - dayStart) / HOUR_MS);
+      const bucketStart = Math.max(cur, dayStart + bucket * HOUR_MS);
+      const bucketEnd = Math.min(b, dayStart + (bucket + 1) * HOUR_MS);
+      if (bucketEnd <= bucketStart) break;
+      const hour = Temporal.Instant.fromEpochMilliseconds(bucketStart).toZonedDateTimeISO(input.tz).hour;
+      const share = Math.round(((bucketEnd - bucketStart) / 60000) * (minutes / spanMin));
+      heatmap[row * 24 + hour] = (heatmap[row * 24 + hour] ?? 0) + share;
+      cur = bucketEnd;
+    }
   }
   return heatmap;
 }
@@ -474,7 +495,7 @@ function buildInsights(
 
   // Rule 6: |deltaPts| ≥ 10 points.
   if (deltaPts != null && Math.abs(deltaPts) >= 0.1) {
-    push({ code: 'completion_change', params: { delta: Math.round(deltaPts * 100) }, basedOn: Math.abs(deltaPts) });
+    push({ code: 'completion_change', params: { delta: Math.round(deltaPts * 100) }, basedOn: counted.length });
   }
 
   return out;

@@ -427,6 +427,8 @@ export function dataioRepo(ctx: ScopedCtx) {
           version: row.version,
           deleted_at: null,
         })
+        // A merge can re-import a week the account already snapshotted.
+        .onConflict((oc) => oc.columns(['user_id', 'week_start_date']).doNothing())
         .execute();
     },
   };

@@ -7,7 +7,6 @@ import {
   ReportListItemSchema,
   WeeklyReportDTOSchema,
 } from '../dto/report.ts';
-import { ExportDataSchema } from '../dto/export.ts';
 
 export const listReports = defineEndpoint({
   method: 'GET',
@@ -56,7 +55,7 @@ export const exportReport = defineEndpoint({
   path: '/reports/:weekStart/export',
   params: z.object({ weekStart: LocalDateSchema }),
   query: z.object({ format: z.enum(['md', 'json']).default('md') }),
-  response: z.union([z.string(), ExportDataSchema]),
+  response: z.union([z.string(), WeeklyReportDTOSchema]),
   scope: 'read',
-  description: 'format=md returns markdown text; format=json returns the report data.',
+  description: 'format=md returns markdown text; format=json returns the stored report row.',
 });

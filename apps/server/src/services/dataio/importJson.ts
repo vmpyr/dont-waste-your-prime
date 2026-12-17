@@ -1,5 +1,5 @@
 import type { ExportData, WeeklyReportData } from '@prime/contracts';
-import { ApiError, ExportDataSchema, newId } from '@prime/contracts';
+import { ExportDataSchema, newId } from '@prime/contracts';
 import { dataioRepo, type TaskRowInsert } from '../../repos/dataio.ts';
 import type { ServiceCtx } from '../context.ts';
 
@@ -28,18 +28,10 @@ export function previewJson(data: ExportData): ImportCounts {
   return counts(ExportDataSchema.parse(data));
 }
 
-async function hasUserData(ctx: ServiceCtx): Promise<boolean> {
-  const [spaces, tasks, events, routines, blocks] = await Promise.all([
-    ctx.repos.spaces.list(),
-    ctx.repos.tasks.list(),
-    ctx.repos.events.list(),
-    ctx.repos.routines.list(),
-    ctx.repos.blocks.list(),
-  ]);
-  return spaces.length + tasks.length + events.length + routines.length + blocks.length > 0;
-}
-
-/** `POST /import/json` — merge (409 if data exists) or replace into the account. */
+/**
+ * `POST /import/json` — merge adds the import to the account (ids remapped
+ * onto the user), or replace wipes the account data first.
+ */
 export async function importJson(
   ctx: ServiceCtx,
   data: ExportData,
@@ -54,12 +46,8 @@ export async function importJson(
     });
     return imported;
   }
-  if (await hasUserData(ctx)) {
-    throw new ApiError(
-      'conflict',
-      'Account already has data — import with ?mode=replace to wipe it first',
-    );
-  }
+  // Merge: every id in the import is remapped to a fresh id, so imported
+  // rows can never collide with existing account rows.
   const imported = await ctx.db.transaction().execute(async (trx) => {
     return insertAll({ db: trx, userId: ctx.userId }, parsed);
   });

@@ -282,7 +282,7 @@ export function PreflightWizard({
                       size="sm"
                       onClick={() => setRes({ kind: 'skipped', reason: 'no_reason' })}
                     >
-                      {t('wizard.skipBoth')}
+                      {t('wizard.skipAll')}
                     </Button>
                   </div>
                 ) : (

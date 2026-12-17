@@ -96,7 +96,8 @@ export const importJsonPreview = defineEndpoint({
   scope: 'rw',
 });
 
-// mode=replace wipes the account's data first; default mode=merge (409 if account has data).
+// mode=replace wipes the account's data first; default mode=merge adds the
+// import alongside existing data (ids remapped).
 export const importJson = defineEndpoint({
   method: 'POST',
   path: '/import/json',

@@ -30,7 +30,7 @@ function labelIndices(n: number): number[] {
 export function SparklineCard({ items }: { items: ReportListItem[] }) {
   const { t } = useTranslation('reports');
   const recent = items.slice(0, 12);
-  const lastItem = recent.at(-1);
+  const lastItem = recent[0];
   if (!lastItem) return null;
   // Oldest → newest for the chart; the newest report sits at the right edge.
   const series = [...recent].reverse();

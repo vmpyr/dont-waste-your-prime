@@ -193,10 +193,11 @@ describe('computeWeeklyReport golden snapshot', () => {
       { fieldId: 'df', label: 'Difficulty', type: 'rating', avg: 3.5 },
     ]);
 
-    // Heatmap sums to actualMin and places done minutes at the right logical-day hours.
+    // Heatmap sums to actualMin and places done minutes at wall-clock hours.
     expect(parsed.heatmap.reduce((a, b) => a + b, 0)).toBe(625);
-    expect(parsed.heatmap[0 * 24 + 3]).toBe(75); // Mon 11:00 → hour 3
-    expect(parsed.heatmap[5 * 24 + 4]).toBe(180); // Sat 09:00 → hour 4
+    expect(parsed.heatmap[0 * 24 + 10]).toBe(56); // Mon 10:00–11:00 share of the 11:20 finish
+    expect(parsed.heatmap[0 * 24 + 11]).toBe(19); // Mon 11:00–11:20 remainder
+    expect(parsed.heatmap[5 * 24 + 10]).toBe(60); // Sat 10:00–11:00 slice of the 3h mock test
 
     // Missed / rescheduled.
     expect(parsed.missedList.map((m) => m.title)).toEqual(['Submit scholarship', 'Call bank', 'Physics revision']);
@@ -378,7 +379,7 @@ describe('computeWeeklyReport template aggregates for every field type', () => {
 });
 
 describe('computeWeeklyReport heatmap logical-day hours', () => {
-  it('places an item at 00:30 into the previous logical day hour 16 (08:00 start)', () => {
+  it('places an item at 00:30 into wall-clock hour 0 of the previous logical day', () => {
     const input = baseInput();
     // Tuesday 00:30 belongs to Monday's logical day (day start 08:00).
     input.tasks = [
@@ -394,7 +395,7 @@ describe('computeWeeklyReport heatmap logical-day hours', () => {
       }),
     ];
     const heatmap = computeWeeklyReport(input).heatmap;
-    expect(heatmap[0 * 24 + 16]).toBe(30);
+    expect(heatmap[0 * 24 + 0]).toBe(30);
   });
 });
 
@@ -527,9 +528,9 @@ describe('computeWeeklyReport insight thresholds', () => {
           title: `s${i}`,
           spaceId: SP_EXAM,
           status: 'done',
-          startAt: at('2026-12-07', '09:00') + i * 60000,
-          endAt: at('2026-12-07', '09:00') + i * 60000 + 3600000,
-          finishedAt: at('2026-12-07', `${String(9 + i).padStart(2, '0')}:00`),
+          startAt: at('2026-12-07', `${String(9 + i).padStart(2, '0')}:00`),
+          endAt: at('2026-12-07', `${String(10 + i).padStart(2, '0')}:00`),
+          finishedAt: at('2026-12-07', `${String(10 + i).padStart(2, '0')}:00`),
           actualDurationMin: 30,
         }),
       );

@@ -62,7 +62,8 @@ export function renderReportMarkdown(data: WeeklyReportData, opts: ReportMarkdow
   for (const space of data.bySpace) {
     lines.push(spaceRow(space.name, space));
     for (const proj of space.projects) {
-      lines.push(`|   ${proj.name} | ${formatDuration(proj.planned)} | ${formatDuration(proj.actual)} | ${proj.target != null ? formatDuration(proj.target) : '—'} | ${pct(proj.completion)} |`);
+      // The UI hides project completion (bars only) — keep the export consistent.
+      lines.push(`|   ${proj.name} | ${formatDuration(proj.planned)} | ${formatDuration(proj.actual)} | ${proj.target != null ? formatDuration(proj.target) : '—'} | — |`);
     }
   }
   lines.push('');

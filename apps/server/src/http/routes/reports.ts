@@ -8,7 +8,6 @@ import {
   skipRemainingReport as skipRemainingReportEp,
 } from '@prime/contracts';
 import type { Deps } from '../../services/context.ts';
-import { exportJson } from '../../services/dataio/exportJson.ts';
 import * as reports from '../../services/reports/reportService.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
 
@@ -39,7 +38,7 @@ export function registerReports(api: Hono, deps: Deps): void {
   });
 
   registerEndpoint(api, deps, exportReportEp, async (ctx, _c, input) => {
-    if (input.query.format === 'json') return exportJson(ctx);
+    if (input.query.format === 'json') return reports.getReport(ctx, input.params.weekStart);
     return reports.exportReportMarkdown(ctx, input.params.weekStart);
   });
 }

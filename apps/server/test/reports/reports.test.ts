@@ -142,7 +142,7 @@ describe('preflight + skip-remaining', () => {
 });
 
 describe('GET /reports/:weekStart/export', () => {
-  it('md contains the headline; json returns the export envelope', async () => {
+  it('md contains the headline; json returns the stored report row', async () => {
     await seed();
     const md = await jsonReq(app, '/api/v1/reports/2026-12-07/export?format=md', {}, auth());
     expect(md.status).toBe(200);
@@ -152,8 +152,11 @@ describe('GET /reports/:weekStart/export', () => {
 
     const json = await jsonReq(app, '/api/v1/reports/2026-12-07/export?format=json', {}, auth());
     expect(json.status).toBe(200);
-    const body = json.body as { format: string; weeklyReports: unknown[] };
-    expect(body.format).toBe('prime-export');
-    expect(body.weeklyReports.length).toBeGreaterThan(0);
+    const body = json.body as WeeklyReportDTO;
+    expect(body.weekStart).toBe('2026-12-07');
+    expect(body.stale).toBe(true);
+    // The snapshot data — not the account export — is what gets downloaded.
+    expect(body.data.headline.counts.done).toBeGreaterThan(0);
+    expect((body as unknown as { format?: string }).format).toBeUndefined();
   });
 });

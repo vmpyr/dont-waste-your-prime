@@ -95,7 +95,7 @@ describe('GET /export', () => {
 });
 
 describe('POST /import/json', () => {
-  it('previews counts, merges into a fresh account, then 409s on a second import', async () => {
+  it('previews counts and merges into a fresh account, remapping ids', async () => {
     await seed();
     const exportRes = await jsonReq(app, '/api/v1/export', {}, auth(mayaCookie));
     const data = exportRes.body as ExportData;
@@ -120,14 +120,6 @@ describe('POST /import/json', () => {
     const got = (imported.body as { imported: Record<string, number> }).imported;
     expect(got).toEqual(counts);
 
-    // The fresh account now has data → a second merge import is refused.
-    const again = await jsonReq(app, '/api/v1/import/json', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...auth(freshCookie) },
-      body: JSON.stringify({ data }),
-    });
-    expect(again.status).toBe(409);
-
     // Ids were remapped: the fresh account's spaces differ from Maya's.
     const freshSpaces = await jsonReq(app, '/api/v1/spaces', {}, auth(freshCookie));
     expect(freshSpaces.body as Array<{ id: string }>).toHaveLength(5);
@@ -135,6 +127,32 @@ describe('POST /import/json', () => {
     const freshIds = new Set((freshSpaces.body as Array<{ id: string }>).map((s) => s.id));
     const mayaIds = new Set((mayaSpaces.body as Array<{ id: string }>).map((s) => s.id));
     expect([...freshIds].some((id) => mayaIds.has(id))).toBe(false);
+  });
+
+  it('a second merge adds the import alongside existing data (no 409)', async () => {
+    await seed();
+    const exportRes = await jsonReq(app, '/api/v1/export', {}, auth(mayaCookie));
+    const data = exportRes.body as ExportData;
+
+    const first = await jsonReq(app, '/api/v1/import/json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth(freshCookie) },
+      body: JSON.stringify({ data }),
+    });
+    expect(first.status).toBe(200);
+
+    // The fresh account now has data; a second merge import must still work.
+    const again = await jsonReq(app, '/api/v1/import/json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth(freshCookie) },
+      body: JSON.stringify({ data }),
+    });
+    expect(again.status).toBe(200);
+    const againCounts = (again.body as { imported: Record<string, number> }).imported;
+    expect(againCounts.spaces).toBe(5);
+
+    const spaces = await jsonReq(app, '/api/v1/spaces', {}, auth(freshCookie));
+    expect(spaces.body as Array<{ id: string }>).toHaveLength(10);
   });
 
   it('mode=replace wipes existing data first and imports', async () => {
