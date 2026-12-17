@@ -41,6 +41,41 @@ describe('persistence', () => {
     expect(keys.some((k) => k[0] === 'calendar')).toBe(false);
   });
 
+  it('restores persisted queries marked stale so they refetch on mount', async () => {
+    const client: PersistedClient = {
+      clientState: {
+        mutations: [],
+        queries: [
+          {
+            queryKey: ['spaces'],
+            queryHash: '["spaces"]',
+            dehydratedAt: Date.now(),
+            state: {
+              status: 'success',
+              data: [{ id: 'sp-1' }],
+              dataUpdateCount: 1,
+              dataUpdatedAt: Date.now(),
+              error: null,
+              errorUpdateCount: 0,
+              errorUpdatedAt: 0,
+              fetchFailureCount: 0,
+              fetchFailureReason: null,
+              fetchMeta: null,
+              isInvalidated: false,
+            },
+          } as unknown as PersistedClient['clientState']['queries'][number],
+        ],
+      },
+      timestamp: Date.now(),
+      buster: '0.0.0:user-1',
+    };
+    const persister = createIdbPersister();
+    await persister.persistClient(client);
+
+    const restored = await persister.restoreClient();
+    expect(restored?.clientState.queries[0]?.state.dataUpdatedAt).toBe(0);
+  });
+
   it('strips non-cloneable error fields before writing', async () => {
     const persister = createIdbPersister();
     const client: PersistedClient = {

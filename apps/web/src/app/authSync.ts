@@ -27,8 +27,11 @@ export interface AuthSyncOptions {
 }
 
 export interface AuthSync {
-  /** Feed the resolved user id (`undefined` when `/auth/me` came back null). */
-  handle: (uid: string | undefined) => void;
+  /** Feed the resolved user id (`undefined` when `/auth/me` came back null).
+   *  Resolves `true` when the id transitioned (and any wipes it triggered ran), so
+   *  callers can re-render once — a re-render lets observers re-attach to the
+   *  current cache, but must not be repeated for no-op events (it would loop). */
+  handle: (uid: string | undefined) => Promise<boolean>;
   /** Tear down the active persister subscription. */
   dispose: () => void;
 }
@@ -38,19 +41,19 @@ export function createAuthSync(opts: AuthSyncOptions, queryClient: QueryClient):
   let initialized = false;
   let stopPersistence: (() => void) | null = null;
 
-  async function discardUserData(userId: string | undefined, notify: boolean): Promise<void> {
+  async function discardUserData(userId: string | undefined, notify: boolean, clearMemory: boolean): Promise<void> {
     const dropped = await opts.dropOutbox(userId);
     if (notify && dropped > 0) opts.notifyLost(dropped);
-    opts.clearQueries();
+    if (clearMemory) opts.clearQueries();
     await opts.removePersistedCache();
   }
 
   return {
-    handle(uid) {
+    async handle(uid) {
       const prev = lastUserId;
       // First event and every real change run; identical states are a no-op so
       // repeated null events (expired session) don't re-clear repeatedly.
-      if (initialized && uid === prev) return;
+      if (initialized && uid === prev) return false;
       initialized = true;
       lastUserId = uid;
       opts.setOutboxUser(uid ?? null);
@@ -62,20 +65,25 @@ export function createAuthSync(opts: AuthSyncOptions, queryClient: QueryClient):
           // B's cache hydrates.
           stopPersistence?.();
           stopPersistence = null;
-          void discardUserData(prev, true);
+          await discardUserData(prev, true, true);
         }
         void opts.setupPersistence(queryClient, uid).then((unsub) => {
           stopPersistence?.();
           stopPersistence = unsub;
         });
-        return;
+        return true;
       }
 
-      // Session gone (logout, expiry or first load with a dead session):
-      // wipe the in-memory + persisted cache and every parked offline write.
+      // Session gone (logout, expiry or a first load with a dead session):
+      // wipe the persisted cache and every parked offline write. On a first
+      // load nobody was signed in, so the freshly-built in-memory cache is
+      // left alone — clearing it would destroy live query observers, and a
+      // component whose observer lost its query under it never re-renders
+      // (leaving e.g. the session hosts unmounted after a later login).
       stopPersistence?.();
       stopPersistence = null;
-      void discardUserData(prev, true);
+      await discardUserData(prev, true, prev !== undefined);
+      return true;
     },
     dispose() {
       stopPersistence?.();

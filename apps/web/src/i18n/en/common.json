@@ -55,7 +55,9 @@
     "palette.open": "Command palette",
     "quickadd.open": "Quick add",
     "edit.undo": "Undo",
-    "theme.cycle": "Cycle theme"
+    "theme.cycle": "Cycle theme",
+    "moveTo": "Move selected block",
+    "delete": "Delete selection"
   },
   "actions": {
     "couldNotSave": "Couldn't save · Retry",
@@ -67,5 +69,8 @@
     "deleted": "Item was deleted on another device",
     "lostChanges_one": "1 unsynced change was discarded",
     "lostChanges_other": "{{count}} unsynced changes were discarded"
+  },
+  "context": {
+    "open": "Open"
   }
 }

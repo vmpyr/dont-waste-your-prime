@@ -1,8 +1,13 @@
 // Single command registry: feeds the keymap, command palette,
 // context-menu kbd hints, tooltips and the Shortcuts sheet.
+import { create } from 'zustand';
+import { patchSettings, type UserSettings } from '@prime/contracts';
 import { cycleTheme } from './theme.ts';
 import { useUi } from '../state/ui.ts';
 import { undoLast } from '../state/undo.ts';
+import { api } from '../api/client.ts';
+import { queryClient } from './queryClient.ts';
+import { queryKeys } from '../api/queryKeys.ts';
 
 export type CommandScope = 'global' | 'calendar' | 'drawer' | 'popover' | 'palette';
 
@@ -22,6 +27,7 @@ type NavigateFn = (to: string) => void;
 let navigate: NavigateFn = () => {};
 let toToday: (() => void) | null = null;
 let shiftView: ((dir: -1 | 1) => void) | null = null;
+let changeView: ((view: string) => void) | null = null;
 
 /** Injected by the router so commands stay decoupled from routing internals. */
 export function registerNavigation(nav: NavigateFn): void {
@@ -31,6 +37,17 @@ export function registerCalendarNav(today: () => void, shift: (dir: -1 | 1) => v
   toToday = today;
   shiftView = shift;
 }
+/** View switcher that keeps the current date (injected by AppShell). */
+export function registerViewNav(view: (v: string) => void): void {
+  changeView = view;
+}
+
+/**
+ * Bumped on every registerCommand. Features can register commands lazily (the
+ * calendar chunk adds e/Enter/Delete after the shells mounted), so surfaces
+ * that mirror the registry (palette, Shortcuts sheet) subscribe to re-render.
+ */
+export const useRegistryVersion = create<{ version: number }>(() => ({ version: 0 }));
 
 const registry: Command[] = [];
 
@@ -39,6 +56,7 @@ export function registerCommand(command: Command): void {
   const index = registry.findIndex((c) => c.id === command.id);
   if (index >= 0) registry[index] = command;
   else registry.push(command);
+  useRegistryVersion.setState((s) => ({ version: s.version + 1 }));
 }
 
 export function getCommands(): Command[] {
@@ -111,7 +129,7 @@ for (const view of Object.keys(viewShortcuts) as Array<keyof typeof viewShortcut
     shortcut: viewShortcuts[view],
     group: 'nav',
     scope: 'global',
-    handler: () => navigate(`/calendar?view=${view}`),
+    handler: () => changeView && changeView(view),
   });
 }
 
@@ -130,13 +148,25 @@ registerCommand({
   shortcut: 'b',
   group: 'view',
   scope: 'global',
-  handler: () => useUi.getState().setOverlayOn(!useUi.getState().overlayOn),
+  handler: () => {
+    // Learned-break overlay is a persisted setting; toggle it like the
+    // settings pages do (optimistic cache write, server PATCH in the bg).
+    const current = queryClient.getQueryData<UserSettings>(queryKeys.settings());
+    if (!current) return;
+    const next = { ...current, breakOverlay: !current.breakOverlay };
+    queryClient.setQueryData(queryKeys.settings(), next);
+    void api(patchSettings, { body: { breakOverlay: next.breakOverlay } })
+      .then(({ data }) => queryClient.setQueryData(queryKeys.settings(), data))
+      .catch(() => queryClient.invalidateQueries({ queryKey: queryKeys.settings() }));
+  },
 });
 
 registerCommand({
   id: 'shortcuts.sheet',
   labelKey: 'commands.shortcuts.sheet',
-  shortcut: '?',
+  // Tinykeys only matches bare `?` when Shift is optional — real keyboards
+  // produce it with Shift held.
+  shortcut: '[Shift]+?',
   group: 'help',
   scope: 'global',
   handler: () => {

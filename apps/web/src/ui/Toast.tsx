@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import './toast.css';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../icons/sprite.tsx';
 import { dismissAfter, useToasts, type ToastVariant } from '../state/toasts.ts';

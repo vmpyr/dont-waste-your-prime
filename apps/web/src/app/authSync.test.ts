@@ -106,6 +106,33 @@ describe('authSync session loss', () => {
     expect(await queued()).toHaveLength(0);
   });
 
+  it('first load with a dead session wipes persisted data but spares the in-memory cache', async () => {
+    // Clearing the freshly-built in-memory cache at boot destroys live
+    // query observers — a component whose observer lost its query never
+    // re-renders again, so the session hosts would stay unmounted after login.
+    const h = await makeSync();
+    const db = await getDB();
+    await db.put(OUTBOX_STORE, item('m-1', 'u-1'));
+
+    await h.sync.handle(undefined); // /auth/me 401 on first load
+    await flush();
+
+    expect(h.clearQueries).not.toHaveBeenCalled();
+    expect(h.dropOutbox).toHaveBeenCalledWith(undefined);
+    expect(h.removeCache).toHaveBeenCalled();
+    expect(h.notifyLost).toHaveBeenLastCalledWith(1);
+    expect(await queued()).toHaveLength(0);
+  });
+
+  it('resolves only after the wipe so callers can re-render with a consistent cache', async () => {
+    const h = await makeSync();
+    h.sync.handle('u-1');
+    await h.sync.handle(undefined);
+
+    expect(h.clearQueries).toHaveBeenCalled();
+    expect(h.removeCache).toHaveBeenCalled();
+  });
+
   it('repeated null events clear only once', async () => {
     const h = await makeSync();
     const db = await getDB();

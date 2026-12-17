@@ -44,7 +44,22 @@ export function createIdbPersister(): Persister {
     },
     async restoreClient(): Promise<PersistedClient | undefined> {
       const db = await getDB();
-      return (await db.get(QUERY_CACHE_STORE, CACHE_KEY)) as PersistedClient | undefined;
+      const client = (await db.get(QUERY_CACHE_STORE, CACHE_KEY)) as PersistedClient | undefined;
+      if (!client) return undefined;
+      // A reload must not trust the restored data as fresh: mark every query
+      // stale so its first observer refetches in the background (the cached
+      // value still renders instantly for the offline shell, but a view left
+      // open in another tab can't go stale against the server).
+      return {
+        ...client,
+        clientState: {
+          ...client.clientState,
+          queries: client.clientState.queries.map((q) => ({
+            ...q,
+            state: { ...q.state, dataUpdatedAt: 0 },
+          })),
+        },
+      };
     },
     removeClient() {
       void getDB().then((db) => db.delete(QUERY_CACHE_STORE, CACHE_KEY));

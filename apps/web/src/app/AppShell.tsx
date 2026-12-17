@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logout, type LocalDate, type ViewKind } from '@prime/contracts';
 import { IconButton, Button, Popover, Menu, Kbd, Icon, type MenuItem } from '../ui/index.ts';
 import { Slot } from './slots.tsx';
-import { getCommand, registerCalendarNav, registerNavigation } from './commands.ts';
+import { getCommand, registerCalendarNav, registerNavigation, registerViewNav } from './commands.ts';
 import { useMe, useInstance } from '../hooks/useQueries.ts';
 import { useBreakpoint } from '../hooks/useBreakpoint.ts';
 import { useOnline } from '../hooks/useOnline.ts';
@@ -89,6 +89,7 @@ export function AppShell() {
   );
 
   useEffect(() => registerCalendarNav(goToday, shiftView), [goToday, shiftView]);
+  useEffect(() => registerViewNav((v) => goTo(v as ViewKind, date)), [goTo, date]);
 
   const range = useMemo(() => {
     const { from, to } = weekRange(date, tz);

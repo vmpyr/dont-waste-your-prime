@@ -10,7 +10,7 @@ import {
   type QueryKeyRoot,
 } from '@prime/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { enqueue, registerCallbacks, useOutbox, type OutboxItem } from './outbox.ts';
+import { enqueue, registerCallbacks, useOutbox, type OutboxCallbacks, type OutboxItem } from './outbox.ts';
 import { useUndo } from '../state/undo.ts';
 import { useToasts } from '../state/toasts.ts';
 
@@ -67,19 +67,23 @@ function bump(name: string, delta: number): void {
   useActions.setState((s) => ({ pending: { ...s.pending, [name]: (s.pending[name] ?? 0) + delta } }));
 }
 
-/** Shared run pipeline: optimistic patch → undo inverse → outbox enqueue. */
-function executeAction(queryClient: QueryClient, name: string, input: Record<string, unknown>): void {
+/** Shared run pipeline: optimistic patch → undo inverse → outbox enqueue.
+ *  Returns the mutation id so callers can watch success/rollback. */
+function executeAction(queryClient: QueryClient, name: string, input: Record<string, unknown>): string {
   const def = actions.get(name);
   if (!def) {
     throw new Error(`Unknown mutation action: ${name}`);
   }
   if (def.offline === false && !navigator.onLine) {
     useToasts.getState().show({ variant: 'warning', message: 'actions.needsConnection', duration: 6000 });
-    return;
+    return '';
   }
 
   const mutationId = newId();
   bump(name, 1);
+
+  // Optional per-call callbacks (e.g. close a drawer only on success).
+  const callbacks = (input as { __callbacks?: OutboxCallbacks }).__callbacks;
 
   // 1. Optimistic patch.
   def.optimistic?.(queryClient, input as ActionInput<EndpointDefinition>);
@@ -113,19 +117,22 @@ function executeAction(queryClient: QueryClient, name: string, input: Record<str
         for (const root of def.invalidate) queryClient.invalidateQueries({ queryKey: [root] });
       }
       bump(name, -1);
+      callbacks?.onSuccess?.(data, item);
     },
     rollback: () => {
       def.rollback?.(queryClient, input as ActionInput<EndpointDefinition>);
       useToasts.getState().show({ variant: 'danger', message: 'actions.couldNotSave', duration: 8000 });
       bump(name, -1);
+      callbacks?.rollback?.();
     },
   });
 
   void enqueue(item);
+  return mutationId;
 }
 
 export interface MutationHandle {
-  run: (input: never) => void;
+  run: (input: never) => string;
   isPending: boolean;
 }
 
@@ -141,7 +148,7 @@ export function useMutationAction(name: string): MutationHandle {
 
 /** Typed hook: `run(input)` is checked against the action's endpoint parts. */
 export function useAction<E extends EndpointDefinition>(handle: ActionHandle<E>): {
-  run: (input: ActionInput<E>) => void;
+  run: (input: ActionInput<E>) => string;
   isPending: boolean;
 } {
   const queryClient = useQueryClient();

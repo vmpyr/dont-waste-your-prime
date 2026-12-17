@@ -17,7 +17,6 @@ interface UiState {
   /** Named popovers (e.g. 'completion', 'suggest') — one open at a time is the caller's job. */
   popovers: Record<string, boolean>;
   nightExpanded: boolean;
-  overlayOn: boolean;
   paletteOpen: boolean;
   quickAddOpen: boolean;
   timerPopoverOpen: boolean;
@@ -29,7 +28,6 @@ interface UiState {
   closeDrawer: () => void;
   setPopover: (name: string, open: boolean) => void;
   toggleNight: () => void;
-  setOverlayOn: (on: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   setQuickAddOpen: (open: boolean) => void;
   setTimerPopoverOpen: (open: boolean) => void;
@@ -41,7 +39,6 @@ export const useUi = create<UiState>((set) => ({
   drawer: null,
   popovers: {},
   nightExpanded: false,
-  overlayOn: false,
   paletteOpen: false,
   quickAddOpen: false,
   timerPopoverOpen: false,
@@ -54,7 +51,6 @@ export const useUi = create<UiState>((set) => ({
   setPopover: (name, open) =>
     set((s) => ({ popovers: { ...s.popovers, [name]: open } })),
   toggleNight: () => set((s) => ({ nightExpanded: !s.nightExpanded })),
-  setOverlayOn: (overlayOn) => set({ overlayOn }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setQuickAddOpen: (quickAddOpen) => set({ quickAddOpen }),
   setTimerPopoverOpen: (timerPopoverOpen) => set({ timerPopoverOpen }),

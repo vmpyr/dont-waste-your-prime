@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { patchSpace, search, type SearchResult } from '@prime/contracts';
-import { getCommands } from '../../app/commands.ts';
+import { getCommands, useRegistryVersion } from '../../app/commands.ts';
 import { router } from '../../app/router.tsx';
 import { queryClient } from '../../app/queryClient.ts';
 import { api } from '../../api/client.ts';
@@ -15,6 +15,7 @@ import { Icon, Kbd, type IconName } from '../../ui/index.ts';
 import { useQuickAdd } from '../quickadd/store.ts';
 import { fuzzyScore } from './fuzzy.ts';
 import { getCommand } from '../../app/commands.ts';
+import { commandLabel, formatShortcut } from '../../lib/shortcut.ts';
 
 interface Row {
   id: string;
@@ -68,7 +69,12 @@ export function CommandPalette() {
     };
   }, [searchQuery.data]);
 
-  const commands = useMemo(() => getCommands(), []);
+  // Recompute when a lazy feature chunk registers more commands.
+  const registryVersion = useRegistryVersion((s) => s.version);
+  const commands = useMemo(() => {
+    void registryVersion;
+    return getCommands();
+  }, [registryVersion]);
 
   // rows grouped by section, built in render order; index for keyboard nav.
   const { rows, sections } = useMemo(
@@ -284,7 +290,7 @@ function renderRecent(t: (key: string, opts?: Record<string, unknown>) => string
     rows.push({
       id,
       icon: iconForCommand(cmd.id),
-      label: t(cmd.labelKey, { defaultValue: cmd.labelKey }),
+      label: commandLabel(t, cmd.labelKey),
       group: 'recent',
       onSelect: () => cmd.handler(),
     });
@@ -303,12 +309,11 @@ function commandRow(
   cmd: ReturnType<typeof getCommands>[number],
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): Row | null {
-  const label = t(cmd.labelKey, { defaultValue: cmd.labelKey });
   return {
     id: cmd.id,
     icon: iconForCommand(cmd.id),
-    label,
-    hint: cmd.shortcut != null ? cmd.shortcut: undefined,
+    label: commandLabel(t, cmd.labelKey),
+    hint: cmd.shortcut != null ? formatShortcut(cmd.shortcut) : undefined,
     group: cmd.group,
     onSelect: () => cmd.handler(),
   };

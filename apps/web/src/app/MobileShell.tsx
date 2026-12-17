@@ -2,7 +2,7 @@
 // week strip with swipe-between-weeks, content outlet, bottom nav with the
 // raised FAB (tap = quick-add, long-press = New task/event/routine), the
 // timer mini-bar, an offline banner and the notifications/quick-add sheets.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { LocalDate, ViewKind, Weekday } from '@prime/contracts';
@@ -280,10 +280,16 @@ function BottomNav({ nav, active, overdueCount, onQuickAdd }: BottomNavProps) {
   const navigate = useNavigate();
   const quickAdd = useQuickAdd((s) => s.openWith);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Swallow the click that follows a long-press: it lands on the freshly
+  // rendered scrim and would otherwise close the menu immediately.
+  const suppressScrimClick = useRef(false);
 
   const longPress = useLongPress({
     delay: 500,
-    onLongPress: () => setMenuOpen(true),
+    onLongPress: () => {
+      suppressScrimClick.current = true;
+      setMenuOpen(true);
+    },
   });
 
   const fabActions = [
@@ -334,7 +340,17 @@ function BottomNav({ nav, active, overdueCount, onQuickAdd }: BottomNavProps) {
 
       {menuOpen && (
         <>
-          <div className="mw-fabmenu-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+          <div
+            className="mw-fabmenu-scrim"
+            onClick={() => {
+              if (suppressScrimClick.current) {
+                suppressScrimClick.current = false;
+                return;
+              }
+              setMenuOpen(false);
+            }}
+            aria-hidden="true"
+          />
           <div className="mw-fabmenu" role="menu">
             {fabActions.map((action) => (
               <button

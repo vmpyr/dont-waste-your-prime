@@ -24,8 +24,13 @@ function bindingsFor(scopes: CommandScope[]): Record<string, (e: KeyboardEvent) 
   for (const command of getCommands()) {
     if (!command.shortcut) continue;
     if (command.scope !== 'global' && !scopes.includes(command.scope)) continue;
-    if (command.enabled && !command.enabled()) continue;
-    map[command.shortcut] = () => command.handler();
+    // Bind every command regardless of `enabled` — a command's availability can
+    // change after this effect runs (e.g. the 1–9 space toggles before the
+    // spaces query loads), so the predicate is checked when the key fires.
+    map[command.shortcut] = () => {
+      if (command.enabled && !command.enabled()) return;
+      command.handler();
+    };
   }
   map.Escape = () => {
     const ui = useUi.getState();
@@ -43,5 +48,6 @@ export function useKeymap(scopes: CommandScope[] = ['global']): void {
       event: 'keydown',
       ignore: (event) => isEditableTarget(event) && !isGlobalException(event),
     });
-  }, [scopes.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopes.join(',')]);
 }

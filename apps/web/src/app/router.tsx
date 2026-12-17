@@ -120,6 +120,16 @@ const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: '/sett
 
 const adminRoute = createRoute({
   getParentRoute: () => appRoute,
+  path: '/admin',
+  beforeLoad: async () => {
+    const meData = queryClient.getQueryData<MeResponse | null>(['me']);
+    if (meData && meData.user.role !== 'admin') throw redirect({ to: '/calendar' });
+    throw redirect({ to: '/admin/users' });
+  },
+});
+
+const adminUsersRoute = createRoute({
+  getParentRoute: () => appRoute,
   path: '/admin/users',
   beforeLoad: async () => {
     const meData = queryClient.getQueryData<MeResponse | null>(['me']);
@@ -195,6 +205,7 @@ const routeTree = rootRoute.addChildren([
     reportRoute,
     settingsRoute,
     adminRoute,
+    adminUsersRoute,
     adminInstanceRoute,
     backlogRoute,
     upcomingRoute,

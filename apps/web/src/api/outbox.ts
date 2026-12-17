@@ -105,9 +105,31 @@ export async function sendItem(item: OutboxItem): Promise<'ok' | 'retry' | 'drop
   return 'ok';
 }
 
-/** One flush pass over the FIFO queue (mutation ids are UUIDv7 = time-ordered). */
+/**
+ * One flush pass over the FIFO queue (mutation ids are UUIDv7 = time-ordered).
+ * Passes are serialized: every kick awaits the previous pass, then re-reads the
+ * queue, so a batch enqueue (14 undo actions) sends each item exactly once —
+ * the old behaviour fired one concurrent pass per enqueue, replaying the whole
+ * queue every time (N² requests, deduped only by idempotency keys).
+ */
+let flushChain: Promise<void> = Promise.resolve();
+
 export async function flushOnce(): Promise<void> {
   if (currentUserId == null) return; // nobody signed in — the queue stays parked
+  const prev = flushChain;
+  let release: () => void = () => {};
+  flushChain = new Promise((resolve) => {
+    release = resolve;
+  });
+  await prev;
+  try {
+    await runPass();
+  } finally {
+    release();
+  }
+}
+
+async function runPass(): Promise<void> {
   const db = await getDB();
   const items = (await db.getAll(OUTBOX_STORE)) as OutboxItem[];
   for (const item of items) {

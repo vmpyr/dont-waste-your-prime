@@ -78,6 +78,20 @@ describe('outbox sender', () => {
     expect(await db.count(OUTBOX_STORE)).toBe(0);
   });
 
+  it('serializes concurrent flushes: every queued item is sent exactly once', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    for (let i = 0; i < 10; i++) await db.put(OUTBOX_STORE, item(`m-c${i}`));
+
+    // Ten kicks at once (10 enqueues each fire `void flushOnce()`).
+    await Promise.all(Array.from({ length: 10 }, () => flushOnce()));
+
+    // Without the serialization each pass re-read the full queue and resent
+    // every item (10 items × 10 passes = 100 sends).
+    expect(apiMock).toHaveBeenCalledTimes(10);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
   it('drops on 4xx and runs rollback', async () => {
     const rollback = vi.fn();
     registerCallbacks('m-3', { rollback });

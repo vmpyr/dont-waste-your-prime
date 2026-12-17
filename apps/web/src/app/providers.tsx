@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useReducer, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { MeResponse } from '@prime/contracts';
 import { IconSprite } from '../icons/sprite.tsx';
@@ -48,14 +48,21 @@ registerNotifications();
  */
 export function Providers({ children }: { children: ReactNode }) {
   const breakpoint = useBreakpoint();
+  // Re-render lever for the authSync effect: auth transitions (logout, session
+  // expiry, user switch) can wipe the query cache, and surviving observers need
+  // a re-render to re-attach (see the effect below).
+  const [, bump] = useReducer((x: number) => x + 1, 0);
 
   // SW update notification: the service worker posts `PRIME_UPDATE` when a
   // new version is ready; offer a reload instead of silently swapping.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
+    // The first install also activates a worker; only a page that was already
+    // controlled is running an older version.
+    const hadController = navigator.serviceWorker.controller != null;
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string } | null;
-      if (data?.type !== 'PRIME_UPDATE') return;
+      if (data?.type !== 'PRIME_UPDATE' || !hadController) return;
       useToasts.getState().show({
         variant: 'default',
         message: i18n.t('sw.updateReady', { ns: 'mobile' }),
@@ -86,19 +93,31 @@ export function Providers({ children }: { children: ReactNode }) {
       queryClient,
     );
 
+    // Auth transitions can wipe the query cache (logout, user switch). Queries
+    // destroyed under a mounted component's observer never notify it again, so
+    // a single re-render after a real transition lets the observers re-attach
+    // to the current cache. The re-render must not be repeated for no-op
+    // events (handle() only resolves true on actual transitions), otherwise
+    // observer option updates would feed an endless render loop.
+    const resync = (uid: string | undefined) => {
+      void sync.handle(uid).then((changed) => {
+        if (changed) bump();
+      });
+    };
+
     // Only signal once `/auth/me` has resolved — a pre-resolution `undefined`
     // would be read as "session lost" and wipe the cache mid-boot.
     const meData = queryClient.getQueryData<MeResponse | null>(['me']);
-    if (meData !== undefined) sync.handle(meData?.user.id);
+    if (meData !== undefined) resync(meData?.user.id);
 
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
       if (event.query.queryKey[0] === 'me' && event.query.state.status !== 'pending') {
-        sync.handle((event.query.state.data as MeResponse | null | undefined)?.user.id);
+        resync((event.query.state.data as MeResponse | null | undefined)?.user.id);
       }
     });
     // Catch a resolution that landed between the snapshot and the subscription.
     const resolved = queryClient.getQueryData<MeResponse | null>(['me']);
-    if (resolved !== undefined && resolved !== meData) sync.handle(resolved?.user.id);
+    if (resolved !== undefined && resolved !== meData) resync(resolved?.user.id);
     return () => {
       unsubscribe();
       sync.dispose();
