@@ -2,9 +2,15 @@ import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
 import { ProjectDTOSchema, SpaceDTOSchema } from '../dto/space.ts';
-import { IconNameSchema, IdSchema, MinutesSchema, PaletteColorSchema } from '../primitives.ts';
+import {
+  IconNameSchema,
+  IdSchema,
+  MinutesSchema,
+  PaletteColorSchema,
+  TitleSchema,
+} from '../primitives.ts';
 import { SpaceKindSchema } from '../enums.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
 
 export const listSpaces = defineEndpoint({
   method: 'GET',
@@ -21,13 +27,13 @@ export const createSpace = defineEndpoint({
     ...baseVersionField,
     id: IdSchema,
     kind: SpaceKindSchema,
-    name: z.string().min(1),
+    name: TitleSchema,
     color: PaletteColorSchema,
     icon: IconNameSchema,
     visible: z.boolean().optional(),
     sortOrder: z.number().int().min(0).optional(),
     weeklyTargetMin: MinutesSchema.nullable().optional(),
-    defaultReminders: z.array(ReminderRuleSchema).optional(),
+    defaultReminders: ReminderRulesSchema.optional(),
   }),
   response: SpaceDTOSchema,
   scope: 'rw',
@@ -39,13 +45,13 @@ export const patchSpace = defineEndpoint({
   params: z.object({ id: IdSchema }),
   body: z.object({
     ...baseVersionField,
-    name: z.string().min(1).optional(),
+    name: TitleSchema.optional(),
     color: PaletteColorSchema.optional(),
     icon: IconNameSchema.optional(),
     visible: z.boolean().optional(),
     sortOrder: z.number().int().min(0).optional(),
     weeklyTargetMin: MinutesSchema.nullable().optional(),
-    defaultReminders: z.array(ReminderRuleSchema).optional(),
+    defaultReminders: ReminderRulesSchema.optional(),
   }),
   response: SpaceDTOSchema,
   scope: 'rw',
@@ -81,7 +87,7 @@ export const deleteSpace = defineEndpoint({
 export const reorderSpaces = defineEndpoint({
   method: 'POST',
   path: '/spaces/reorder',
-  body: z.object({ ...baseVersionField, ids: z.array(IdSchema) }),
+  body: z.object({ ...baseVersionField, ids: z.array(IdSchema).max(500) }),
   response: OkResponseSchema,
   scope: 'rw',
 });
@@ -93,12 +99,12 @@ export const createProject = defineEndpoint({
   body: z.object({
     ...baseVersionField,
     id: IdSchema,
-    name: z.string().min(1),
+    name: TitleSchema,
     color: PaletteColorSchema,
     visible: z.boolean().optional(),
     sortOrder: z.number().int().min(0).optional(),
     weeklyTargetMin: MinutesSchema.nullable().optional(),
-    defaultReminders: z.array(ReminderRuleSchema).optional(),
+    defaultReminders: ReminderRulesSchema.optional(),
   }),
   response: ProjectDTOSchema,
   scope: 'rw',
@@ -110,12 +116,12 @@ export const patchProject = defineEndpoint({
   params: z.object({ id: IdSchema }),
   body: z.object({
     ...baseVersionField,
-    name: z.string().min(1).optional(),
+    name: TitleSchema.optional(),
     color: PaletteColorSchema.optional(),
     visible: z.boolean().optional(),
     sortOrder: z.number().int().min(0).optional(),
     weeklyTargetMin: MinutesSchema.nullable().optional(),
-    defaultReminders: z.array(ReminderRuleSchema).optional(),
+    defaultReminders: ReminderRulesSchema.optional(),
   }),
   response: ProjectDTOSchema,
   scope: 'rw',

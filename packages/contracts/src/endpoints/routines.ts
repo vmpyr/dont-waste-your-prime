@@ -1,13 +1,29 @@
 import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
-import { IdSchema, MinutesSchema, PrioritySchema } from '../primitives.ts';
+import {
+  IdSchema,
+  MinutesSchema,
+  NotesMdSchema,
+  PrioritySchema,
+  TitleSchema,
+} from '../primitives.ts';
 import { RemindersModeSchema } from '../enums.ts';
-import { ROUTINE_MODES, RoutineDetailDTOSchema, RoutineDTOSchema, RoutineDraftSchema } from '../dto/routine.ts';
+import {
+  ROUTINE_MODES,
+  RoutineDetailDTOSchema,
+  RoutineDTOSchema,
+  RoutineDraftSchema,
+} from '../dto/routine.ts';
 import { RoutinePreviewResponseSchema } from '../dto/calendar.ts';
-import { FlexibleRuleSchema, RecurrenceRuleSchema, ScheduleSegmentSchema } from '../recurrence.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
-import { TemplateFieldSchema } from '../templates.ts';
+import {
+  FlexibleRuleSchema,
+  MAX_SCHEDULE_SEGMENTS,
+  RecurrenceRuleSchema,
+  ScheduleSegmentSchema,
+} from '../recurrence.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
+import { TemplateFieldsSchema } from '../templates.ts';
 
 export const listRoutines = defineEndpoint({
   method: 'GET',
@@ -41,15 +57,15 @@ export const patchRoutine = defineEndpoint({
     ...baseVersionField,
     spaceId: IdSchema.optional(),
     projectId: IdSchema.nullable().optional(),
-    title: z.string().min(1).optional(),
+    title: TitleSchema.optional(),
     mode: z.enum(ROUTINE_MODES).optional(),
-    schedule: z.array(ScheduleSegmentSchema).optional(),
+    schedule: z.array(ScheduleSegmentSchema).max(MAX_SCHEDULE_SEGMENTS).optional(),
     estimateMin: MinutesSchema.optional(),
     priority: PrioritySchema.optional(),
     remindersMode: RemindersModeSchema.optional(),
-    reminders: z.array(ReminderRuleSchema).optional(),
-    noteTemplate: z.array(TemplateFieldSchema).optional(),
-    defaultNotesMd: z.string().optional(),
+    reminders: ReminderRulesSchema.optional(),
+    noteTemplate: TemplateFieldsSchema.optional(),
+    defaultNotesMd: NotesMdSchema.optional(),
   }),
   response: RoutineDTOSchema,
   scope: 'rw',

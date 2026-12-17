@@ -1,11 +1,18 @@
 import { z } from 'zod';
-import { EpochMsSchema, IdSchema, LocalTimeSchema, WeekdaySchema } from '../primitives.ts';
+import {
+  DtoStringSchema,
+  DtoTitleSchema,
+  EpochMsSchema,
+  IdSchema,
+  LocalTimeSchema,
+  WeekdaySchema,
+} from '../primitives.ts';
 import { BlockKindSchema, BlockSourceSchema } from '../enums.ts';
 
 export const BlockDTOSchema = z.object({
   id: IdSchema,
   kind: BlockKindSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   weekdays: z.array(WeekdaySchema),
   start: LocalTimeSchema,
   end: LocalTimeSchema,
@@ -22,7 +29,7 @@ export type BlockDTO = z.infer<typeof BlockDTOSchema>;
 export const BlockInstanceDTOSchema = z.object({
   blockId: IdSchema,
   kind: BlockKindSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   startAt: EpochMsSchema,
   endAt: EpochMsSchema,
   confidence: z.number().min(0).max(1).nullable(),
@@ -37,6 +44,6 @@ export const QualityBandSchema = z.object({
   from: EpochMsSchema,
   to: EpochMsSchema,
   quality: z.enum(QUALITY_BAND_KINDS),
-  label: z.string().optional(),
+  label: DtoStringSchema.optional(),
 });
 export type QualityBand = z.infer<typeof QualityBandSchema>;

@@ -1,15 +1,30 @@
 import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
-import { EpochMsSchema, IdSchema, LocalTimeSchema, WeekdaySchema } from '../primitives.ts';
+import {
+  EpochMsSchema,
+  IdSchema,
+  LocalTimeSchema,
+  TitleSchema,
+  WeekdaySchema,
+} from '../primitives.ts';
 import { UnfitReasonSchema } from '../enums.ts';
-import { PlanProposalSchema, PlanUnfitSchema, SchedulingContextSchema, SuggestedSlotSchema } from '../dto/scheduling.ts';
+import {
+  PlanProposalSchema,
+  PlanUnfitSchema,
+  SchedulingContextSchema,
+  SuggestedSlotSchema,
+} from '../dto/scheduling.ts';
 import { BlockDTOSchema } from '../dto/block.ts';
 
 export const suggestTask = defineEndpoint({
   method: 'POST',
   path: '/suggest',
-  body: z.object({ ...baseVersionField, taskId: IdSchema, allowAfterDeadline: z.boolean().optional() }),
+  body: z.object({
+    ...baseVersionField,
+    taskId: IdSchema,
+    allowAfterDeadline: z.boolean().optional(),
+  }),
   response: z.object({
     slots: z.array(SuggestedSlotSchema),
     reasonIfEmpty: UnfitReasonSchema.nullable(),
@@ -49,7 +64,9 @@ export const acceptPlan = defineEndpoint({
   path: '/plan/accept',
   body: z.object({
     ...baseVersionField,
-    placements: z.array(z.object({ taskId: IdSchema, startAt: EpochMsSchema, endAt: EpochMsSchema })),
+    placements: z
+      .array(z.object({ taskId: IdSchema, startAt: EpochMsSchema, endAt: EpochMsSchema }))
+      .max(500),
   }),
   response: OkResponseSchema,
   scope: 'rw',
@@ -83,8 +100,8 @@ export const createBlock = defineEndpoint({
     ...baseVersionField,
     id: IdSchema,
     kind: z.literal('explicit'),
-    name: z.string().min(1),
-    weekdays: z.array(WeekdaySchema).min(1),
+    name: TitleSchema,
+    weekdays: z.array(WeekdaySchema).min(1).max(7),
     start: LocalTimeSchema,
     end: LocalTimeSchema,
     suppressed: z.boolean().optional(),
@@ -99,8 +116,8 @@ export const patchBlock = defineEndpoint({
   params: z.object({ id: IdSchema }),
   body: z.object({
     ...baseVersionField,
-    name: z.string().min(1).optional(),
-    weekdays: z.array(WeekdaySchema).min(1).optional(),
+    name: TitleSchema.optional(),
+    weekdays: z.array(WeekdaySchema).min(1).max(7).optional(),
     start: LocalTimeSchema.optional(),
     end: LocalTimeSchema.optional(),
     suppressed: z.boolean().optional(),

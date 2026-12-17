@@ -36,10 +36,10 @@ export type SearchResult = z.infer<typeof SearchResultSchema>;
 
 // `POST /routines/preview` — next 10 occurrences + 6-week mini-month dates.
 export const RoutinePreviewResponseSchema = z.object({
-  occurrences: z.array(
-    z.object({ date: LocalDateSchema, start: LocalTimeSchema, end: LocalTimeSchema }),
-  ),
-  monthDates: z.array(LocalDateSchema),
+  occurrences: z
+    .array(z.object({ date: LocalDateSchema, start: LocalTimeSchema, end: LocalTimeSchema }))
+    .max(10),
+  monthDates: z.array(LocalDateSchema).max(42),
 });
 export type RoutinePreviewResponse = z.infer<typeof RoutinePreviewResponseSchema>;
 

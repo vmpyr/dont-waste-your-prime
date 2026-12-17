@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { EpochMsSchema, IdSchema, LocalDateSchema, MinutesSchema, PaletteColorSchema } from '../primitives.ts';
+import {
+  DtoStringSchema,
+  DtoTitleSchema,
+  EpochMsSchema,
+  IdSchema,
+  LocalDateSchema,
+  MinutesSchema,
+  PaletteColorSchema,
+} from '../primitives.ts';
 import { InsightCodeSchema } from '../enums.ts';
 import { TaskDTOSchema } from './task.ts';
 
@@ -14,7 +22,7 @@ export type EstimationBucket = z.infer<typeof EstimationBucketSchema>;
 
 export const EstimationItemSchema = z.object({
   taskId: IdSchema,
-  title: z.string(),
+  title: DtoTitleSchema,
   ratio: z.number(),
   plannedMin: MinutesSchema,
   actualMin: MinutesSchema,
@@ -39,7 +47,7 @@ export type ReportHeadline = z.infer<typeof ReportHeadlineSchema>;
 
 export const ReportProjectSchema = z.object({
   projectId: IdSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   color: PaletteColorSchema,
   planned: MinutesSchema,
   actual: MinutesSchema,
@@ -51,7 +59,7 @@ export type ReportProject = z.infer<typeof ReportProjectSchema>;
 // Snapshot keeps names/colors so reports survive renames.
 export const ReportSpaceSchema = z.object({
   spaceId: IdSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   color: PaletteColorSchema,
   planned: MinutesSchema,
   actual: MinutesSchema,
@@ -70,7 +78,7 @@ export type ReportReflections = z.infer<typeof ReportReflectionsSchema>;
 
 export const ReportRoutineSchema = z.object({
   routineId: IdSchema,
-  title: z.string(),
+  title: DtoTitleSchema,
   adherence: z.number().min(0).max(1).nullable(),
   currentStreak: z.number().int().min(0),
   bestStreak: z.number().int().min(0),
@@ -79,43 +87,63 @@ export type ReportRoutine = z.infer<typeof ReportRoutineSchema>;
 
 // Note-template aggregates, discriminated by field type.
 export const TemplateAggregateSchema = z.discriminatedUnion('type', [
-  z.object({ fieldId: z.string(), label: z.string(), type: z.literal('text'), values: z.array(z.string()).max(20) }),
-  z.object({ fieldId: z.string(), label: z.string(), type: z.literal('long_text'), count: z.number().int().min(0) }),
   z.object({
-    fieldId: z.string(),
-    label: z.string(),
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
+    type: z.literal('text'),
+    values: z.array(z.string().max(10_000)).max(20),
+  }),
+  z.object({
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
+    type: z.literal('long_text'),
+    count: z.number().int().min(0),
+  }),
+  z.object({
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
     type: z.literal('number'),
     sum: z.number(),
     avg: z.number(),
-    unit: z.string().nullable(),
+    unit: DtoStringSchema.nullable(),
   }),
   z.object({
-    fieldId: z.string(),
-    label: z.string(),
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
     type: z.literal('select'),
-    counts: z.array(z.object({ value: z.string(), count: z.number().int().min(0) })),
+    counts: z.array(z.object({ value: DtoStringSchema, count: z.number().int().min(0) })),
   }),
   z.object({
-    fieldId: z.string(),
-    label: z.string(),
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
     type: z.literal('multi_select'),
-    counts: z.array(z.object({ value: z.string(), count: z.number().int().min(0) })),
+    counts: z.array(z.object({ value: DtoStringSchema, count: z.number().int().min(0) })),
   }),
   z.object({
-    fieldId: z.string(),
-    label: z.string(),
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
     type: z.literal('checkbox'),
     trueCount: z.number().int().min(0),
     total: z.number().int().min(0),
   }),
-  z.object({ fieldId: z.string(), label: z.string(), type: z.literal('rating'), avg: z.number() }),
-  z.object({ fieldId: z.string(), label: z.string(), type: z.literal('duration'), sumMin: MinutesSchema }),
+  z.object({
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
+    type: z.literal('rating'),
+    avg: z.number(),
+  }),
+  z.object({
+    fieldId: DtoStringSchema,
+    label: DtoTitleSchema,
+    type: z.literal('duration'),
+    sumMin: MinutesSchema,
+  }),
 ]);
 export type TemplateAggregate = z.infer<typeof TemplateAggregateSchema>;
 
 export const MissedItemSchema = z.object({
   taskId: IdSchema,
-  title: z.string(),
+  title: DtoTitleSchema,
   missedAt: EpochMsSchema,
   routineId: IdSchema.nullable(),
 });

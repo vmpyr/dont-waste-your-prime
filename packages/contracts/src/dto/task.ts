@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import {
+  DtoNotesMdSchema,
+  DtoStringSchema,
+  DtoTitleSchema,
   EpochMsSchema,
   IdSchema,
   LocalDateSchema,
   MinutesSchema,
+  NotesMdSchema,
   PrioritySchema,
+  TitleSchema,
 } from '../primitives.ts';
 import {
   ActivityKindSchema,
@@ -15,7 +20,7 @@ import {
   TaskStatusSchema,
   TimeEntrySourceSchema,
 } from '../enums.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
 import { TemplateValuesSchema } from '../templates.ts';
 
 // Non-null for done and skipped tasks (skipped keeps the reason, actuals null).
@@ -25,7 +30,7 @@ export const TaskCompletionSchema = z.object({
   durationMin: MinutesSchema,
   reflectionKind: ReflectionKindSchema.nullable(),
   reflectionReason: z.union([ReflectionReasonSchema, SkipReasonSchema]).nullable(),
-  reflectionText: z.string().nullable(),
+  reflectionText: DtoStringSchema.nullable(),
   autoSkipped: z.boolean(),
   logged: z.boolean(),
 });
@@ -36,8 +41,8 @@ export const TaskDTOSchema = z.object({
   id: IdSchema,
   spaceId: IdSchema,
   projectId: IdSchema.nullable(),
-  title: z.string(),
-  notesMd: z.string(),
+  title: DtoTitleSchema,
+  notesMd: DtoNotesMdSchema,
   templateValues: TemplateValuesSchema,
   estimateMin: MinutesSchema,
   startAt: EpochMsSchema.nullable(),
@@ -47,10 +52,10 @@ export const TaskDTOSchema = z.object({
   priority: PrioritySchema,
   status: TaskStatusSchema,
   remindersMode: RemindersModeSchema,
-  reminders: z.array(ReminderRuleSchema),
+  reminders: ReminderRulesSchema,
   routineId: IdSchema.nullable(),
   occurrenceDate: LocalDateSchema.nullable(),
-  periodKey: z.string().nullable(),
+  periodKey: DtoStringSchema.nullable(),
   detached: z.boolean(),
   completion: TaskCompletionSchema.nullable(),
   missed: z.boolean(),
@@ -96,8 +101,8 @@ export type TaskDetailDTO = z.infer<typeof TaskDetailDTOSchema>;
 export const TaskDraftSchema = z.object({
   spaceId: IdSchema,
   projectId: IdSchema.optional(),
-  title: z.string(),
-  notesMd: z.string().optional(),
+  title: TitleSchema,
+  notesMd: NotesMdSchema.optional(),
   templateValues: TemplateValuesSchema.optional(),
   estimateMin: MinutesSchema.optional(),
   startAt: EpochMsSchema.optional(),
@@ -106,6 +111,6 @@ export const TaskDraftSchema = z.object({
   deadlineAllDay: z.boolean().optional(),
   priority: PrioritySchema.optional(),
   remindersMode: RemindersModeSchema.optional(),
-  reminders: z.array(ReminderRuleSchema).optional(),
+  reminders: ReminderRulesSchema.optional(),
 });
 export type TaskDraft = z.infer<typeof TaskDraftSchema>;

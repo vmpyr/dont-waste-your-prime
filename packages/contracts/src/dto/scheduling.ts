@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EpochMsSchema, IdSchema, IntervalSchema } from '../primitives.ts';
+import { DtoStringSchema, EpochMsSchema, IdSchema, IntervalSchema } from '../primitives.ts';
 import { QualitySchema, ReasonCodeSchema, UnfitReasonSchema } from '../enums.ts';
 import { BoundarySettingsSchema, GranularitySchema } from '../settings.ts';
 import { TimeZoneSchema } from '../primitives.ts';
@@ -38,7 +38,7 @@ export type PlanUnfit = z.infer<typeof PlanUnfitSchema>;
 export const SoftBlockSchema = z.object({
   interval: IntervalSchema,
   confidence: z.number().min(0).max(1),
-  name: z.string(),
+  name: DtoStringSchema,
 });
 export type SoftBlock = z.infer<typeof SoftBlockSchema>;
 

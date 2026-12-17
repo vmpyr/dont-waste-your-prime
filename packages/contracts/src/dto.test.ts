@@ -4,7 +4,6 @@ import { TaskDTOSchema } from './dto/task.ts';
 import { EventDTOSchema, EventInstanceDTOSchema } from './dto/event.ts';
 import { RoutineDTOSchema } from './dto/routine.ts';
 import { ExportDataSchema } from './dto/export.ts';
-import { UserSettingsSchema } from './settings.ts';
 
 // TaskDTO exposes version+updatedAt but not createdAt; others carry createdAt.
 const base = { id: newId(), spaceId: newId(), updatedAt: 1_700_000_000_000, version: 1 };
@@ -190,7 +189,7 @@ describe('DTO round-trips', () => {
       format: 'prime-export',
       version: 1,
       exportedAt: 1_700_000_000_000,
-      settings: UserSettingsSchema.parse({}),
+      settings: ExportDataSchema.shape.settings.parse({}),
       spaces: [],
       projects: [],
       tasks: [],

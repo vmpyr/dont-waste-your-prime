@@ -1,25 +1,27 @@
 import { z } from 'zod';
 import {
+  DtoStringSchema,
+  DtoTitleSchema,
   EpochMsSchema,
-  IdSchema,
   IconNameSchema,
+  IdSchema,
   LocalDateSchema,
   MinutesSchema,
   PaletteColorSchema,
 } from '../primitives.ts';
 import { SpaceKindSchema } from '../enums.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
 
 export const ProjectDTOSchema = z.object({
   id: IdSchema,
   spaceId: IdSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   color: PaletteColorSchema,
   visible: z.boolean(),
   archivedAt: EpochMsSchema.nullable(),
   sortOrder: z.number().int().min(0),
   weeklyTargetMin: MinutesSchema.nullable(),
-  defaultReminders: z.array(ReminderRuleSchema),
+  defaultReminders: ReminderRulesSchema,
   createdAt: EpochMsSchema,
   updatedAt: EpochMsSchema,
   version: z.number().int().min(0),
@@ -29,15 +31,15 @@ export type ProjectDTO = z.infer<typeof ProjectDTOSchema>;
 export const SpaceDTOSchema = z.object({
   id: IdSchema,
   kind: SpaceKindSchema,
-  name: z.string(),
+  name: DtoTitleSchema,
   color: PaletteColorSchema,
   icon: IconNameSchema,
   visible: z.boolean(),
   archivedAt: EpochMsSchema.nullable(),
   sortOrder: z.number().int().min(0),
   weeklyTargetMin: MinutesSchema.nullable(),
-  defaultReminders: z.array(ReminderRuleSchema),
-  icsToken: z.string().nullable(),
+  defaultReminders: ReminderRulesSchema,
+  icsToken: DtoStringSchema.nullable(),
   projects: z.array(ProjectDTOSchema),
   createdAt: EpochMsSchema,
   updatedAt: EpochMsSchema,

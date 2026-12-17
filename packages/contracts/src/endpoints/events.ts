@@ -1,11 +1,19 @@
 import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
-import { EpochMsSchema, IdSchema, LocalDateSchema, LocalDateTimeSchema, TimeZoneSchema } from '../primitives.ts';
+import {
+  EpochMsSchema,
+  IdSchema,
+  LocalDateSchema,
+  LocalDateTimeSchema,
+  NotesMdSchema,
+  TitleSchema,
+  TimeZoneSchema,
+} from '../primitives.ts';
 import { RemindersModeSchema, ScopeSchema, SinceLabelSchema } from '../enums.ts';
 import { EventDTOSchema, EventDraftSchema } from '../dto/event.ts';
 import { RecurrenceRuleSchema } from '../recurrence.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
 
 export const listEvents = defineEndpoint({
   method: 'GET',
@@ -39,8 +47,8 @@ export const patchEvent = defineEndpoint({
     ...baseVersionField,
     spaceId: IdSchema.optional(),
     projectId: IdSchema.nullable().optional(),
-    title: z.string().min(1).optional(),
-    notesMd: z.string().optional(),
+    title: TitleSchema.optional(),
+    notesMd: NotesMdSchema.optional(),
     allDay: z.boolean().optional(),
     floating: z.boolean().optional(),
     busy: z.boolean().optional(),
@@ -55,7 +63,7 @@ export const patchEvent = defineEndpoint({
     sinceYear: z.number().int().min(1).nullable().optional(),
     sinceLabel: SinceLabelSchema.nullable().optional(),
     remindersMode: RemindersModeSchema.optional(),
-    reminders: z.array(ReminderRuleSchema).optional(),
+    reminders: ReminderRulesSchema.optional(),
   }),
   response: EventDTOSchema,
   scope: 'rw',

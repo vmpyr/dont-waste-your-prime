@@ -1,10 +1,22 @@
 import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
-import { EpochMsSchema, IdSchema, MinutesSchema, PrioritySchema } from '../primitives.ts';
-import { ReflectionReasonSchema, RemindersModeSchema, ScopeSchema, SkipReasonSchema } from '../enums.ts';
+import {
+  EpochMsSchema,
+  IdSchema,
+  MinutesSchema,
+  NotesMdSchema,
+  PrioritySchema,
+  TitleSchema,
+} from '../primitives.ts';
+import {
+  ReflectionReasonSchema,
+  RemindersModeSchema,
+  ScopeSchema,
+  SkipReasonSchema,
+} from '../enums.ts';
 import { TaskDTOSchema, TaskDetailDTOSchema, TaskDraftSchema } from '../dto/task.ts';
-import { ReminderRuleSchema } from '../reminders.ts';
+import { ReminderRulesSchema } from '../reminders.ts';
 import { TemplateValuesSchema } from '../templates.ts';
 
 // `view=unscheduled` backlog + flexible leftovers; `view=overdue` missed items.
@@ -37,7 +49,7 @@ export const CompletionEditSchema = z.object({
   startedAt: EpochMsSchema.optional(),
   finishedAt: EpochMsSchema.optional(),
   reflectionReason: z.union([ReflectionReasonSchema, SkipReasonSchema]).nullable().optional(),
-  reflectionText: z.string().nullable().optional(),
+  reflectionText: NotesMdSchema.nullable().optional(),
 });
 export type CompletionEdit = z.infer<typeof CompletionEditSchema>;
 
@@ -50,8 +62,8 @@ export const patchTask = defineEndpoint({
     ...baseVersionField,
     spaceId: IdSchema.optional(),
     projectId: IdSchema.nullable().optional(),
-    title: z.string().min(1).optional(),
-    notesMd: z.string().optional(),
+    title: TitleSchema.optional(),
+    notesMd: NotesMdSchema.optional(),
     templateValues: TemplateValuesSchema.optional(),
     estimateMin: MinutesSchema.optional(),
     startAt: EpochMsSchema.nullable().optional(),
@@ -60,7 +72,7 @@ export const patchTask = defineEndpoint({
     deadlineAllDay: z.boolean().optional(),
     priority: PrioritySchema.optional(),
     remindersMode: RemindersModeSchema.optional(),
-    reminders: z.array(ReminderRuleSchema).optional(),
+    reminders: ReminderRulesSchema.optional(),
     completion: CompletionEditSchema.optional(),
   }),
   response: TaskDTOSchema,
@@ -113,8 +125,8 @@ export const completeTask = defineEndpoint({
     finishedAt: EpochMsSchema,
     startedAt: EpochMsSchema,
     reflectionReason: ReflectionReasonSchema.optional(),
-    reflectionText: z.string().optional(),
-    notesMd: z.string().optional(),
+    reflectionText: NotesMdSchema.optional(),
+    notesMd: NotesMdSchema.optional(),
     templateValues: TemplateValuesSchema.optional(),
   }),
   response: TaskDTOSchema,
@@ -125,7 +137,7 @@ export const skipTask = defineEndpoint({
   method: 'POST',
   path: '/tasks/:id/skip',
   params: z.object({ id: IdSchema }),
-  body: z.object({ ...baseVersionField, reason: SkipReasonSchema, text: z.string().optional() }),
+  body: z.object({ ...baseVersionField, reason: SkipReasonSchema, text: NotesMdSchema.optional() }),
   response: TaskDTOSchema,
   scope: 'rw',
 });
