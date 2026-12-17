@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 interface ChipSelectProps<T extends string> {
   options: Array<{ value: T; label: ReactNode }>;
-  value: T | null;
+  value: T | T[] | null;
   onChange: (value: T | null) => void;
   multi?: boolean;
 }

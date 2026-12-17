@@ -62,7 +62,7 @@ function toQuery(query: Record<string, unknown>): string {
 }
 
 function buildUrl(endpoint: EndpointDefinition, input: RawInput): string {
-  const path = buildPath(endpoint as never, input.params as never);
+  const path = buildPath(endpoint, input.params);
   return `${API_BASE}${path}${input.query ? toQuery(input.query) : ''}`;
 }
 

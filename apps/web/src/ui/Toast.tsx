@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '../icons/sprite.tsx';
+import { Icon, type IconName } from '../icons/sprite.tsx';
 import { dismissAfter, useToasts, type ToastVariant } from '../state/toasts.ts';
 
-const ICONS: Record<ToastVariant, string> = {
+const ICONS: Record<ToastVariant, IconName> = {
   default: 'check-circle',
   success: 'check-circle',
   warning: 'moon',
@@ -29,7 +29,7 @@ export function ToastHost() {
       {toasts.map((toast) => (
         <div key={toast.id} className={['toast', toast.variant !== 'default' && `toast--${toast.variant}`].filter(Boolean).join(' ')}>
           <span className="toast__icon">
-            <Icon name={ICONS[toast.variant] as never} />
+            <Icon name={ICONS[toast.variant]} />
           </span>
           <span className="toast__msg">{t(toast.message, { defaultValue: toast.message })}</span>
           <span className="toast__actions">

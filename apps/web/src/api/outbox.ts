@@ -80,7 +80,7 @@ export async function sendItem(item: OutboxItem): Promise<'ok' | 'retry' | 'drop
     return 'drop';
   }
   const input = { body: item.body, params: item.params, query: item.query };
-  const result = await api(endpoint, input as never, { idempotencyKey: item.mutationId });
+  const result = await api(endpoint, input, { idempotencyKey: item.mutationId });
 
   if (result.conflict) {
     useToasts.getState().show({
@@ -105,7 +105,12 @@ export async function flushOnce(): Promise<void> {
       outcome = await sendItem(item);
     } catch (err) {
       const status = (err as { status?: number }).status;
-      if (isDropStatus(status ?? 500)) {
+      if (status === 409) {
+        // State conflict (invalid transition, LWW conflict): retries can never
+        // succeed — drop and let the next refetch reconcile the cache.
+        useToasts.getState().show({ variant: 'warning', message: 'outbox.conflict', duration: 8000 });
+        outcome = 'drop';
+      } else if (isDropStatus(status ?? 500)) {
         // 404 on an update = item deleted elsewhere.
         callbacks.get(item.mutationId)?.rollback?.();
         useToasts.getState().show({ variant: 'warning', message: 'outbox.deleted', duration: 8000 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../icons/sprite.tsx';
+import { Icon, type IconName } from '../icons/sprite.tsx';
 
 interface ChipProps {
   children: ReactNode;
@@ -62,10 +62,10 @@ export function DeadlineBadge({ label, tone }: { label: ReactNode; tone?: 'soon'
 }
 
 /** Suggestion reason chip; `warn` for near-break. */
-export function ReasonChip({ icon = 'flag', warn = false, children }: { icon?: string; warn?: boolean; children: ReactNode }) {
+export function ReasonChip({ icon = 'flag', warn = false, children }: { icon?: IconName; warn?: boolean; children: ReactNode }) {
   return (
     <span className={['chip', 'chip--reason', warn && 'chip--reason--warn'].filter(Boolean).join(' ')}>
-      <Icon name={icon as never} />
+      <Icon name={icon} />
       {children}
     </span>
   );

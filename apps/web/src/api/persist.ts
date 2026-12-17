@@ -29,9 +29,9 @@ function sanitize(client: PersistedClient): PersistedClient {
         state: {
           ...query.state,
           fetchFailureReason: null,
-          fetchMeta: undefined,
+          fetchMeta: null,
         },
-      })) as never,
+      })),
     },
   };
 }
