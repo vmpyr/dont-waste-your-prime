@@ -33,6 +33,7 @@ export function SetupForm({ onDone }: SetupFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [setupCode, setSetupCode] = useState('');
   const [instanceName, setInstanceName] = useState('Prime @ home');
   const [regMode, setRegMode] = useState<RegistrationMode>('invite');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -45,6 +46,7 @@ export function SetupForm({ onDone }: SetupFormProps) {
     if (!isValidEmail(email)) next.email = t('setup.emailError');
     if (password.length < 10) next.password = t('meter.hint');
     if (confirm !== password) next.confirm = t('setup.mismatch');
+    if (setupCode.trim() === '') next.setupCode = t('setup.codeError');
     if (instanceName.trim() === '') next.instanceName = t('setup.instanceError');
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -57,6 +59,7 @@ export function SetupForm({ onDone }: SetupFormProps) {
     try {
       const { data } = await api(setup, {
         body: {
+          setupToken: setupCode.trim(),
           admin: { name: name.trim(), email: email.trim(), password },
           instanceName: instanceName.trim(),
           registrationMode: regMode,
@@ -104,6 +107,9 @@ export function SetupForm({ onDone }: SetupFormProps) {
       </Field>
       <Field label={t('setup.confirm')} htmlFor="s01-confirm" error={errors.confirm}>
         <Input id="s01-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={submitting} autoComplete="new-password" />
+      </Field>
+      <Field label={t('setup.code')} htmlFor="s01-code" help={t('setup.codeHelp')} error={errors.setupCode}>
+        <Input id="s01-code" value={setupCode} onChange={(e) => setSetupCode(e.target.value)} disabled={submitting} autoComplete="off" autoCapitalize="none" spellCheck={false} />
       </Field>
       <span className="au-sec">{t('setup.secInstance')}</span>
       <Field label={t('setup.instanceName')} htmlFor="s01-instance" help={t('setup.instanceHelp')} error={errors.instanceName}>

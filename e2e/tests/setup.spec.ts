@@ -15,6 +15,7 @@ test.describe('first run', () => {
     await page.fill('#s01-email', 'sam@fresh.test');
     await page.fill('#s01-pass', 'prime-fresh-pass-1');
     await page.fill('#s01-confirm', 'prime-fresh-pass-1');
+    await page.fill('#s01-code', 'e2e-fresh-setup-code');
     await page.fill('#s01-instance', 'Prime Fresh');
     await page.click('.au-submit');
 

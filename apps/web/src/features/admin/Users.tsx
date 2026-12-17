@@ -136,7 +136,7 @@ export function UsersPage() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
           {(invites ?? []).map((inv) => (
-            <InviteRow key={inv.id} invite={inv} now={now} onCopy={() => void copy(inv.url, setCopied)} copied={copied} onRevoke={() => revokeMut.mutate(inv.id)} />
+            <InviteRow key={inv.id} invite={inv} now={now} onRevoke={() => revokeMut.mutate(inv.id)} />
           ))}
         </div>
       )}
@@ -305,7 +305,7 @@ async function copy(text: string, setCopied: (v: boolean) => void): Promise<void
   }
 }
 
-function InviteRow({ invite, now, onCopy, copied, onRevoke }: { invite: InviteDTO; now: number; onCopy: () => void; copied: boolean; onRevoke: () => void }) {
+function InviteRow({ invite, now, onRevoke }: { invite: InviteDTO; now: number; onRevoke: () => void }) {
   const { t } = useTranslation('admin');
   const expiresDays =
     invite.expiresAt != null ? Math.max(0, Math.ceil((invite.expiresAt - now) / 86_400_000)) : null;
@@ -329,9 +329,6 @@ function InviteRow({ invite, now, onCopy, copied, onRevoke }: { invite: InviteDT
         <span className="chip chip--reason">{t('inviteExpires', { days: expiresDays })}</span>
       )}
       <div className="st-invite__acts">
-        <Button variant="ghost" size="sm" onClick={onCopy}>
-          {copied ? t('copied') : t('copy')}
-        </Button>
         <Button variant="ghost" size="sm" onClick={onRevoke}>
           {t('revoke')}
         </Button>

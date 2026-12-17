@@ -80,13 +80,14 @@ export default defineConfig({
       timeout: 60_000,
       env: { ...serverEnv(seededDir), PRIME_PORT: String(SEEDED_PORT) },
     },
-    // Fresh first-run instance on :8091 (setup/onboarding flow).
+    // Fresh first-run instance on :8091 (setup/onboarding flow). The setup
+    // code is provisioned via env so the spec can type it (see setup.spec.ts).
     {
       command: 'node ../apps/server/dist/main.js',
       url: `http://localhost:${FRESH_PORT}/healthz`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { ...serverEnv(freshDir), PRIME_PORT: String(FRESH_PORT) },
+      env: { ...serverEnv(freshDir), PRIME_PORT: String(FRESH_PORT), PRIME_SETUP_TOKEN: 'e2e-fresh-setup-code' },
     },
   ],
 });
