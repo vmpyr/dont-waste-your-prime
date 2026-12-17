@@ -139,7 +139,6 @@ export const UserSettingsPatchSchema = z.object({
   quietNight: z.boolean().optional(),
   onboardingDone: z.boolean().optional(),
   lastUsedSpaceId: IdSchema.nullable().optional(),
-  icsAllToken: z.string().nullable().optional(),
   sidebarCollapsed: z.boolean().optional(),
   monthShowRoutines: z.boolean().optional(),
   avatarColor: z.string().optional(),

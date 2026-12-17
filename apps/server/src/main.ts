@@ -4,19 +4,22 @@ import { clockFromConfig } from './clock.ts';
 import { createLogger } from './logger.ts';
 import { createDb } from './db/dialect.ts';
 import { migrateToLatest } from './db/migrate.ts';
-import { ensureSecretKey } from './crypto/secret.ts';
 import { createEventBus } from './events/bus.ts';
 import type { Deps } from './services/context.ts';
 import { createApp } from './http/app.ts';
+import { checkSecretFingerprint, ensureSecretKey } from './crypto/secret.ts';
+import { setRowParseLogger } from './repos/mappers.ts';
 
 export async function main(): Promise<void> {
-  // Boot order: config → db → migrate → secret → app → scheduler → listen.
+  // Boot order: config → db → migrate → secret → fingerprint → app → scheduler → listen.
   const config = loadConfig();
   const logger = createLogger(config);
+  setRowParseLogger(logger);
   const clock = clockFromConfig(config);
   const handle = createDb(config.databaseUrl);
   await migrateToLatest(handle.db);
-  const keys = ensureSecretKey(config);
+  const keys = ensureSecretKey(config, logger);
+  await checkSecretFingerprint(handle.db, keys, logger);
   const bus = createEventBus();
   const deps: Deps = {
     config,

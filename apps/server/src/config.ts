@@ -25,6 +25,11 @@ const envSchema = z.object({
     .default(false),
   PRIME_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   PRIME_TEST_NOW: z.string().optional(),
+  PRIME_VAPID_SUBJECT: z.string().optional(),
+  PRIME_NOTIFY_ALLOW_PRIVATE: z
+    .union([z.boolean(), z.enum(['true', '1']), z.enum(['false', '0'])])
+    .transform((v) => v === true || v === 'true' || v === '1')
+    .default(false),
 });
 
 export interface Config {
@@ -40,6 +45,10 @@ export interface Config {
   trustProxy: boolean;
   logLevel: LogLevel;
   sourceUrl: string;
+  /** Optional explicit VAPID contact; default derived from PRIME_PUBLIC_URL. */
+  vapidSubject?: string;
+  /** PRIME_NOTIFY_ALLOW_PRIVATE — allow ntfy/Gotify servers on private networks. */
+  notifyAllowPrivate: boolean;
   /** frozen clock instant; only honored when nodeEnv === 'test' */
   testNow?: EpochMs;
   /** Back-compat alias for older call sites. */
@@ -63,6 +72,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: parsed.PRIME_TRUST_PROXY,
     logLevel: parsed.PRIME_LOG_LEVEL,
     sourceUrl: SOURCE_URL,
+    ...(parsed.PRIME_VAPID_SUBJECT != null ? { vapidSubject: parsed.PRIME_VAPID_SUBJECT } : {}),
+    notifyAllowPrivate: parsed.PRIME_NOTIFY_ALLOW_PRIVATE,
     ...(testNow != null && Number.isFinite(testNow) ? { testNow } : {}),
     PRIME_PORT: parsed.PRIME_PORT,
   };

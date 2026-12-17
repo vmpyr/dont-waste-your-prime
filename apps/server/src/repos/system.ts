@@ -1,10 +1,6 @@
 import type { Kysely } from 'kysely';
-import {
-  RoleSchema,
-  UserStatusSchema,
-  type Role,
-  type UserStatus,
-} from '@prime/contracts';
+import { sql } from 'kysely';
+import { RoleSchema, UserStatusSchema, type Role, type UserStatus } from '@prime/contracts';
 import type { Database, UsersTable } from '../db/schema.ts';
 import { newRowId, nowMs } from './mappers.ts';
 
@@ -158,6 +154,12 @@ export interface SystemRepos {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     delete(key: string): Promise<void>;
+    /** Insert only when absent (race-safe first-writer-wins). */
+    setIfAbsent(key: string, value: string): Promise<void>;
+    /** Insert only if absent; returns false when the key already exists. */
+    insertIfAbsent(key: string, value: string): Promise<boolean>;
+    /** Delete every key starting with `prefix` (cleanup of legacy rows). */
+    deleteByPrefix(prefix: string): Promise<void>;
   };
   users: {
     findById(id: string): Promise<UserDomain | null>;
@@ -166,6 +168,8 @@ export interface SystemRepos {
     insert(data: UserInsert): Promise<UserDomain>;
     update(id: string, patch: UserPatch): Promise<UserDomain | null>;
     hardDelete(id: string): Promise<void>;
+    /** Active-admin count (used for last-admin protection inside transactions). */
+    countActiveAdmins(): Promise<number>;
   };
   sessions: {
     findById(id: string): Promise<SessionDomain | null>;
@@ -179,7 +183,13 @@ export interface SystemRepos {
   /** Unscoped idempotency records (any user) — mirrors services/admin/systemStore.ts. */
   appliedMutations: {
     get(userId: string, mutationId: string): Promise<{ status: number; response: string } | null>;
-    put(userId: string, mutationId: string, status: number, response: string, appliedAt: number): Promise<void>;
+    put(
+      userId: string,
+      mutationId: string,
+      status: number,
+      response: string,
+      appliedAt: number,
+    ): Promise<void>;
     /** Delete rows older than `before` (cleanup job). */
     purge(before: number): Promise<void>;
   };
@@ -187,7 +197,12 @@ export interface SystemRepos {
     findByTokenHash(hash: string): Promise<InviteDomain | null>;
     list(): Promise<InviteDomain[]>;
     insert(invite: InviteInsert): Promise<InviteDomain>;
-    update(id: string, patch: Partial<Pick<InviteDomain, 'usedAt' | 'usedBy' | 'revokedAt' | 'expiresAt'>>): Promise<InviteDomain | null>;
+    update(
+      id: string,
+      patch: Partial<Pick<InviteDomain, 'usedAt' | 'usedBy' | 'revokedAt' | 'expiresAt'>>,
+    ): Promise<InviteDomain | null>;
+    /** Single-use claim: mark used only when still unused/unrevoked/unexpired. */
+    claim(id: string, now: number, usedBy: string): Promise<boolean>;
     delete(id: string): Promise<void>;
     /** Delete unused invites expired before `now` (cleanup job). */
     purgeExpired(now: number): Promise<void>;
@@ -196,6 +211,10 @@ export interface SystemRepos {
     findByTokenHash(hash: string): Promise<PasswordResetDomain | null>;
     insert(reset: PasswordResetInsert): Promise<PasswordResetDomain>;
     markUsed(id: string, at: number): Promise<void>;
+    /** Single-use claim: mark used only when still unused and unexpired. */
+    claim(id: string, now: number): Promise<boolean>;
+    /** Invalidate every still-unused reset for a user (new link / password change). */
+    invalidateForUser(userId: string, at: number): Promise<void>;
     /** Delete expired resets (cleanup job). */
     purgeExpired(now: number): Promise<void>;
   };
@@ -205,11 +224,24 @@ export interface SystemRepos {
     insert(token: ApiTokenInsert): Promise<ApiTokenDomain>;
     touchLastUsed(id: string, at: number): Promise<void>;
     revoke(id: string): Promise<void>;
+    revokeByUser(userId: string): Promise<void>;
     delete(id: string): Promise<void>;
   };
   authThrottle: {
     get(key: string): Promise<ThrottleEntry | null>;
     upsert(key: string, failures: number, nextAllowedAt: number): Promise<void>;
+    /** Atomic check-and-increment: reserves one failure slot, returns the new state. */
+    reserve(
+      key: string,
+      now: number,
+    ): Promise<{
+      locked: boolean;
+      failures: number;
+      nextAllowedAt: number;
+      retryAfterSec?: number;
+    }>;
+    /** Extend (never shorten) the lockout window for a key. */
+    setNextAllowed(key: string, at: number): Promise<void>;
     delete(key: string): Promise<void>;
     deleteIdle(before: number): Promise<void>;
   };
@@ -217,11 +249,21 @@ export interface SystemRepos {
     acquire(name: string, holder: string, ttlMs: number): Promise<boolean>;
     release(name: string, holder: string): Promise<void>;
   };
+  /** Single-use notify action nonces (claimed atomically by primary key). */
+  usedActionNonces: {
+    /** Returns false when the nonce was already claimed. */
+    claim(nonce: string, expiresAt: number): Promise<boolean>;
+    purgeExpired(now: number): Promise<void>;
+  };
+  /** Drop every web-push channel (VAPID key regeneration invalidates all). */
+  deleteAllWebpushChannels(): Promise<void>;
   /** Job-wide scans (not user-scoped). */
   dueReminders(now: number, limit?: number): Promise<DueReminder[]>;
   occurrencesToAutoSkip(now: number, limit?: number): Promise<DueOccurrence[]>;
   /** Routine occurrences + recurring events across all users (reminders.extend). */
-  listRecurringReminderTargets(limit?: number): Promise<{ userId: string; kind: 'task' | 'event'; itemId: string }[]>;
+  listRecurringReminderTargets(
+    limit?: number,
+  ): Promise<{ userId: string; kind: 'task' | 'event'; itemId: string }[]>;
   notifications: {
     /** Delete rows created before `before` across all users (cleanup job). */
     purgeOld(before: number): Promise<void>;
@@ -234,7 +276,11 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
   return {
     instanceKv: {
       get: async (key) => {
-        const r = await db.selectFrom('instance_kv').select('value').where('key', '=', key).executeTakeFirst();
+        const r = await db
+          .selectFrom('instance_kv')
+          .select('value')
+          .where('key', '=', key)
+          .executeTakeFirst();
         return r?.value ?? null;
       },
       set: async (key, value) => {
@@ -243,6 +289,25 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
           .values({ key, value })
           .onConflict((oc) => oc.column('key').doUpdateSet({ value }))
           .execute();
+      },
+      setIfAbsent: async (key, value) => {
+        await db
+          .insertInto('instance_kv')
+          .values({ key, value })
+          .onConflict((oc) => oc.column('key').doNothing())
+          .execute();
+      },
+      insertIfAbsent: async (key, value) => {
+        const r = await db
+          .insertInto('instance_kv')
+          .values({ key, value })
+          .onConflict((oc) => oc.column('key').doNothing())
+          .returning('key')
+          .executeTakeFirst();
+        return r != null;
+      },
+      deleteByPrefix: async (prefix) => {
+        await db.deleteFrom('instance_kv').where('key', 'like', `${prefix}%`).execute();
       },
       delete: async (key) => {
         await db.deleteFrom('instance_kv').where('key', '=', key).execute();
@@ -262,7 +327,11 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         return r ? userRow(r) : null;
       },
       list: async () => {
-        const rows = await db.selectFrom('users').selectAll().orderBy('created_at', 'asc').execute();
+        const rows = await db
+          .selectFrom('users')
+          .selectAll()
+          .orderBy('created_at', 'asc')
+          .execute();
         return rows.map(userRow);
       },
       insert: async (data) => {
@@ -291,19 +360,33 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         if (patch.passwordHash !== undefined) set.password_hash = patch.passwordHash;
         if (patch.role !== undefined) set.role = patch.role;
         if (patch.status !== undefined) set.status = patch.status;
-        if (patch.deletionRequestedAt !== undefined) set.deletion_requested_at = patch.deletionRequestedAt;
+        if (patch.deletionRequestedAt !== undefined)
+          set.deletion_requested_at = patch.deletionRequestedAt;
         if (patch.lastActiveAt !== undefined) set.last_active_at = patch.lastActiveAt;
         if (patch.avatarColor !== undefined) set.avatar_color = patch.avatarColor;
-        const r = await db.updateTable('users').set(set).where('id', '=', id).returningAll().executeTakeFirst();
+        const r = await db
+          .updateTable('users')
+          .set(set)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
         return r ? userRow(r) : null;
       },
       hardDelete: async (id) => {
         await db.deleteFrom('users').where('id', '=', id).execute();
       },
+      countActiveAdmins: async () => {
+        const rows = await db.selectFrom('users').select(['role', 'status']).execute();
+        return rows.filter((r) => r.role === 'admin' && r.status === 'active').length;
+      },
     },
     sessions: {
       findById: async (id) => {
-        const r = await db.selectFrom('sessions').selectAll().where('id', '=', id).executeTakeFirst();
+        const r = await db
+          .selectFrom('sessions')
+          .selectAll()
+          .where('id', '=', id)
+          .executeTakeFirst();
         if (!r) return null;
         return {
           id: r.id,
@@ -360,11 +443,19 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
     },
     invites: {
       findByTokenHash: async (hash) => {
-        const r = await db.selectFrom('invites').selectAll().where('token_hash', '=', hash).executeTakeFirst();
+        const r = await db
+          .selectFrom('invites')
+          .selectAll()
+          .where('token_hash', '=', hash)
+          .executeTakeFirst();
         return r ? inviteRow(r) : null;
       },
       list: async () => {
-        const rows = await db.selectFrom('invites').selectAll().orderBy('created_at', 'desc').execute();
+        const rows = await db
+          .selectFrom('invites')
+          .selectAll()
+          .orderBy('created_at', 'desc')
+          .execute();
         return rows.map(inviteRow);
       },
       insert: async (invite) => {
@@ -391,8 +482,25 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         if (patch.usedBy !== undefined) set.used_by = patch.usedBy;
         if (patch.revokedAt !== undefined) set.revoked_at = patch.revokedAt;
         if (patch.expiresAt !== undefined) set.expires_at = patch.expiresAt;
-        const r = await db.updateTable('invites').set(set).where('id', '=', id).returningAll().executeTakeFirst();
+        const r = await db
+          .updateTable('invites')
+          .set(set)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
         return r ? inviteRow(r) : null;
+      },
+      claim: async (id, now, usedBy) => {
+        const r = await db
+          .updateTable('invites')
+          .set({ used_at: now, used_by: usedBy })
+          .where('id', '=', id)
+          .where('used_at', 'is', null)
+          .where('revoked_at', 'is', null)
+          .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]))
+          .returning('id')
+          .executeTakeFirst();
+        return r != null;
       },
       delete: async (id) => {
         await db.deleteFrom('invites').where('id', '=', id).execute();
@@ -435,6 +543,25 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       },
       markUsed: async (id, at) => {
         await db.updateTable('password_resets').set({ used_at: at }).where('id', '=', id).execute();
+      },
+      claim: async (id, now) => {
+        const r = await db
+          .updateTable('password_resets')
+          .set({ used_at: now })
+          .where('id', '=', id)
+          .where('used_at', 'is', null)
+          .where('expires_at', '>', now)
+          .returning('id')
+          .executeTakeFirst();
+        return r != null;
+      },
+      invalidateForUser: async (userId, at) => {
+        await db
+          .updateTable('password_resets')
+          .set({ used_at: at })
+          .where('user_id', '=', userId)
+          .where('used_at', 'is', null)
+          .execute();
       },
       purgeExpired: async (now) => {
         await db
@@ -485,7 +612,19 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         await db.updateTable('api_tokens').set({ last_used_at: at }).where('id', '=', id).execute();
       },
       revoke: async (id) => {
-        await db.updateTable('api_tokens').set({ revoked_at: nowMs() }).where('id', '=', id).execute();
+        await db
+          .updateTable('api_tokens')
+          .set({ revoked_at: nowMs() })
+          .where('id', '=', id)
+          .execute();
+      },
+      revokeByUser: async (userId) => {
+        await db
+          .updateTable('api_tokens')
+          .set({ revoked_at: nowMs() })
+          .where('user_id', '=', userId)
+          .where('revoked_at', 'is', null)
+          .execute();
       },
       delete: async (id) => {
         await db.deleteFrom('api_tokens').where('id', '=', id).execute();
@@ -498,7 +637,9 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
           .selectAll()
           .where('key', '=', key)
           .executeTakeFirst();
-        return r ? { failures: r.failures, nextAllowedAt: r.next_allowed_at, updatedAt: r.updated_at } : null;
+        return r
+          ? { failures: r.failures, nextAllowedAt: r.next_allowed_at, updatedAt: r.updated_at }
+          : null;
       },
       upsert: async (key, failures, nextAllowedAt) => {
         await db
@@ -511,6 +652,46 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
               updated_at: nowMs(),
             }),
           )
+          .execute();
+      },
+      reserve: async (key, now) => {
+        // Already locked → report the remaining lockout without counting this attempt.
+        const existing = await db
+          .selectFrom('auth_throttle')
+          .select(['failures', 'next_allowed_at'])
+          .where('key', '=', key)
+          .executeTakeFirst();
+        if (existing != null && existing.next_allowed_at > now) {
+          return {
+            locked: true,
+            failures: existing.failures,
+            nextAllowedAt: existing.next_allowed_at,
+            retryAfterSec: Math.ceil((existing.next_allowed_at - now) / 1000),
+          };
+        }
+        // Atomic reserve: INSERT 1 or increment, returning the new count.
+        const r = await db
+          .insertInto('auth_throttle')
+          .values({ key, failures: 1, next_allowed_at: 0, updated_at: now })
+          .onConflict((oc) =>
+            oc.column('key').doUpdateSet({
+              failures: sql`${sql.ref('auth_throttle.failures')} + 1`,
+              updated_at: now,
+            }),
+          )
+          .returning(['failures', 'next_allowed_at'])
+          .executeTakeFirst();
+        if (!r) throw new Error('throttle reserve failed');
+        return { locked: false, failures: r.failures, nextAllowedAt: r.next_allowed_at };
+      },
+      setNextAllowed: async (key, at) => {
+        await db
+          .updateTable('auth_throttle')
+          .set({
+            // Only ever extend the lockout (portable across sqlite + pg).
+            next_allowed_at: sql<number>`case when ${sql.ref('auth_throttle.next_allowed_at')} > ${at} then ${sql.ref('auth_throttle.next_allowed_at')} else ${at} end`,
+          })
+          .where('key', '=', key)
           .execute();
       },
       delete: async (key) => {
@@ -565,6 +746,23 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
           .where('holder', '=', holder)
           .execute();
       },
+    },
+    usedActionNonces: {
+      claim: async (nonce, expiresAt) => {
+        const r = await db
+          .insertInto('used_action_nonces')
+          .values({ nonce, expires_at: expiresAt })
+          .onConflict((oc) => oc.column('nonce').doNothing())
+          .returning('nonce')
+          .executeTakeFirst();
+        return r != null;
+      },
+      purgeExpired: async (now) => {
+        await db.deleteFrom('used_action_nonces').where('expires_at', '<', now).execute();
+      },
+    },
+    deleteAllWebpushChannels: async () => {
+      await db.deleteFrom('notification_channels').where('kind', '=', 'webpush').execute();
     },
     dueReminders: async (now, limit = 100) => {
       const rows = await db
@@ -637,7 +835,13 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
       put: async (userId, mutationId, status, response, appliedAt) => {
         await db
           .insertInto('applied_mutations')
-          .values({ user_id: userId, mutation_id: mutationId, applied_at: appliedAt, status, response })
+          .values({
+            user_id: userId,
+            mutation_id: mutationId,
+            applied_at: appliedAt,
+            status,
+            response,
+          })
           .execute();
       },
       purge: async (before) => {
@@ -662,7 +866,11 @@ export function systemRepos(db: Kysely<Database>): SystemRepos {
         'notification_channels',
       ] as const;
       for (const table of tables) {
-        await db.deleteFrom(table).where('deleted_at', 'is not', null).where('deleted_at', '<', before).execute();
+        await db
+          .deleteFrom(table)
+          .where('deleted_at', 'is not', null)
+          .where('deleted_at', '<', before)
+          .execute();
       }
     },
   };

@@ -9,9 +9,10 @@ import {
   randomToken,
   sha256Hex,
 } from '../src/crypto/tokens.ts';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
 
 describe('tokens', () => {
   it('randomToken is 32-byte base64url', () => {
@@ -32,7 +33,7 @@ describe('tokens', () => {
     const secret = pat.token.slice(PAT_PREFIX.length);
     expect(secret.length).toBe(52); // 32 bytes → 52 base32 chars
     expect(secret).toMatch(/^[A-Z2-7]+$/);
-    expect(pat.prefix).toBe(pat.token.slice(0, 8));
+    expect(pat.prefix).toBe(`${PAT_PREFIX}${secret.slice(0, 8)}`);
     expect(pat.tokenHash).toBe(sha256Hex(pat.token));
   });
 
@@ -47,17 +48,21 @@ describe('hmac action tokens', () => {
   const key = Buffer.from('k'.repeat(32));
   it('signs and verifies within expiry', () => {
     const token = signActionToken(
-      { uid: 'u1', nid: 'n1', action: 'snooze_10m', exp: Date.now() + 60_000 },
+      { uid: 'u1', nid: 'n1', action: 'snooze_10m', exp: Date.now() + 60_000, nonce: 'n1' },
       key,
     );
     const p = verifyActionToken(token, key, Date.now());
     expect(p).not.toBeNull();
     expect(p?.uid).toBe('u1');
     expect(p?.action).toBe('snooze_10m');
+    expect(p?.nonce).toBe('n1');
   });
 
   it('rejects expired tokens and wrong keys', () => {
-    const token = signActionToken({ uid: 'u', nid: 'n', action: 'start_timer', exp: 1000 }, key);
+    const token = signActionToken(
+      { uid: 'u', nid: 'n', action: 'start_timer', exp: 1000, nonce: 'n' },
+      key,
+    );
     expect(verifyActionToken(token, key, 2000)).toBeNull();
     expect(verifyActionToken(token, Buffer.from('x'.repeat(32)), 500)).toBeNull();
     expect(verifyActionToken('garbage', key, 1)).toBeNull();
@@ -84,9 +89,33 @@ describe('aes-gcm', () => {
 
 describe('secret key derivation', () => {
   it('uses PRIME_SECRET_KEY when provided', () => {
-    const keys = ensureSecretKey({ secretKey: Buffer.from('0123456789abcdef0123456789abcdef').toString('base64'), dataDir: '/tmp' });
+    const keys = ensureSecretKey({
+      secretKey: Buffer.from('0123456789abcdef0123456789abcdef').toString('base64'),
+      dataDir: '/tmp',
+    });
     expect(keys.hmacKey.length).toBe(32);
     expect(keys.aesKey.length).toBe(32);
+  });
+
+  it('rejects weak or wrongly sized PRIME_SECRET_KEY values', () => {
+    const cases = [
+      'changeme',
+      '!!!!',
+      Buffer.from('short').toString('base64'),
+      Buffer.alloc(16).toString('base64'),
+      'not-base64!',
+    ];
+    for (const value of cases) {
+      expect(() => ensureSecretKey({ secretKey: value, dataDir: '/tmp' })).toThrow(
+        /exactly 32 bytes/,
+      );
+    }
+  });
+
+  it('accepts a hex-encoded 32-byte key', () => {
+    const hex = Buffer.alloc(32, 7).toString('hex');
+    const keys = ensureSecretKey({ secretKey: hex, dataDir: '/tmp' });
+    expect(keys.hmacKey.length).toBe(32);
   });
 
   it('generates a 0600 secret.key file and reuses it', () => {
@@ -98,6 +127,35 @@ describe('secret key derivation', () => {
       const k2 = ensureSecretKey({ dataDir: dir });
       expect(k1.hmacKey.equals(k2.hmacKey)).toBe(true);
       expect(k1.aesKey.equals(k2.aesKey)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a truncated secret.key file with a clear error', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prime-secret-'));
+    try {
+      writeFileSync(join(dir, 'secret.key'), '!!!!', { mode: 0o600 });
+      expect(() => ensureSecretKey({ dataDir: dir })).toThrow(/exactly 32 bytes/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fixes looser secret.key permissions and warns', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prime-secret-'));
+    try {
+      const file = join(dir, 'secret.key');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(file, Buffer.alloc(32).toString('base64'), { mode: 0o644 });
+      const warnings: string[] = [];
+      const keys = ensureSecretKey(
+        { dataDir: dir },
+        { warn: (m) => warnings.push(m), error: () => undefined },
+      );
+      expect(keys.hmacKey.length).toBe(32);
+      expect(warnings.some((w) => w.includes('600'))).toBe(true);
+      expect((statSync(file).mode & 0o777).toString(8)).toBe('600');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

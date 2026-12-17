@@ -64,4 +64,11 @@ describe('UserSettings defaults', () => {
     const partial = UserSettingsPatchSchema.parse({ timezone: 'Europe/Berlin' });
     expect(partial).toEqual({ timezone: 'Europe/Berlin' });
   });
+
+  it('patch schema rejects icsAllToken (rotate-only via its endpoint)', () => {
+    expect('icsAllToken' in UserSettingsPatchSchema.shape).toBe(false);
+    // Unknown keys are stripped, so a stray icsAllToken is ignored, not stored.
+    const stripped = UserSettingsPatchSchema.parse({ theme: 'dark', icsAllToken: 'guessable' });
+    expect('icsAllToken' in stripped).toBe(false);
+  });
 });

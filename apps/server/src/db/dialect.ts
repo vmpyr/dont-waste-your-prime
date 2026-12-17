@@ -1,6 +1,8 @@
 import { Kysely, PostgresDialect, SqliteDialect } from 'kysely';
 import BetterSqlite3 from 'better-sqlite3';
 import pg from 'pg';
+import { chmodSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { Database } from './schema.ts';
 
 export type Backend = 'sqlite' | 'postgres';
@@ -23,6 +25,33 @@ function createSqlite(url: string): DbHandle {
   let loc = url.replace(/^sqlite:/, '').replace(/^file:/, '');
   // `sqlite::memory:` or bare `sqlite:` ⇒ in-memory database.
   if (loc === '' || loc === ':memory:') loc = ':memory:';
+  if (loc !== ':memory:') {
+    // Data dir + db file must be private: 0700 dir, 0600 db, -wal and -shm.
+    mkdirSync(dirname(loc), { recursive: true, mode: 0o700 });
+    const prev = process.umask(0o077);
+    try {
+      const db = new BetterSqlite3(loc);
+      db.pragma('journal_mode = WAL');
+      db.pragma('synchronous = NORMAL');
+      db.pragma('foreign_keys = ON');
+      db.pragma('busy_timeout = 5000');
+      for (const p of [loc, `${loc}-wal`, `${loc}-shm`]) {
+        if (existsSync(p)) chmodSync(p, 0o600);
+      }
+      const kysely = new Kysely<Database>({ dialect: new SqliteDialect({ database: db }) });
+      return {
+        db: kysely,
+        backend: 'sqlite',
+        location: loc,
+        close: async () => {
+          await kysely.destroy();
+          db.close();
+        },
+      };
+    } finally {
+      process.umask(prev);
+    }
+  }
   const db = new BetterSqlite3(loc);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
@@ -72,7 +101,13 @@ export function isUniqueViolation(err: unknown): boolean {
   if (err != null && typeof err === 'object') {
     const e = err as { code?: unknown; message?: unknown };
     if (e.code === '23505') return true;
-    if (typeof e.message === 'string' && e.message.includes('UNIQUE constraint failed')) return true;
+    if (typeof e.message === 'string' && e.message.includes('UNIQUE constraint failed'))
+      return true;
   }
   return false;
+}
+
+/** Escape LIKE wildcards so user `q` is matched literally on both databases. */
+export function escapeLike(q: string): string {
+  return q.replace(/[\\%_]/g, (c) => `\\${c}`);
 }

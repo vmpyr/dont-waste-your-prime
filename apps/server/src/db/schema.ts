@@ -23,6 +23,8 @@ export interface UsersTable {
   avatar_color: string;
   created_at: number;
   last_active_at: number | null;
+  /** Indexed mirror of `settings.icsAllToken`; the feed lookup column. */
+  ics_all_token: string | null;
 }
 
 export interface AuthThrottleTable {
@@ -345,6 +347,11 @@ export interface JobsLeaseTable {
   expires_at: number;
 }
 
+export interface UsedActionNoncesTable {
+  nonce: string;
+  expires_at: number;
+}
+
 export interface Database {
   instance_kv: InstanceKvTable;
   users: UsersTable;
@@ -370,6 +377,7 @@ export interface Database {
   weekly_reports: WeeklyReportsTable;
   applied_mutations: AppliedMutationsTable;
   jobs_lease: JobsLeaseTable;
+  used_action_nonces: UsedActionNoncesTable;
 }
 
 export type Db = Database;

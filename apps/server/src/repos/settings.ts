@@ -38,6 +38,12 @@ export function settingsRepo(ctx: ScopedCtx): SettingsRepo {
         : null;
     },
     async update(settings: UserSettings): Promise<UserSettings> {
+      // Keep the indexed feed-lookup column in sync with the JSON blob.
+      await db
+        .updateTable('users')
+        .set({ ics_all_token: settings.icsAllToken ?? null })
+        .where('id', '=', userId)
+        .execute();
       const existing = await db
         .selectFrom('user_settings')
         .select('user_id')

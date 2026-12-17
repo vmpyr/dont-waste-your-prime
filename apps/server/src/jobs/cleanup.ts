@@ -17,6 +17,7 @@ export async function runCleanup(deps: Deps): Promise<void> {
   await sys.sessions.deleteExpired(now);
   await sys.invites.purgeExpired(now);
   await sys.passwordResets.purgeExpired(now);
+  await sys.usedActionNonces.purgeExpired(now);
   await sys.appliedMutations.purge(now - 7 * DAY);
   await sys.notifications.purgeOld(now - 90 * DAY);
   await sys.authThrottle.deleteIdle(now - DAY);
