@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:19
     ports:
-      # Local dev/test only — never expose passwordless Postgres beyond this host.
+      # Passwordless test database: keep it bound to localhost.
       - '127.0.0.1:54329:5432'
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust

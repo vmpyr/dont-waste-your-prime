@@ -1,8 +1,3 @@
-# Postgres deployment: app + postgres 19. SQLite default: docker-compose.yml.
-# The database password is required (no shipped default): export POSTGRES_PASSWORD
-# before `docker compose -f docker-compose.pg.yml up`. Put the app behind a
-# TLS-terminating reverse proxy and set PRIME_PUBLIC_URL to the https URL so the
-# session cookie gets the Secure flag and HSTS is emitted.
 services:
   prime:
     image: prime:local
@@ -17,9 +12,11 @@ services:
     environment:
       NODE_ENV: production
       PRIME_DATABASE_URL: 'postgres://prime:${POSTGRES_PASSWORD:?set it}@postgres:5432/prime'
-      # PRIME_PUBLIC_URL: 'https://prime.example.com'  # required behind TLS
-      # PRIME_SECRET_KEY: '32-random-bytes-base64'
+      # PRIME_PUBLIC_URL: 'https://prime.example.com'  # set to the https URL when behind TLS
+      # PRIME_SECRET_KEY: '32-random-bytes-base64'     # generated into /data/secret.key if unset
+      # PRIME_SETUP_TOKEN: 'choose-a-setup-code'       # printed in the logs if unset
       # PRIME_TRUST_PROXY: 'true'
+      # PRIME_NOTIFY_ALLOW_PRIVATE: 'true'
       # PRIME_LOG_LEVEL: 'info'
     restart: unless-stopped
 
@@ -29,9 +26,7 @@ services:
       POSTGRES_USER: prime
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it}
       POSTGRES_DB: prime
-    # No ports are published — the db is only reachable on the compose network.
     volumes:
-      # postgres 18+ wants the mount at the parent dir (data lives in a subdir).
       - pg-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U prime -d prime']
