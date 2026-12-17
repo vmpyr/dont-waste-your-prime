@@ -30,7 +30,6 @@ import {
   Checkbox,
   DateInput,
   Drawer,
-  DurationInput,
   IconButton,
   MarkdownEditor,
   Popover,
@@ -56,7 +55,7 @@ import { RemindersEditor } from './RemindersEditor.tsx';
 import { TemplateFields } from './TemplateFields.tsx';
 import { TimeLog } from './TimeLog.tsx';
 import { ActivityTimeline } from './ActivityTimeline.tsx';
-import { SpaceSelect } from './bits.tsx';
+import { EstimateSelect, SpaceSelect } from './bits.tsx';
 import { openRoutineDrawer, openScopeDialog } from './entries.ts';
 import { useDrawerFeature } from './state.ts';
 import { createTaskAction } from '../quickadd/actions.ts';
@@ -312,6 +311,12 @@ function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
   const draftSpaceId = draft?.spaceId ?? '';
   const draftEstimate = draft?.estimateMin ?? 60;
   const draftPriority = draft?.priority ?? 3;
+  const defaultSpaceId =
+    draft?.spaceId ||
+    me?.settings.lastUsedSpaceId ||
+    spaces.find((s) => s.visible && s.archivedAt == null)?.id ||
+    spaces.find((s) => s.archivedAt == null)?.id ||
+    '';
 
   const [title, setTitle] = useState(draft?.title ?? '');
   const [date, setDate] = useState<LocalDate>(() => (initialStart != null ? localDate(initialStart, tz) : todayIn(tz)));
@@ -320,17 +325,23 @@ function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
   const [hasSchedule, setHasSchedule] = useState(initialStart != null);
   const [estimateMin, setEstimateMin] = useState(draftEstimate);
   const [deadlineAt, setDeadlineAt] = useState<number | null>(draftDeadline);
-  const [addingDeadline, setAddingDeadline] = useState(false);
   const [notesMd, setNotesMd] = useState('');
-  const [spaceId, setSpaceId] = useState(draftSpaceId);
+  const [spaceId, setSpaceId] = useState(draftSpaceId || defaultSpaceId);
   const [projectId, setProjectId] = useState<string | null>(draft?.projectId ?? null);
 
-  const canCreate = title.trim().length > 0;
+  // Spaces/settings arrive async — backfill the default space afterwards.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!spaceId && defaultSpaceId) setSpaceId(defaultSpaceId);
+  }, [spaceId, defaultSpaceId]);
+
+  const effectiveSpaceId = spaceId || defaultSpaceId;
+  const canCreate = title.trim().length > 0 && effectiveSpaceId !== '';
 
   const handleCreate = (): void => {
     const body: TaskDraft & { id: string } = {
       id: newId(),
-      spaceId,
+      spaceId: effectiveSpaceId,
       title: title.trim() || t('header.titlePlaceholder'),
       estimateMin,
       priority: draftPriority,
@@ -371,9 +382,6 @@ function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
               /* eslint-disable-next-line jsx-a11y/no-autofocus -- new-item drawer focuses the title */
               autoFocus
             />
-            <div className="dr-actions">
-              <IconButton icon="x" size="sm" label={t('common.close')} onClick={close} />
-            </div>
           </div>
           <div className="dr-status">
             <span>{t('header.newTask')}</span>
@@ -391,23 +399,32 @@ function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
         <div className="dr-prop__row">
           <span className="dr-prop__label">{t('details.when')}</span>
           <span className="dr-prop__value">
-            <Button variant="secondary" size="sm" onClick={() => setHasSchedule((v) => !v)}>
-              {hasSchedule ? t('details.change') : t('details.schedule')}
-            </Button>
-            {hasSchedule && (
-              <span className="dr-inline">
-                <DateInput value={date} onChange={setDate} />
-                <TimeInput value={start} onChange={setStart} style={{ width: 64 }} />
-                <span className="text-3">–</span>
-                <TimeInput value={end} onChange={setEnd} style={{ width: 64 }} />
-              </span>
+            {!hasSchedule ? (
+              <>
+                <span className="text-3">{t('status.unscheduled')}</span>
+                <Button variant="secondary" size="sm" onClick={() => setHasSchedule(true)}>
+                  {t('details.schedule')}
+                </Button>
+              </>
+            ) : (
+              <div className="dr-schedule-edit">
+                <span className="dr-inline">
+                  <DateInput value={date} onChange={setDate} />
+                  <IconButton icon="x" size="sm" label={t('header.unschedule')} onClick={() => setHasSchedule(false)} />
+                </span>
+                <span className="dr-inline">
+                  <TimeInput value={start} onChange={setStart} style={{ width: 68 }} />
+                  <span className="text-3">–</span>
+                  <TimeInput value={end} onChange={setEnd} style={{ width: 68 }} />
+                </span>
+              </div>
             )}
           </span>
         </div>
         <div className="dr-prop__row">
           <span className="dr-prop__label">{t('details.estimate')}</span>
           <span className="dr-prop__value">
-            <DurationInput className="input" style={{ width: 64, textAlign: 'right' }} value={estimateMin} onChange={setEstimateMin} />
+            <EstimateSelect value={estimateMin} onChange={setEstimateMin} />
           </span>
         </div>
         <div className="dr-prop__row">
@@ -415,24 +432,16 @@ function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
           <span className="dr-prop__value">
             {deadlineAt != null ? (
               <>
-                <span className="chip chip--deadline">
-                  <Icon name="flag" />
-                  {formatDayLabel(localDate(deadlineAt, tz))}
-                </span>
+                <DateInput
+                  value={deadlineDate(deadlineAt, tz)}
+                  onChange={(d) => setDeadlineAt(deadlineInstant(d, tz))}
+                />
                 <IconButton icon="x" size="sm" label={t('details.clearDeadline')} onClick={() => setDeadlineAt(null)} />
               </>
-            ) : addingDeadline ? (
-              <DateInput
-                value={null}
-                onChange={(d) => {
-                  setDeadlineAt(deadlineInstant(d, tz));
-                  setAddingDeadline(false);
-                }}
-              />
             ) : (
               <>
                 <span className="text-3">{t('common.none')}</span>
-                <Button variant="secondary" size="sm" onClick={() => setAddingDeadline(true)}>
+                <Button variant="secondary" size="sm" onClick={() => setDeadlineAt(deadlineInstant(todayIn(tz), tz))}>
                   {t('details.addDeadline')}
                 </Button>
               </>
@@ -674,7 +683,6 @@ function DetailsTab({
   onSchedule: (startAt: number, endAt: number) => void;
 }) {
   const { t } = useTranslation('drawer');
-  const [addDeadline, setAddDeadline] = useState(false);
   return (
     <div>
       {task.completion != null && <CompletionCard task={task} tz={tz} now={now} />}
@@ -692,7 +700,7 @@ function DetailsTab({
         <div className="dr-prop__row">
           <span className="dr-prop__label">{t('details.estimate')}</span>
           <span className="dr-prop__value">
-            <DurationInput className="input" style={{ width: 64, textAlign: 'right' }} value={draft.estimateMin} onChange={setters.estimateMin} />
+            <EstimateSelect value={draft.estimateMin} onChange={setters.estimateMin} />
           </span>
         </div>
         <div className="dr-prop__row">
@@ -700,10 +708,6 @@ function DetailsTab({
           <span className="dr-prop__value">
             {draft.deadlineAt != null ? (
               <>
-                <span className="chip chip--deadline">
-                  <Icon name="flag" />
-                  {formatDayLabel(deadlineDate(draft.deadlineAt, tz))}
-                </span>
                 <DateInput
                   value={deadlineDate(draft.deadlineAt, tz)}
                   onChange={(date) => {
@@ -713,19 +717,17 @@ function DetailsTab({
                 />
                 <IconButton icon="x" size="sm" label={t('details.clearDeadline')} onClick={() => setters.setDeadlineAt(null)} />
               </>
-            ) : addDeadline ? (
-              <DateInput
-                value={null}
-                onChange={(date) => {
-                  setters.setDeadlineAt(deadlineInstant(date, tz));
-                  setters.setDeadlineAllDay(true);
-                  setAddDeadline(false);
-                }}
-              />
             ) : (
               <>
                 <span className="text-3">{t('common.none')}</span>
-                <Button variant="secondary" size="sm" onClick={() => setAddDeadline(true)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setters.setDeadlineAt(deadlineInstant(todayIn(tz), tz));
+                    setters.setDeadlineAllDay(true);
+                  }}
+                >
                   {t('details.addDeadline')}
                 </Button>
               </>
@@ -784,9 +786,11 @@ function WhenRow({ task, tz, onSchedule }: { task: TaskDTO; tz: TimeZone; onSche
       <div className="dr-schedule-edit">
         <span className="dr-inline">
           <DateInput value={date} onChange={setDate} />
-          <TimeInput value={start} onChange={setStart} style={{ width: 64 }} />
+        </span>
+        <span className="dr-inline">
+          <TimeInput value={start} onChange={setStart} style={{ width: 68 }} />
           <span className="text-3">–</span>
-          <TimeInput value={end} onChange={setEnd} style={{ width: 64 }} />
+          <TimeInput value={end} onChange={setEnd} style={{ width: 68 }} />
         </span>
         <span className="dr-inline">
           <Button size="sm" onClick={() => { onSchedule(toInstant(date, start, tz), toInstant(date, end, tz)); setEditing(false); }}>

@@ -36,7 +36,8 @@
   "ui": {
     "markdown": {
       "edit": "Edit",
-      "preview": "Preview"
+      "preview": "Preview",
+      "emptyPreview": "Nothing to preview"
     }
   },
   "commands": {

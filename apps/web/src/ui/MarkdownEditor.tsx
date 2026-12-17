@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Textarea } from './Textarea.tsx';
 import { MarkdownView } from './MarkdownView.tsx';
+import './markdown-editor.css';
 
 interface MarkdownEditorProps {
   value: string;
@@ -26,12 +27,14 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
     <div className="mdedit">
       <div className="mdedit__bar">
         <button
+          type="button"
           className={['btn', 'btn--ghost', 'btn--sm', !preview && 'is-active'].filter(Boolean).join(' ')}
           onClick={() => setPreview(false)}
         >
           {t('ui.markdown.edit')}
         </button>
         <button
+          type="button"
           className={['btn', 'btn--ghost', 'btn--sm', preview && 'is-active'].filter(Boolean).join(' ')}
           onClick={() => setPreview(true)}
         >
@@ -39,7 +42,13 @@ export function MarkdownEditor({ value, onChange, placeholder }: MarkdownEditorP
         </button>
       </div>
       {preview ? (
-        <MarkdownView source={value} />
+        <div className="mdedit__preview">
+          {value.trim() === '' ? (
+            <span className="mdedit__empty">{t('ui.markdown.emptyPreview')}</span>
+          ) : (
+            <MarkdownView source={value} />
+          )}
+        </div>
       ) : (
         <Textarea
           ref={ref}

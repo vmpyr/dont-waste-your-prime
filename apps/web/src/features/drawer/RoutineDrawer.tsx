@@ -42,7 +42,6 @@ import {
   DateInput,
   Dialog,
   Drawer,
-  DurationInput,
   MarkdownEditor,
   Segmented,
   Select,
@@ -59,7 +58,7 @@ import { TemplateBuilder } from './TemplateBuilder.tsx';
 import { RoutineStats } from './RoutineStats.tsx';
 import { RemindersEditor } from './RemindersEditor.tsx';
 import { EndsEditor } from './EndsEditor.tsx';
-import { SectionHead, SpaceSelect, Stepper, WeekdayChips } from './bits.tsx';
+import { EstimateSelect, SectionHead, SpaceSelect, Stepper, WeekdayChips } from './bits.tsx';
 import {
   buildAdvancedRule,
   ruleToRows,
@@ -99,7 +98,14 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
 
   // ---- editable draft fields ----
   const [title, setTitle] = useState('');
-  const [spaceId, setSpaceId] = useState<Id>('');
+  const defaultSpaceId = isNew
+    ? draft?.spaceId ||
+      me?.settings.lastUsedSpaceId ||
+      spaces.find((s) => s.visible && s.archivedAt == null)?.id ||
+      spaces.find((s) => s.archivedAt == null)?.id ||
+      ''
+    : '';
+  const [spaceId, setSpaceId] = useState<Id>(defaultSpaceId);
   const [projectId, setProjectId] = useState<Id | null>(null);
   const [mode, setMode] = useState<RoutineMode>('fixed');
   const [priority, setPriority] = useState<Priority>(3);
@@ -172,6 +178,12 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
     if (isNew && newDraft) setNewDraft(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew]);
+
+  // Spaces/settings arrive async — backfill the default space afterwards.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isNew && !spaceId && defaultSpaceId) setSpaceId(defaultSpaceId);
+  }, [isNew, spaceId, defaultSpaceId]);
 
   const patch = useAction(patchRoutineAction);
   const create = useAction(createRoutineAction);
@@ -755,7 +767,7 @@ function DetailsSection({
         <div className="dr-prop__row">
           <span className="dr-prop__label">{t('details.estimate')}</span>
           <span className="dr-prop__value">
-            <DurationInput className="input" style={{ width: 64, textAlign: 'right' }} value={estimateMin} onChange={setEstimateMin} />
+            <EstimateSelect value={estimateMin} onChange={setEstimateMin} />
           </span>
         </div>
         <div className="dr-prop__row">

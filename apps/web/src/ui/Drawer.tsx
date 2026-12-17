@@ -27,7 +27,7 @@ export function Drawer({ open, onClose, header, tabs, footer, width = 420, child
     <div className="drawer" style={{ width }} role="dialog" aria-modal="true">
       <div className="drawer__header">
         {header}
-        <IconButton icon="x" size="sm" label="Close" onClick={onClose} />
+        <IconButton icon="x" size="sm" label="Close" onClick={onClose} style={{ flex: 'none' }} />
       </div>
       {tabs && <div className="drawer__tabs">{tabs}</div>}
       <div className="drawer__body">{children}</div>

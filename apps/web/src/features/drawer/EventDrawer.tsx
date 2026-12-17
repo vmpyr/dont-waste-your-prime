@@ -527,16 +527,18 @@ function DetailsPane({
           {draft.allDay ? t('details.date') : t('details.dateAndTime')}
         </span>
         <span className="dr-prop__value" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <span className="dr-inline" style={{ gap: 4, flexWrap: 'wrap' }}>
+          {draft.allDay ? (
             <DateInput value={draft.date} onChange={setters.setDate} />
-            {!draft.allDay && (
-              <>
+          ) : (
+            <div className="dr-schedule-edit">
+              <DateInput value={draft.date} onChange={setters.setDate} />
+              <span className="dr-inline">
                 <TimeInput value={draft.start} onChange={setters.setStart} style={{ width: 64 }} />
                 <span className="text-3">–</span>
                 <TimeInput value={draft.end} onChange={setters.setEnd} style={{ width: 64 }} />
-              </>
-            )}
-          </span>
+              </span>
+            </div>
+          )}
         </span>
       </div>
       <div className="dr-prop__row">
@@ -726,15 +728,28 @@ function NewEventDrawer({ onClose }: { onClose?: () => void }) {
   const [start, setStart] = useState<LocalTime>(() => (startAt != null ? localTime(startAt, tz) : '09:00'));
   const [end, setEnd] = useState<LocalTime>(() => (startAt != null && draft?.endAt != null ? localTime(draft.endAt, tz) : '10:00'));
   const [notesMd, setNotesMd] = useState('');
-  const [spaceId, setSpaceId] = useState(draft?.spaceId ?? '');
+  const defaultSpaceId =
+    draft?.spaceId ||
+    me?.settings.lastUsedSpaceId ||
+    spaces.find((s) => s.visible && s.archivedAt == null)?.id ||
+    spaces.find((s) => s.archivedAt == null)?.id ||
+    '';
+  const [spaceId, setSpaceId] = useState(draft?.spaceId || defaultSpaceId);
   const [projectId, setProjectId] = useState<string | null>(draft?.projectId ?? null);
 
-  const canCreate = title.trim().length > 0;
+  // Spaces/settings arrive async — backfill the default space afterwards.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!spaceId && defaultSpaceId) setSpaceId(defaultSpaceId);
+  }, [spaceId, defaultSpaceId]);
+
+  const effectiveSpaceId = spaceId || defaultSpaceId;
+  const canCreate = title.trim().length > 0 && effectiveSpaceId !== '';
 
   const handleCreate = (): void => {
     const body: Record<string, unknown> = {
       id: newId(),
-      spaceId,
+      spaceId: effectiveSpaceId,
       title: title.trim() || t('header.eventTitlePlaceholder'),
       tz,
     };
@@ -764,7 +779,7 @@ function NewEventDrawer({ onClose }: { onClose?: () => void }) {
         <div className="dr-header">
           <div className="dr-header__row">
             <span className="dr-new-check" aria-hidden="true">
-              <Icon name="check" />
+              <Icon name="calendar" />
             </span>
             <input
               className="drawer__title dr-title"
@@ -775,9 +790,6 @@ function NewEventDrawer({ onClose }: { onClose?: () => void }) {
               /* eslint-disable-next-line jsx-a11y/no-autofocus -- new-item drawer focuses the title */
               autoFocus
             />
-            <div className="dr-actions">
-              <IconButton icon="x" size="sm" label={t('common.close')} onClick={close} />
-            </div>
           </div>
           <div className="dr-status">
             <span>{t('header.newEvent')}</span>
@@ -793,7 +805,7 @@ function NewEventDrawer({ onClose }: { onClose?: () => void }) {
           </span>
         </div>
         <div className="dr-prop__row">
-          <span className="dr-prop__label">{t('details.showAs')}</span>
+          <span className="dr-prop__label">{t('details.allDay')}</span>
           <span className="dr-prop__value">
             <Switch checked={allDay} onChange={setAllDay} label={t('details.allDay')} />
           </span>
@@ -801,16 +813,18 @@ function NewEventDrawer({ onClose }: { onClose?: () => void }) {
         <div className="dr-prop__row">
           <span className="dr-prop__label">{allDay ? t('details.date') : t('details.dateAndTime')}</span>
           <span className="dr-prop__value">
-            <span className="dr-inline">
+            {allDay ? (
               <DateInput value={date} onChange={setDate} />
-              {!allDay && (
-                <>
+            ) : (
+              <div className="dr-schedule-edit">
+                <DateInput value={date} onChange={setDate} />
+                <span className="dr-inline">
                   <TimeInput value={start} onChange={setStart} style={{ width: 64 }} />
                   <span className="text-3">–</span>
                   <TimeInput value={end} onChange={setEnd} style={{ width: 64 }} />
-                </>
-              )}
-            </span>
+                </span>
+              </div>
+            )}
           </span>
         </div>
       </div>

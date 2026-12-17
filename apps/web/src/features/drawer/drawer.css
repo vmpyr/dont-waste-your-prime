@@ -5,8 +5,8 @@
    ===================================================================== */
 
 /* ---- drawer header: icon/checkbox + title on row 1, status under ---- */
-.drawer__header:has(> .dr-header) { display: block; }
-.dr-header { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
+.drawer__header:has(> .dr-header) { display: flex; align-items: flex-start; gap: 6px; }
+.dr-header { display: flex; flex-direction: column; align-items: stretch; gap: 2px; flex: 1; min-width: 0; }
 .dr-header__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .dr-title {
   border: 0; background: transparent; padding: 0;
@@ -31,7 +31,7 @@
 }
 .dr-prop__row--top { align-items: flex-start; padding-top: 9px; }
 .dr-prop__label { flex: none; width: 96px; font-size: var(--fs-12); color: var(--text-2); font-weight: 500; line-height: 16px; }
-.dr-prop__value { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 6px; text-align: left; }
+.dr-prop__value { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 6px; text-align: left; flex-wrap: wrap; }
 .dr-prop__value .btn--sm { flex: none; }
 .dr-when { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
 .dr-when__btns { display: flex; gap: 4px; flex: none; }
@@ -217,7 +217,7 @@
 .dr-stat__sub { font-size: var(--fs-11); color: var(--text-2); margin-top: 1px; }
 
 /* routine footer: Archive left, Save right */
-.dr-rfooter { justify-content: space-between; }
+.dr-rfooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dr-rfooter__left { display: flex; gap: 8px; }
 
 /* ---- space modal ---- */
@@ -248,7 +248,7 @@
 
 /* ---- misc ---- */
 .dr-typeicon { width: 16px; height: 16px; color: var(--text-3); flex: none; }
-.dr-inline { display: flex; align-items: center; gap: 6px; }
+.dr-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dr-muted { color: var(--text-3); }
 .dr-status-pill { margin-left: auto; white-space: nowrap; }
 .dr-rule-body { width: 100%; }

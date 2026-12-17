@@ -1,9 +1,11 @@
 // Small drawer-building blocks: weekday chips, number stepper, star rating,
-// space/project select. Class names mirror the shared HTML class names.
-import type { ReactNode } from 'react';
+// space/project select, estimate select. Class names mirror the shared HTML
+// class names.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Id, SpaceDTO, Weekday } from '@prime/contracts';
 import { Icon } from '../../icons/sprite.tsx';
-import { Select } from '../../ui/index.ts';
+import { DurationInput, Select } from '../../ui/index.ts';
 
 const WEEKDAY_LETTERS: Record<Weekday, string> = {
   1: 'M',
@@ -132,18 +134,22 @@ export function SpaceSelect({
   spaceId,
   projectId,
   onChange,
-  includeProject = false,
   className = '',
 }: {
   spaces: SpaceDTO[];
   spaceId: Id;
   projectId?: Id | null;
   onChange: (spaceId: Id, projectId: Id | null) => void;
+  /** Legacy prop kept for call-site compatibility; matching is always exact now. */
   includeProject?: boolean;
   className?: string;
 }) {
   const options = spaceOptions(spaces);
-  const current = options.find((o) => o.spaceId === spaceId && (!includeProject || o.projectId === projectId));
+  // Match the exact (space, project) pair first so a space with projects never
+  // wrongly selects its first project when only the space id is known.
+  const current =
+    options.find((o) => o.spaceId === spaceId && (o.projectId ?? null) === (projectId ?? null)) ??
+    options.find((o) => o.spaceId === spaceId);
   const value = current ? `${current.spaceId}|${current.projectId ?? ''}` : '';
   return (
     <Select
@@ -161,6 +167,80 @@ export function SpaceSelect({
         </option>
       ))}
     </Select>
+  );
+}
+
+/** Estimate presets (minutes) offered by EstimateSelect. */
+export const ESTIMATE_PRESETS = [15, 30, 45, 60, 90, 120, 180];
+
+/** Estimate dropdown with presets + inline custom duration (`.dr-inline`). */
+export function EstimateSelect({
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  value: number;
+  onChange: (minutes: number) => void;
+  ariaLabel?: string;
+}) {
+  const { t } = useTranslation('drawer');
+  const [customMode, setCustomMode] = useState(() => !ESTIMATE_PRESETS.includes(value));
+  const typingCustom = useRef(false);
+
+  // Reflect external value changes: non-presets show the custom input, and
+  // presets switch back to the dropdown once the user isn't typing.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- sync to external value */
+    if (!ESTIMATE_PRESETS.includes(value)) setCustomMode(true);
+    else if (!typingCustom.current) setCustomMode(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [value]);
+
+  const isCustom = customMode || !ESTIMATE_PRESETS.includes(value);
+
+  return (
+    <div className="dr-inline">
+      <Select
+        aria-label={ariaLabel ?? t('details.estimate')}
+        value={isCustom ? 'custom' : String(value)}
+        onChange={(e) => {
+          const val = e.target.value;
+          if (val === 'custom') {
+            setCustomMode(true);
+          } else {
+            setCustomMode(false);
+            onChange(Number(val));
+          }
+        }}
+      >
+        {ESTIMATE_PRESETS.map((min) => (
+          <option key={min} value={min}>
+            {t('details.estimateMin', { min })}
+          </option>
+        ))}
+        <option value="custom">{t('details.estimateCustom')}</option>
+      </Select>
+      {isCustom && (
+        // Wrapper tracks focus (React onBlur bubbles) without overriding the
+        // DurationInput's own commit-on-blur handler.
+        <span
+          onFocus={() => {
+            typingCustom.current = true;
+          }}
+          onBlur={() => {
+            typingCustom.current = false;
+          }}
+        >
+          <DurationInput
+            className="input"
+            style={{ width: 80, textAlign: 'right' }}
+            aria-label={t('details.estimateCustomLabel')}
+            value={value}
+            onChange={onChange}
+          />
+        </span>
+      )}
+    </div>
   );
 }
 

@@ -146,9 +146,12 @@ async function runPass(): Promise<void> {
         useToasts.getState().show({ variant: 'warning', message: 'outbox.conflict', duration: 8000 });
         outcome = 'drop';
       } else if (isDropStatus(status ?? 500)) {
-        // 404 on an update = item deleted elsewhere.
+        // 404 on an update = item deleted elsewhere. Other 4xx (422/400)
+        // are validation errors and must not pretend the item was deleted.
         callbacks.get(item.mutationId)?.rollback?.();
-        useToasts.getState().show({ variant: 'warning', message: 'outbox.deleted', duration: 8000 });
+        if (status === 404) {
+          useToasts.getState().show({ variant: 'warning', message: 'outbox.deleted', duration: 8000 });
+        }
         outcome = 'drop';
       } else {
         outcome = 'retry';

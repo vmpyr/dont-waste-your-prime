@@ -214,7 +214,7 @@ export function QuickAddModal() {
         </div>
 
         <div className="qa-modal__footer">
-          <Button variant="secondary" onClick={() => submit(true)}>
+          <Button variant="secondary" disabled={!parsed || kind == null} onClick={() => submit(true)}>
             {t('openFullEditor')} <Kbd>{t('shiftEnter')}</Kbd>
           </Button>
           <div style={{ flex: 1 }} />
