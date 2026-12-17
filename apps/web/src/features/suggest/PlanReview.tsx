@@ -479,7 +479,7 @@ function UnfitNotice({ unfit }: { unfit: UnfitRow[] }) {
       <summary>
         <Icon name="alert-triangle" />
         {t('plan.unfitCount', { count: unfit.length })}
-        <Icon name="chevron-down" className="sg-notice__chev" />
+        <Icon name="chevron-down" className="i sg-notice__chev" />
       </summary>
       <div className="sg-notice__body">
         {unfit.map((u) => (

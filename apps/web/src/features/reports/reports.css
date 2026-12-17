@@ -49,15 +49,15 @@
 .rp-row:hover { background: var(--surface-2); }
 .rp-row__title { display: block; font-size: var(--fs-13); font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-row__sub { display: block; font-size: var(--fs-11); color: var(--text-3); }
-.rp-row__pct { font-size: var(--fs-20); font-weight: 650; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.rp-row__count { font-size: var(--fs-11); color: var(--text-3); }
+.rp-row__pct { display: block; font-size: var(--fs-20); font-weight: 650; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rp-row__count { display: block; margin-top: 2px; font-size: var(--fs-11); color: var(--text-3); }
 .rp-row__hours { display: flex; flex-direction: column; gap: 1px; font-size: var(--fs-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .rp-row__hours em { font-style: normal; color: var(--text-3); }
-.rp-delta { font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp-delta { display: block; font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; }
 .rp-delta--up { color: var(--success); }
 .rp-delta--down { color: var(--danger); }
 .rp-delta--na { color: var(--text-3); font-weight: 500; }
-.rp-row__dsub { font-size: var(--fs-11); color: var(--text-3); }
+.rp-row__dsub { display: block; margin-top: 2px; font-size: var(--fs-11); color: var(--text-3); }
 .rp-row__badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .rp-row__gen { font-size: var(--fs-11); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .rp-row__menu { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); }

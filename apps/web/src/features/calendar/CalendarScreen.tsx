@@ -394,6 +394,56 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
   const menu = useCalendarMenu((s) => s.menu);
   const delTaskAction = useAction(calendarDeleteTaskAction);
   const delEventAction = useAction(calendarDeleteEventAction);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click, right-click elsewhere, Escape, scroll or blur.
+  useEffect(() => {
+    if (!menu) return;
+    const closeMenu = () => useCalendarMenu.getState().close();
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        // Right-click on another block: its onContextMenu replaces the menu
+        // atomically, so skip closing here (avoids flicker/reopen).
+        if (e.button === 2 && (e.target as HTMLElement | null)?.closest('.blk')) {
+          return;
+        }
+        closeMenu();
+      }
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        // If right-clicking another block, that block's onContextMenu will
+        // open its menu; otherwise close this one.
+        if (!(e.target as HTMLElement | null)?.closest('.blk')) {
+          closeMenu();
+        }
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMenu();
+      }
+    };
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      closeMenu();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('contextmenu', onContextMenu, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('resize', closeMenu);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('contextmenu', onContextMenu, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', closeMenu);
+      window.removeEventListener('resize', closeMenu);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [menu]);
 
   if (!menu) return null;
   const info = menu.item;
@@ -515,6 +565,7 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
   return (
     <FloatingPortal>
       <div
+        ref={menuRef}
         className="menu cal-context-menu"
         style={{ position: 'fixed', left, top, zIndex: 60 }}
         role="menu"

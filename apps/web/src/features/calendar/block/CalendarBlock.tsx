@@ -7,6 +7,7 @@ import type { DayBlock } from '../data.ts';
 import { dragController } from '../drag/controller.ts';
 import { ariaStatus, blockClasses } from './blockModel.ts';
 import { useTranslation } from 'react-i18next';
+import { openCompletion } from '../../completion/index.ts';
 import { instantDone } from '../../completion/register.ts';
 
 export interface BlockCallbacks {
@@ -23,6 +24,8 @@ interface Props {
   selected: boolean;
   ghost?: boolean;
   dragging?: boolean;
+  /** This block is the stationary origin of an active drag (dims in place). */
+  dragOrigin?: boolean;
   elapsedMin?: number;
   callbacks: BlockCallbacks;
 }
@@ -34,6 +37,7 @@ export function CalendarBlock({
   selected,
   ghost,
   dragging,
+  dragOrigin,
   elapsedMin,
   callbacks,
 }: Props) {
@@ -43,6 +47,7 @@ export function CalendarBlock({
   const classes = [
     `c-${item.color}`,
     item.projectColor && `p-${item.projectColor}`,
+    dragOrigin && 'cal-blk--drag-origin',
     ...blockClasses(item, {
       selected,
       dragging,
@@ -86,6 +91,18 @@ export function CalendarBlock({
       aria-label={ariaLabel}
       onClick={(e) => {
         if (dragController.shouldSuppressClick()) return;
+        const checkEl = (e.target as HTMLElement | null)?.closest(
+          '.blk__check',
+        ) as HTMLElement | null;
+        if (item.type === 'task' && checkEl) {
+          e.stopPropagation();
+          if ((e as ReactMouseEvent).shiftKey) {
+            instantDone(item.id);
+          } else {
+            openCompletion(item.id, checkEl);
+          }
+          return;
+        }
         // Shift-click a task block = instant done (no drawer needed).
         if (item.type === 'task' && (e as ReactMouseEvent).shiftKey) {
           instantDone(item.id);
@@ -97,7 +114,10 @@ export function CalendarBlock({
         e.preventDefault();
         callbacks.onMenu(e.clientX, e.clientY);
       }}
-      onPointerDown={callbacks.onDragStart}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement | null)?.closest('.blk__check')) return;
+        callbacks.onDragStart(e);
+      }}
     >
       {ghost && (
         <span className="blk__ghost-label">

@@ -36,6 +36,11 @@ export function useDragSource(config: DragSourceConfig): {
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
+      // Let interactive children (buttons, links, inputs) handle their own
+      // pointer events instead of starting a drag.
+      const target = e.target as HTMLElement | null;
+      const interactive = target?.closest('button, a, input, select, textarea, [data-no-drag]');
+      if (interactive && interactive !== e.currentTarget) return;
       e.preventDefault();
       // Built inside the handler so Date.now() stays out of render.
       const t = config.task;

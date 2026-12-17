@@ -3,7 +3,10 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addDays, formatDayLabel, formatDuration, formatRange } from '@prime/core';
 import type { LocalDate } from '@prime/contracts';
-import { Icon } from '../../../ui/index.ts';
+import { Button, EmptyState, Icon } from '../../../ui/index.ts';
+import { useUi } from '../../../state/ui.ts';
+import { openCompletion } from '../../completion/index.ts';
+import { instantDone } from '../../completion/register.ts';
 import { useCalendarDays } from '../data.ts';
 
 export interface AgendaRow {
@@ -117,7 +120,22 @@ export function AgendaView({ date, onOpenItem }: AgendaViewProps) {
               ]
                 .filter(Boolean)
                 .join(' ')}
-              onClick={() => onOpenItem(row.type, row.id)}
+              onClick={(e) => {
+                if (row.type === 'task') {
+                  const checkEl = (e.target as HTMLElement | null)?.closest(
+                    '.cal-check',
+                  ) as HTMLElement | null;
+                  if (checkEl) {
+                    if (e.shiftKey) {
+                      instantDone(row.id);
+                    } else {
+                      openCompletion(row.id, checkEl);
+                    }
+                    return;
+                  }
+                }
+                onOpenItem(row.type, row.id);
+              }}
             >
               <span className="agenda__time">
                 {row.allDay
@@ -154,7 +172,24 @@ export function AgendaView({ date, onOpenItem }: AgendaViewProps) {
           ))}
         </section>
       ))}
-      {groups.length === 0 && <div className="empty-wrap">{t('agenda.empty')}</div>}
+      {groups.length === 0 && (
+        <div className="cal-agenda-empty">
+          <EmptyState
+            icon="calendar"
+            title={t('agenda.empty')}
+            hint={t('agenda.emptyHint')}
+            action={
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => useUi.getState().setQuickAddOpen(true)}
+              >
+                {t('empty.action')}
+              </Button>
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }

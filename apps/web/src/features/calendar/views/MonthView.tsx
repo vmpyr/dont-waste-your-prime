@@ -2,12 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FloatingPortal } from '@floating-ui/react';
 import { addDays, formatLocalTime, toLocal } from '@prime/core';
 import { patchSettings, type LocalDate } from '@prime/contracts';
 import { api } from '../../../api/client.ts';
 import { queryKeys } from '../../../api/queryKeys.ts';
-import { Switch } from '../../../ui/index.ts';
+import { Popover, Switch } from '../../../ui/index.ts';
 import type { CalendarContext, DayModel, GridItem } from '../data.ts';
 import { useDropHandler } from '../drag/useDropHandler.ts';
 import { dragController, type DragItemInfo } from '../drag/controller.ts';
@@ -68,7 +67,7 @@ export function MonthView({ date, onOpenItem }: MonthViewProps) {
 
   if (days.length === 0) return null;
 
-  const viewMonth = dates[0]?.slice(0, 7) ?? '';
+  const viewMonth = date.slice(0, 7);
   const weekdays = Array.from({ length: 7 }, (_, i) => ((weekStart + i - 1) % 7) + 1);
 
   return (
@@ -173,36 +172,37 @@ function MonthCell({
         />
       ))}
       {overflow > 0 && (
-        <button type="button" className="month__more" onClick={() => setMoreOpen((o) => !o)}>
-          {t('month.more', { count: overflow })}
-        </button>
-      )}
-      {moreOpen && overflow > 0 && (
-        <FloatingPortal>
-          <div
-            className="cal-more cal-more--pop"
-            role="dialog"
-            aria-label={`${day.date} ${t('month.openDay', { date: day.date })}`}
-          >
-            {items.map(({ item, from }) => (
-              <button
-                key={`${item.type}-${item.id}`}
-                type="button"
-                className="cal-more__row"
-                onClick={() => {
-                  setMoreOpen(false);
-                  onOpenItem(item.type, item.id);
-                }}
-              >
-                <span className={`dot c-${item.color}`} />
-                <span className="cal-more__title">{item.title}</span>
-                <span className="cal-more__time">
-                  {formatLocalTime(toLocal(from, ctx.tz).time, ctx.hour12)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </FloatingPortal>
+        <Popover
+          open={moreOpen}
+          onOpenChange={setMoreOpen}
+          placement="bottom-start"
+          trigger={
+            <button type="button" className="month__more">
+              {t('month.more', { count: overflow })}
+            </button>
+          }
+          content={
+            <div className="cal-more" aria-label={`${day.date} ${t('month.openDay', { date: day.date })}`}>
+              {items.map(({ item, from }) => (
+                <button
+                  key={`${item.type}-${item.id}`}
+                  type="button"
+                  className="cal-more__row"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenItem(item.type, item.id);
+                  }}
+                >
+                  <span className={`dot c-${item.color}`} />
+                  <span className="cal-more__title">{item.title}</span>
+                  <span className="cal-more__time">
+                    {formatLocalTime(toLocal(from, ctx.tz).time, ctx.hour12)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          }
+        />
       )}
     </div>
   );

@@ -95,9 +95,17 @@ class DragControllerImpl {
     return this.config != null;
   }
 
+  /** Latest pointer position, for the ghost's first painted frame. */
+  get pointerPos(): { x: number; y: number } {
+    return { x: this.moveX, y: this.moveY };
+  }
+
   attachGhost(ghost: HTMLElement | null, label: HTMLElement | null): void {
     this.ghostEl = ghost;
     this.labelEl = label;
+    // Position the ghost immediately when it mounts mid-drag, so frame 0
+    // already sits under the pointer instead of at the origin.
+    if (ghost && this.armed) this.updateGhost(this.computeDrop());
   }
 
   /** True when the last pointer interaction was a real drag (block the click). */
@@ -118,10 +126,13 @@ class DragControllerImpl {
       pointerId: number;
       pointerType: string;
       altKey?: boolean;
+      button?: number;
     },
     el: HTMLElement,
     config: DragStartConfig,
   ): void {
+    // Right-clicks (button 2) never start a drag or capture the pointer.
+    if (e.pointerType === 'mouse' && e.button != null && e.button !== 0) return;
     this.config = config;
     this.altKey = e.altKey ?? false;
     this.pointerEl = el;
@@ -151,6 +162,8 @@ class DragControllerImpl {
   private arm(): void {
     if (this.armed || !this.config) return;
     this.armed = true;
+    document.body.style.cursor = 'grabbing';
+    document.body.style.userSelect = 'none';
     const item = this.config.item;
     const kind =
       this.config.kind === 'resize'
@@ -236,6 +249,8 @@ class DragControllerImpl {
     window.clearTimeout(this.longPressTimer);
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = 0;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
     if (this.onKeyEsc) window.removeEventListener('keydown', this.onKeyEsc);
     this.onKeyEsc = null;
     const el = this.pointerEl;
@@ -265,19 +280,34 @@ class DragControllerImpl {
   private tick(): void {
     this.rafId = 0;
     if (!this.config) return;
-    const drop = this.computeDrop();
-    if (drop) {
-      if (this.ghostEl) {
-        const width = 200;
-        const hourPx = this.grid?.hourPx ?? 48;
-        const height = Math.max(18, ((drop.to - drop.from) / 3600000) * hourPx);
-        this.ghostEl.style.transform = `translate(${this.moveX - width / 2}px, ${this.moveY - 8}px)`;
-        this.ghostEl.style.width = `${width}px`;
-        this.ghostEl.style.height = `${height}px`;
-        if (this.labelEl) this.labelEl.textContent = this.config.formatLabel(drop.from, drop.to);
-      }
-    }
+    // Update even with drop === null (sidebar drags, open grid space) so the
+    // ghost always tracks the pointer, not just when hovering a column.
+    this.updateGhost(this.computeDrop());
     this.autoScroll();
+  }
+
+  /** Move + size the portal ghost under the pointer. Runs every rAF. */
+  private updateGhost(drop: DropResult | null): void {
+    if (!this.ghostEl || !this.config) return;
+    let width = 180;
+    if (drop && this.config.kind !== 'month') {
+      const col = this.grid?.columns.find((c) => c.date === drop.date && c.el);
+      const rect = col?.el?.getBoundingClientRect();
+      if (rect) width = Math.min(260, Math.max(140, rect.width));
+    }
+    const hourPx = this.grid?.hourPx ?? 48;
+    let height: number;
+    if (this.config.kind === 'month') {
+      height = 30;
+    } else if (drop) {
+      height = Math.max(24, ((drop.to - drop.from) / 3600000) * hourPx);
+    } else {
+      height = Math.max(24, Math.min(140, (this.config.item.durationMin / 60) * hourPx));
+    }
+    this.ghostEl.style.width = `${Math.round(width)}px`;
+    this.ghostEl.style.height = `${Math.round(height)}px`;
+    this.ghostEl.style.transform = `translate3d(${Math.round(this.moveX - width / 2)}px, ${Math.round(this.moveY - Math.min(18, height / 2))}px, 0)`;
+    if (this.labelEl) this.labelEl.textContent = drop ? this.config.formatLabel(drop.from, drop.to) : '';
   }
 
   private computeDrop(): DropResult | null {

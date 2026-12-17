@@ -134,7 +134,7 @@ export function DayColumn({
             selected={isSelected(block.item.id, block.item.type, selection)}
             elapsedByTask={elapsedByTask}
             onOpenItem={onOpenItem}
-            dragging={dragSession?.kind === 'block' && dragSession.itemId === block.item.id}
+            dragOrigin={dragSession?.kind === 'block' && dragSession.itemId === block.item.id}
           />
         ),
       )}
@@ -182,11 +182,11 @@ interface BlockSlotProps {
   ctx: CalendarContext;
   selected: boolean;
   elapsedByTask: Map<string, number>;
-  dragging: boolean;
+  dragOrigin: boolean;
   onOpenItem: (type: 'task' | 'event', id: string) => void;
 }
 
-function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }: BlockSlotProps) {
+function BlockSlot({ block, ctx, selected, elapsedByTask, dragOrigin, onOpenItem }: BlockSlotProps) {
   const item = toDragItem(block);
   const dropFor = useDropHandler(ctx.tz, ctx.hour12);
   const formatLabel = useDragLabelFormatter(ctx.tz, ctx.hour12);
@@ -235,7 +235,7 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
       tz={ctx.tz}
       hour12={ctx.hour12}
       selected={selected}
-      dragging={dragging}
+      dragOrigin={dragOrigin}
       elapsedMin={elapsedMin}
       callbacks={callbacks}
     />

@@ -31,6 +31,26 @@
   border-bottom: 0;
   border-right: 0;
   background: none;
+  padding: 4px 0;
+  height: 46px;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.cal .cal__weekday {
+  line-height: 12px;
+  flex: none;
+}
+
+.cal .cal__date {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  line-height: 1;
+}
+
+.cal-month .month__date .num {
+  flex: none;
 }
 
 .cal button.mchip,
@@ -59,6 +79,16 @@
 .cal button.blk {
   text-align: left;
   color: var(--c-ink);
+}
+
+/* Checkbox on a block: clickable quick-complete affordance. */
+.blk__check {
+  cursor: pointer;
+}
+.blk__check:hover {
+  border-color: var(--c);
+  background: var(--surface);
+  transform: scale(1.08);
 }
 
 /* ---- day view: taller hours + split with the summary rail ---- */
@@ -381,9 +411,14 @@
   background: var(--surface);
   box-shadow: var(--sh-2);
 }
-.cal-more--pop {
-  position: fixed;
-  z-index: 60;
+/* Inside the shared Popover surface, keep only the list layout. */
+.popover > .cal-more {
+  width: 280px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 .cal-more__row {
   display: flex;
@@ -421,6 +456,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- agenda empty state + full-width rows ---- */
+.cal-agenda-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 32px 16px;
+}
+button.agenda__row {
+  width: 100%;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  grid-template-columns: 104px 3px 24px minmax(0, 1fr) auto auto;
+}
+button.agenda__row:hover {
+  background: var(--surface-2);
+}
+button.agenda__row .agenda__time {
+  white-space: nowrap;
+}
+button.agenda__row .agenda__title-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 /* ---- agenda extras ---- */
 .cal-check {
   display: flex;
@@ -432,6 +500,11 @@
   border-radius: 3px;
   background: color-mix(in oklab, var(--surface) 82%, transparent);
   color: #fff;
+  cursor: pointer;
+}
+.cal-check:hover {
+  border-color: var(--c);
+  background: var(--surface);
 }
 .agenda__row--done .cal-check {
   background: var(--c);
@@ -488,3 +561,27 @@
   pointer-events: none;
 }
 .cal-empty-wrap .card { width: 380px; pointer-events: auto; }
+
+/* ---- drag ghost: fixed portal copy that follows the pointer ---- */
+.cal-drag-ghost {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: auto !important;
+  margin: 0;
+  width: 180px;
+  z-index: 95;
+  pointer-events: none;
+  overflow: visible;
+  box-shadow: var(--sh-3);
+  opacity: 0.94;
+  transition: none;
+}
+.cal-drag-ghost .blk__drag-label:empty {
+  display: none;
+}
+/* Stationary block at the drag origin dims over the dashed placeholder
+   while the portal ghost does the moving. */
+.cal-blk--drag-origin {
+  opacity: 0.25 !important;
+}
