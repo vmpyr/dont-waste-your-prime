@@ -8,7 +8,8 @@ import {
 } from '@prime/contracts';
 import { sql, type InsertObject, type Selectable } from 'kysely';
 import type { Database, RoutinesTable } from '../db/schema.ts';
-import { newRowId, nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
+import { escapeLike } from '../db/dialect.ts';
+import { newRowId, nowMs, parseJson, parseJsonLenient, serializeJson, type ScopedCtx } from './mappers.ts';
 
 export interface RoutineDomain {
   id: string;
@@ -81,7 +82,7 @@ function routineRow(r: Selectable<RoutinesTable>): RoutineDomain {
     projectId: r.project_id,
     title: r.title,
     mode: r.mode,
-    schedule: parseJson(r.schedule, ScheduleSegmentSchema.array()),
+    schedule: parseJsonLenient(r.schedule, ScheduleSegmentSchema.array(), `routine:${r.id}`) ?? [],
     estimateMin: r.estimate_min,
     priority: r.priority,
     remindersMode: r.reminders_mode,
@@ -167,7 +168,7 @@ export function routinesRepo(ctx: ScopedCtx): RoutinesRepo {
         .selectAll()
         .where('user_id', '=', userId)
         .where('deleted_at', 'is', null)
-        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .where(sql<boolean>`lower(title) like lower(${`%${escapeLike(q)}%`}) escape '\\'`)
         .orderBy('title', 'asc')
         .limit(limit)
         .execute();

@@ -40,30 +40,47 @@ async function hasUserData(ctx: ServiceCtx): Promise<boolean> {
 }
 
 /** `POST /import/json` — merge (409 if data exists) or replace into the account. */
-export async function importJson(ctx: ServiceCtx, data: ExportData, mode: 'merge' | 'replace'): Promise<ImportCounts> {
+export async function importJson(
+  ctx: ServiceCtx,
+  data: ExportData,
+  mode: 'merge' | 'replace',
+): Promise<ImportCounts> {
   const parsed = ExportDataSchema.parse(data);
   if (mode === 'replace') {
-    await ctx.db.transaction().execute(async (trx) => {
+    const imported = await ctx.db.transaction().execute(async (trx) => {
       const scoped = { db: trx, userId: ctx.userId };
       await dataioRepo(scoped).wipeUserData();
-      await insertAll(scoped, parsed);
+      return insertAll(scoped, parsed);
     });
-    return counts(parsed);
+    return imported;
   }
   if (await hasUserData(ctx)) {
-    throw new ApiError('conflict', 'Account already has data — import with ?mode=replace to wipe it first');
+    throw new ApiError(
+      'conflict',
+      'Account already has data — import with ?mode=replace to wipe it first',
+    );
   }
-  await ctx.db.transaction().execute(async (trx) => {
-    await insertAll({ db: trx, userId: ctx.userId }, parsed);
+  const imported = await ctx.db.transaction().execute(async (trx) => {
+    return insertAll({ db: trx, userId: ctx.userId }, parsed);
   });
-  return counts(parsed);
+  return imported;
+}
+
+interface InsertCounts {
+  spaces: number;
+  projects: number;
+  tasks: number;
+  events: number;
+  routines: number;
+  blocks: number;
 }
 
 async function insertAll(
   scoped: { db: Parameters<typeof dataioRepo>[0]['db']; userId: string },
   data: ExportData,
-): Promise<void> {
+): Promise<InsertCounts> {
   const repo = dataioRepo(scoped);
+  const inserted = { spaces: 0, projects: 0, tasks: 0, events: 0, routines: 0, blocks: 0 };
 
   const spaceIds = new Map<string, string>();
   for (const s of data.spaces) spaceIds.set(s.id, newId());
@@ -84,7 +101,10 @@ async function insertAll(
   const reportIds = new Map<string, string>();
   for (const r of data.weeklyReports) reportIds.set(r.id, newId());
 
-  const map = (m: Map<string, string>, id: string | null): string | null => (id == null ? null : (m.get(id) ?? id));
+  // References only remap when the target id was created in THIS import; a
+  // foreign/missing id maps to null so cross-tenant FKs can never be written.
+  const map = (m: Map<string, string>, id: string | null): string | null =>
+    id == null ? null : (m.get(id) ?? null);
 
   for (const s of data.spaces) {
     await repo.insertSpace({
@@ -101,11 +121,14 @@ async function insertAll(
       updatedAt: s.updatedAt,
       version: s.version,
     });
+    inserted.spaces++;
   }
   for (const p of data.projects) {
+    const spaceId = map(spaceIds, p.spaceId);
+    if (spaceId == null) continue;
     await repo.insertProject({
       id: projectIds.get(p.id) ?? newId(),
-      spaceId: map(spaceIds, p.spaceId) ?? '',
+      spaceId,
       name: p.name,
       color: p.color,
       visible: p.visible,
@@ -116,11 +139,14 @@ async function insertAll(
       updatedAt: p.updatedAt,
       version: p.version,
     });
+    inserted.projects++;
   }
   for (const r of data.routines) {
+    const spaceId = map(spaceIds, r.spaceId);
+    if (spaceId == null) continue;
     await repo.insertRoutine({
       id: routineIds.get(r.id) ?? newId(),
-      spaceId: map(spaceIds, r.spaceId) ?? '',
+      spaceId,
       projectId: map(projectIds, r.projectId),
       title: r.title,
       mode: r.mode,
@@ -135,11 +161,14 @@ async function insertAll(
       updatedAt: r.updatedAt,
       version: r.version,
     });
+    inserted.routines++;
   }
   for (const t of data.tasks) {
+    const spaceId = map(spaceIds, t.spaceId);
+    if (spaceId == null) continue;
     const row: TaskRowInsert = {
       id: taskIds.get(t.id) ?? newId(),
-      spaceId: map(spaceIds, t.spaceId) ?? '',
+      spaceId,
       projectId: map(projectIds, t.projectId),
       title: t.title,
       notesMd: t.notesMd,
@@ -170,20 +199,25 @@ async function insertAll(
       version: t.version,
     };
     await repo.insertTask(row);
+    inserted.tasks++;
   }
   for (const a of data.taskActivity) {
+    const taskId = map(taskIds, a.taskId);
+    if (taskId == null) continue;
     await repo.insertActivity({
       id: activityIds.get(a.id) ?? newId(),
-      taskId: map(taskIds, a.taskId) ?? '',
+      taskId,
       at: a.at,
       kind: a.kind,
       data: a.data,
     });
   }
   for (const te of data.timeEntries) {
+    const taskId = map(taskIds, te.taskId);
+    if (taskId == null) continue;
     await repo.insertTimeEntry({
       id: timeEntryIds.get(te.id) ?? newId(),
-      taskId: map(taskIds, te.taskId) ?? '',
+      taskId,
       startAt: te.startAt,
       endAt: te.endAt,
       source: te.source,
@@ -193,10 +227,12 @@ async function insertAll(
     });
   }
   for (const e of data.events) {
+    const spaceId = map(spaceIds, e.spaceId);
+    if (spaceId == null) continue;
     const id = eventIds.get(e.id) ?? newId();
     await repo.insertEvent({
       id,
-      spaceId: map(spaceIds, e.spaceId) ?? '',
+      spaceId,
       projectId: map(projectIds, e.projectId),
       title: e.title,
       notesMd: e.notesMd,
@@ -230,6 +266,7 @@ async function insertAll(
         patch: o.patch as Record<string, unknown>,
       });
     }
+    inserted.events++;
   }
   for (const b of data.blocks) {
     await repo.insertBlock({
@@ -247,8 +284,11 @@ async function insertAll(
       updatedAt: b.updatedAt,
       version: b.version,
     });
+    inserted.blocks++;
   }
   for (const r of data.weeklyReports) {
+    const remapped = remapReportData(r.data, spaceIds, projectIds, taskIds, routineIds);
+    if (remapped == null) continue;
     await repo.insertWeeklyReport({
       id: reportIds.get(r.id) ?? newId(),
       weekStart: r.weekStart,
@@ -257,40 +297,68 @@ async function insertAll(
       partial: r.partial,
       generatedAt: r.generatedAt,
       stale: r.stale,
-      data: remapReportData(r.data, spaceIds, projectIds, taskIds, routineIds),
+      data: remapped,
       createdAt: r.generatedAt,
       updatedAt: r.generatedAt,
       version: 1,
     });
   }
+  return inserted;
 }
 
-/** Remap snapshot ids inside a report blob to the freshly imported ids. */
+/** Remap snapshot ids inside a report blob to the freshly imported ids; null
+ * when any reference points outside the import (row is dropped). */
 function remapReportData(
   data: WeeklyReportData,
   spaceIds: Map<string, string>,
   projectIds: Map<string, string>,
   taskIds: Map<string, string>,
   routineIds: Map<string, string>,
-): WeeklyReportData {
-  const m = (map: Map<string, string>, id: string): string => map.get(id) ?? id;
+): WeeklyReportData | null {
+  const m = (map: Map<string, string>, id: string): string | null => map.get(id) ?? null;
+  const bySpace: WeeklyReportData['bySpace'] = [];
+  for (const s of data.bySpace) {
+    const spaceId = m(spaceIds, s.spaceId);
+    if (spaceId == null) return null;
+    const projects = [];
+    for (const p of s.projects) {
+      const projectId = m(projectIds, p.projectId);
+      if (projectId == null) return null;
+      projects.push({ ...p, projectId });
+    }
+    bySpace.push({ ...s, spaceId, projects });
+  }
+  const topUnder = [];
+  for (const i of data.estimation.topUnder) {
+    const taskId = m(taskIds, i.taskId);
+    if (taskId == null) return null;
+    topUnder.push({ ...i, taskId });
+  }
+  const topOver = [];
+  for (const i of data.estimation.topOver) {
+    const taskId = m(taskIds, i.taskId);
+    if (taskId == null) return null;
+    topOver.push({ ...i, taskId });
+  }
+  const routines = [];
+  for (const r of data.routines) {
+    const routineId = m(routineIds, r.routineId);
+    if (routineId == null) return null;
+    routines.push({ ...r, routineId });
+  }
+  const missedList = [];
+  for (const x of data.missedList) {
+    const taskId = m(taskIds, x.taskId);
+    if (taskId == null) return null;
+    const routineId = x.routineId == null ? null : m(routineIds, x.routineId);
+    if (x.routineId != null && routineId == null) return null;
+    missedList.push({ ...x, taskId, routineId });
+  }
   return {
     ...data,
-    bySpace: data.bySpace.map((s) => ({
-      ...s,
-      spaceId: m(spaceIds, s.spaceId),
-      projects: s.projects.map((p) => ({ ...p, projectId: m(projectIds, p.projectId) })),
-    })),
-    estimation: {
-      ...data.estimation,
-      topUnder: data.estimation.topUnder.map((i) => ({ ...i, taskId: m(taskIds, i.taskId) })),
-      topOver: data.estimation.topOver.map((i) => ({ ...i, taskId: m(taskIds, i.taskId) })),
-    },
-    routines: data.routines.map((r) => ({ ...r, routineId: m(routineIds, r.routineId) })),
-    missedList: data.missedList.map((x) => ({
-      ...x,
-      taskId: m(taskIds, x.taskId),
-      routineId: x.routineId == null ? null : m(routineIds, x.routineId),
-    })),
+    bySpace,
+    estimation: { ...data.estimation, topUnder, topOver },
+    routines,
+    missedList,
   };
 }

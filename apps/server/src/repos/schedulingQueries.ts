@@ -1,6 +1,6 @@
 import { ScheduleSegmentSchema, type ScheduleSegment } from '@prime/contracts';
 import type { ScopedCtx } from './mappers.ts';
-import { parseJson } from './mappers.ts';
+import { parseJsonLenient } from './mappers.ts';
 
 // Read-side queries the scheduling services need but the item repos don't
 // expose. Lives in repos/ because direct Kysely calls are only allowed there
@@ -120,7 +120,11 @@ export function schedulingQueries(ctx: ScopedCtx) {
         .where('archived_at', 'is', null)
         .where('deleted_at', 'is', null)
         .execute();
-      return rows.map((r) => ({ id: r.id, schedule: parseJson(r.schedule, ScheduleSegmentSchema.array()) }));
+      return rows.map((r) => ({
+        id: r.id,
+        schedule:
+          parseJsonLenient(r.schedule, ScheduleSegmentSchema.array(), `routine:${r.id}`) ?? [],
+      }));
     },
     /** Placed occurrences of a routine overlapping the range (minGap siblings). */
     scheduledByRoutine: async (routineId: string, range: Interval): Promise<Interval[]> => {

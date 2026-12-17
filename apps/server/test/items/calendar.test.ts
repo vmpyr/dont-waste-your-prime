@@ -144,4 +144,22 @@ describe('search', () => {
     const res = await api(app, s.cookie, 'GET', '/api/v1/search?q=milk');
     expect((res.body as { tasks: Array<{ title: string }> }).tasks.length).toBe(1);
   });
+
+  it('treats % and _ in the query literally (LIKE wildcards escaped)', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    await createTask(app, s.cookie, spaceId, { title: 'Task 100% done' });
+    await createTask(app, s.cookie, spaceId, { title: 'Task 100X done' });
+    await createTask(app, s.cookie, spaceId, { title: 'Task a_b done' });
+    const res = await api(app, s.cookie, 'GET', `/api/v1/search?q=${encodeURIComponent('100%')}`);
+    expect(res.status).toBe(200);
+    const tasks = (res.body as { tasks: Array<{ title: string }> }).tasks.map((t) => t.title);
+    expect(tasks).toContain('Task 100% done');
+    expect(tasks).not.toContain('Task 100X done');
+    const res2 = await api(app, s.cookie, 'GET', `/api/v1/search?q=${encodeURIComponent('a_b')}`);
+    const tasks2 = (res2.body as { tasks: Array<{ title: string }> }).tasks.map((t) => t.title);
+    expect(tasks2).toContain('Task a_b done');
+    expect(tasks2).not.toContain('Task 100% done');
+  });
 });

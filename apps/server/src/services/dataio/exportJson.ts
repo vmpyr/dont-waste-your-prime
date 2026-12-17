@@ -1,15 +1,17 @@
-import type {
-  ActivityKind,
-  BlockDTO,
-  EventDTO,
-  EventOverride,
-  ExportData,
-  ProjectDTO,
-  RoutineDTO,
-  SpaceDTO,
-  TaskActivityDTO,
-  TimeEntryDTO,
-  WeeklyReportDTO,
+import type { z } from 'zod';
+import {
+  ExportSettingsSchema,
+  ExportSpaceSchema,
+  type ActivityKind,
+  type BlockDTO,
+  type EventDTO,
+  type EventOverride,
+  type ExportData,
+  type ProjectDTO,
+  type RoutineDTO,
+  type TaskActivityDTO,
+  type TimeEntryDTO,
+  type WeeklyReportDTO,
 } from '@prime/contracts';
 import type { BlockDomain } from '../../repos/blocks.ts';
 import { dataioRepo } from '../../repos/dataio.ts';
@@ -43,7 +45,7 @@ export async function exportJson(ctx: ServiceCtx): Promise<ExportData> {
     autoSkipAfterMin: settings.autoSkipAfterMin,
   };
 
-  const spaces: SpaceDTO[] = spaceRows.map(({ space, projects }) => ({
+  const spaces: ExportData['spaces'] = spaceRows.map(({ space, projects }) => ({
     ...spaceDto(space),
     projects: projects.map(projectDto),
   }));
@@ -61,7 +63,8 @@ export async function exportJson(ctx: ServiceCtx): Promise<ExportData> {
     format: 'prime-export',
     version: 1,
     exportedAt: ctx.clock.now(),
-    settings,
+    // Re-validate through the export schemas so feed tokens never leak.
+    settings: ExportSettingsSchema.parse(settings),
     spaces,
     projects,
     tasks: tasks.map((t) => taskToDto(t, dtoCtx)),
@@ -75,7 +78,7 @@ export async function exportJson(ctx: ServiceCtx): Promise<ExportData> {
   };
 }
 
-function spaceDto(s: SpaceDomain): Omit<SpaceDTO, 'projects'> {
+function spaceDto(s: SpaceDomain): Omit<z.infer<typeof ExportSpaceSchema>, 'projects'> {
   return {
     id: s.id,
     kind: s.kind,
@@ -87,7 +90,6 @@ function spaceDto(s: SpaceDomain): Omit<SpaceDTO, 'projects'> {
     sortOrder: s.sortOrder,
     weeklyTargetMin: s.weeklyTargetMin,
     defaultReminders: s.defaultReminders,
-    icsToken: s.icsToken,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     version: s.version,

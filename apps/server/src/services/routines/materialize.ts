@@ -13,11 +13,15 @@ export interface MaterializeOpts {
   to?: LocalDate;
 }
 
+/** Per-routine, per-call occurrence budget (fixed rows + flexible slots). */
+export const MAX_MATERIALIZED_ROWS = 2000;
+
 /**
  * Ensure occurrence rows exist for a routine. Fixed: dates in
  * [today, min(max(today+56d, requested), today+400d)]. Flexible: current and
  * next period. Inserts are ON CONFLICT DO NOTHING; returns rows actually
- * created (for after-commit hooks).
+ * created (for after-commit hooks). At most `MAX_MATERIALIZED_ROWS` rows are
+ * created per call so a huge schedule cannot stall the event loop.
  */
 export async function materializeRoutine(
   ctx: ServiceCtx,
@@ -34,9 +38,12 @@ export async function materializeRoutine(
   const to: LocalDate = requested > maxTo ? maxTo : requested;
 
   const created: TaskDomain[] = [];
+  let budget = MAX_MATERIALIZED_ROWS;
   // Segments form a timeline: each governs [effectiveFrom, next effectiveFrom).
-  const segments = [...routine.schedule].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));
-  for (let i = 0; i < segments.length; i++) {
+  const segments = [...routine.schedule].sort((a, b) =>
+    a.effectiveFrom < b.effectiveFrom ? -1 : 1,
+  );
+  for (let i = 0; i < segments.length && budget > 0; i++) {
     const seg = segments[i];
     if (seg == null || seg.effectiveFrom > to) continue;
     const next = segments[i + 1];
@@ -52,7 +59,8 @@ export async function materializeRoutine(
           const existing = await r.tasks.findOccurrence(routine.id, date, slot);
           if (existing) continue;
           const start = toInstant(date, s.start, tz);
-          const end = s.end <= s.start ? toInstant(addDays(date, 1), s.end, tz) : toInstant(date, s.end, tz);
+          const end =
+            s.end <= s.start ? toInstant(addDays(date, 1), s.end, tz) : toInstant(date, s.end, tz);
           const row = await r.tasks.insertOccurrence({
             routineId: routine.id,
             title: routine.title,
@@ -71,11 +79,18 @@ export async function materializeRoutine(
             startAt: start,
             endAt: end,
           });
-          if (row) created.push(row);
+          if (row) {
+            created.push(row);
+            if (--budget <= 0) break;
+          }
         }
+        if (budget <= 0) break;
       }
     } else {
-      const periods = expandFlexiblePeriods(seg.rule, from, addDays(from, 400), weekStart).slice(0, 2);
+      const periods = expandFlexiblePeriods(seg.rule, from, addDays(from, 400), weekStart).slice(
+        0,
+        2,
+      );
       for (const p of periods) {
         if (p.from > segTo) continue;
         for (let slot = 0; slot < seg.rule.count; slot++) {
@@ -95,8 +110,12 @@ export async function materializeRoutine(
             periodKey: p.periodKey,
             occurrenceSlot: slot,
           });
-          if (row) created.push(row);
+          if (row) {
+            created.push(row);
+            if (--budget <= 0) break;
+          }
         }
+        if (budget <= 0) break;
       }
     }
   }
@@ -107,7 +126,10 @@ export async function materializeRoutine(
 }
 
 /** Materialize every active (non-archived) routine; returns all created rows. */
-export async function materializeAll(ctx: ServiceCtx, opts: MaterializeOpts = {}): Promise<TaskDomain[]> {
+export async function materializeAll(
+  ctx: ServiceCtx,
+  opts: MaterializeOpts = {},
+): Promise<TaskDomain[]> {
   const r = repos({ db: opts.trx ?? ctx.db, userId: ctx.userId });
   const routines = await r.routines.list();
   const created: TaskDomain[] = [];

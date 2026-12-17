@@ -32,12 +32,19 @@ async function seed(): Promise<void> {
 
   // A brand-new account (no data) for merge-import assertions.
   const pw = await hashPassword('prime-sample-pass');
-  const user = await systemRepos(t.deps.db).users.insert({ email: 'fresh@example.com', name: 'Fresh User', passwordHash: pw });
+  const user = await systemRepos(t.deps.db).users.insert({
+    email: 'fresh@example.com',
+    name: 'Fresh User',
+    passwordHash: pw,
+  });
   await repos({ db: t.db.db, userId: user.id }).settings.update(DEFAULT_SETTINGS);
   freshCookie = await login('fresh@example.com');
 }
 
-const auth = (cookie: string): Record<string, string> => ({ ...cookieHeaders(cookie), 'X-Prime-Client': 'web' });
+const auth = (cookie: string): Record<string, string> => ({
+  ...cookieHeaders(cookie),
+  'X-Prime-Client': 'web',
+});
 
 afterEach(async () => {
   await t?.close();
@@ -58,6 +65,32 @@ describe('GET /export', () => {
     expect(data.blocks).toHaveLength(2);
     expect(data.weeklyReports.length).toBeGreaterThanOrEqual(5);
     expect(data.settings.timezone).toBe('Europe/Berlin');
+  });
+
+  it('never includes ICS feed tokens or other secrets', async () => {
+    await seed();
+    // Give the account every real feed secret, then confirm none leak out.
+    const maya = await systemRepos(t.deps.db).users.findByEmail('maya@example.com');
+    await repos({ db: t.db.db, userId: maya?.id ?? '' }).settings.update({
+      ...(await repos({ db: t.db.db, userId: maya?.id ?? '' }).settings.get()),
+      icsAllToken: 'all-feed-token-xyz',
+    });
+    const spaces = await repos({ db: t.db.db, userId: maya?.id ?? '' }).spaces.list();
+    const first = spaces[0];
+    if (!first) throw new Error('seed has no spaces');
+    await repos({ db: t.db.db, userId: maya?.id ?? '' }).spaces.update(first.id, {
+      icsToken: 'space-feed-token-xyz',
+    });
+    const res = await jsonReq(app, '/api/v1/export', {}, auth(mayaCookie));
+    expect(res.status).toBe(200);
+    const text = JSON.stringify(res.body);
+    expect(text).not.toContain('icsAllToken');
+    expect(text).not.toContain('icsToken');
+    expect(text).not.toContain('all-feed-token-xyz');
+    expect(text).not.toContain('space-feed-token-xyz');
+    const data = res.body as ExportData;
+    expect(data.spaces.every((s) => !('icsToken' in s))).toBe(true);
+    expect('icsAllToken' in data.settings).toBe(false);
   });
 });
 
@@ -97,7 +130,7 @@ describe('POST /import/json', () => {
 
     // Ids were remapped: the fresh account's spaces differ from Maya's.
     const freshSpaces = await jsonReq(app, '/api/v1/spaces', {}, auth(freshCookie));
-    expect((freshSpaces.body as Array<{ id: string }>)).toHaveLength(5);
+    expect(freshSpaces.body as Array<{ id: string }>).toHaveLength(5);
     const mayaSpaces = await jsonReq(app, '/api/v1/spaces', {}, auth(mayaCookie));
     const freshIds = new Set((freshSpaces.body as Array<{ id: string }>).map((s) => s.id));
     const mayaIds = new Set((mayaSpaces.body as Array<{ id: string }>).map((s) => s.id));
@@ -127,6 +160,47 @@ describe('POST /import/json', () => {
 
     // Only one copy of each collection exists.
     const spaces = await jsonReq(app, '/api/v1/spaces', {}, auth(freshCookie));
-    expect((spaces.body as Array<{ id: string }>)).toHaveLength(5);
+    expect(spaces.body as Array<{ id: string }>).toHaveLength(5);
+  });
+
+  it('drops rows whose references point outside the import (no cross-tenant FKs)', async () => {
+    await seed();
+    // Maya's own data — but one task is rewired to a foreign space and one
+    // activity entry to a foreign task, plus a task pointing at Maya's space id
+    // verbatim (that id is remapped, never reused).
+    const exportRes = await jsonReq(app, '/api/v1/export', {}, auth(mayaCookie));
+    const data = exportRes.body as ExportData;
+    const foreign = '11111111-1111-7111-8111-111111111111';
+    const task = data.tasks[0];
+    if (task) task.spaceId = foreign;
+    data.taskActivity.push({
+      id: '22222222-2222-7222-8222-222222222222',
+      taskId: foreign,
+      at: Date.now(),
+      kind: 'created',
+      data: null,
+    });
+
+    const imported = await jsonReq(app, '/api/v1/import/json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth(freshCookie) },
+      body: JSON.stringify({ data }),
+    });
+    expect(imported.status).toBe(200);
+    const got = (imported.body as { imported: Record<string, number> }).imported;
+    expect(got.spaces).toBe(data.spaces.length);
+    expect(got.tasks).toBe(data.tasks.length - 1);
+
+    // No stored row may reference the foreign ids.
+    const freshUser = await systemRepos(t.deps.db).users.findByEmail('fresh@example.com');
+    const freshId = freshUser?.id ?? '';
+    const allTasks = await repos({ db: t.db.db, userId: freshId }).tasks.list();
+    expect(allTasks.some((x) => x.spaceId === foreign)).toBe(false);
+    const activity = await t.db.db
+      .selectFrom('task_activity')
+      .select('task_id')
+      .where('user_id', '=', freshId)
+      .execute();
+    expect(activity.some((a) => a.task_id === foreign)).toBe(false);
   });
 });

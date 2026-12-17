@@ -8,24 +8,43 @@ import { importIcsFeed, previewIcs } from '../../services/ics/import.ts';
 import { icsFeedQueries } from '../../repos/icsQueries.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
 
+/** Route-specific body cap for ICS uploads (the global JSON limit is 1 MB). */
+export const ICS_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
 /** `/api/v1/import/ics/*` — multipart preview + import into a space. */
 export function registerIcs(api: Hono, deps: Deps): void {
-  registerEndpoint(api, deps, importIcsPreviewEp, async (_ctx, _c, input) => {
+  registerEndpoint(api, deps, importIcsPreviewEp, async (ctx, _c, input) => {
     const body = input.body as { file?: File };
     const file = body.file;
     if (!file) throw new ApiError('validation', 'Missing file field');
+    if (file.size > ICS_UPLOAD_MAX_BYTES) {
+      throw new ApiError(
+        'validation',
+        `ICS file exceeds the ${ICS_UPLOAD_MAX_BYTES / 1024 / 1024} MB limit`,
+      );
+    }
     const text = await file.text();
     const preview = previewIcs(text);
-    return { fileId: storeIcsFile(text), count: preview.count, sample: preview.sample };
+    const fileId = storeIcsFile(text, ctx.userId);
+    if (fileId == null) {
+      throw new ApiError('rate_limited', 'Too many pending ICS imports; import or retry later');
+    }
+    return { fileId, count: preview.count, sample: preview.sample };
   });
 
-  registerEndpoint(api, deps, importIcsEp, async (ctx, _c, input) => {
-    const text = takeIcsFile(input.body.fileId);
-    if (text == null) throw new ApiError('validation', 'Uploaded file not found or expired');
-    return importIcsFeed(ctx, text, input.body.spaceId);
-  }, {
-    invalidate: ['calendar', 'event'],
-  });
+  registerEndpoint(
+    api,
+    deps,
+    importIcsEp,
+    async (ctx, _c, input) => {
+      const text = takeIcsFile(input.body.fileId, ctx.userId);
+      if (text == null) throw new ApiError('validation', 'Uploaded file not found or expired');
+      return importIcsFeed(ctx, text, input.body.spaceId);
+    },
+    {
+      invalidate: ['calendar', 'event'],
+    },
+  );
 }
 
 /**
@@ -43,7 +62,7 @@ export function registerIcsPublic(app: Hono, deps: Deps): void {
       return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
     }
     const ctx = makeServiceCtx(deps, identity.userId);
-    const ics = await renderIcsFeed(ctx);
+    const ics = await renderIcsFeed(ctx, { spaceId: identity.spaceId });
     return new Response(ics, {
       headers: {
         'Content-Type': 'text/calendar; charset=utf-8',

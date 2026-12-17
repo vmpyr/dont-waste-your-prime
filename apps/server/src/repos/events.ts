@@ -7,8 +7,9 @@ import {
   type ReminderRule,
 } from '@prime/contracts';
 import { sql, type InsertObject, type Selectable } from 'kysely';
-import type { Database, EventOverridesTable, EventsTable } from '../db/schema.ts';
-import { bi, newRowId, nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
+import type { Database, EventsTable, EventOverridesTable } from '../db/schema.ts';
+import { escapeLike } from '../db/dialect.ts';
+import { bi, newRowId, nowMs, parseJson, parseJsonLenient, serializeJson, type ScopedCtx } from './mappers.ts';
 
 export interface EventDomain {
   id: string;
@@ -112,7 +113,11 @@ export interface EventOverridesRepo {
   /** Overrides with key >= a date (moved to a split new series). */
   listForEventFrom(eventId: string, from: string): Promise<EventOverrideDomain[]>;
   upsert(data: EventOverrideInsert): Promise<EventOverrideDomain>;
-  update(eventId: string, occurrenceKey: string, patch: EventOverridePatchUpdate): Promise<EventOverrideDomain | null>;
+  update(
+    eventId: string,
+    occurrenceKey: string,
+    patch: EventOverridePatchUpdate,
+  ): Promise<EventOverrideDomain | null>;
   delete(eventId: string, occurrenceKey: string): Promise<void>;
 }
 
@@ -133,7 +138,9 @@ function eventRow(r: Selectable<EventsTable>): EventDomain {
     endLocal: r.end_local,
     startDate: r.start_date,
     endDate: r.end_date,
-    recurrence: r.recurrence ? parseJson(r.recurrence, RecurrenceRuleSchema) : null,
+    recurrence: r.recurrence
+      ? parseJsonLenient(r.recurrence, RecurrenceRuleSchema, `event:${r.id}`)
+      : null,
     sinceYear: r.since_year,
     sinceLabel: r.since_label,
     remindersMode: r.reminders_mode,
@@ -208,7 +215,8 @@ function eventPatchValues(patch: EventPatch): Record<string, unknown> {
   if (patch.endLocal !== undefined) set.end_local = patch.endLocal;
   if (patch.startDate !== undefined) set.start_date = patch.startDate;
   if (patch.endDate !== undefined) set.end_date = patch.endDate;
-  if (patch.recurrence !== undefined) set.recurrence = patch.recurrence ? serializeJson(patch.recurrence) : null;
+  if (patch.recurrence !== undefined)
+    set.recurrence = patch.recurrence ? serializeJson(patch.recurrence) : null;
   if (patch.sinceYear !== undefined) set.since_year = patch.sinceYear;
   if (patch.sinceLabel !== undefined) set.since_label = patch.sinceLabel;
   if (patch.remindersMode !== undefined) set.reminders_mode = patch.remindersMode;
@@ -274,9 +282,9 @@ export function eventsRepo(ctx: ScopedCtx): EventsRepo {
           .where('occurrence_key', '=', data.occurrenceKey)
           .returningAll()
           .executeTakeFirst();
-      if (!row) throw new Error('update event override failed');
-      return overrideRow(row);
-    }
+        if (!row) throw new Error('update event override failed');
+        return overrideRow(row);
+      }
       const row = await db
         .insertInto('event_overrides')
         .values({
@@ -367,14 +375,18 @@ export function eventsRepo(ctx: ScopedCtx): EventsRepo {
         .selectAll()
         .where('user_id', '=', userId)
         .where('deleted_at', 'is', null)
-        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .where(sql<boolean>`lower(title) like lower(${`%${escapeLike(q)}%`}) escape '\\'`)
         .orderBy('title', 'asc')
         .limit(limit)
         .execute();
       return rows.map(eventRow);
     },
     insert: async (data) => {
-      const row = await db.insertInto('events').values(eventValues(data, userId)).returningAll().executeTakeFirst();
+      const row = await db
+        .insertInto('events')
+        .values(eventValues(data, userId))
+        .returningAll()
+        .executeTakeFirst();
       if (!row) throw new Error('insert event failed');
       return eventRow(row);
     },

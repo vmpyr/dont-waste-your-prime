@@ -51,7 +51,10 @@ function mayaSettings(): UserSettings {
   };
 }
 
-function weeklyRule(slotsByWeekday: Record<number, Array<[string, string]>>, startsOn: LocalDate): RecurrenceRule {
+function weeklyRule(
+  slotsByWeekday: Record<number, Array<[string, string]>>,
+  startsOn: LocalDate,
+): RecurrenceRule {
   const rows = Object.entries(slotsByWeekday).map(([wd, slots]) => ({
     weekdays: [Number(wd) as 1 | 2 | 3 | 4 | 5 | 6 | 7],
     slots: slots.map(([start, end]) => ({ start, end })),
@@ -136,15 +139,30 @@ export async function runSampleSeed(deps: Deps, opts: { now?: string }): Promise
 
   const sys = systemRepos(deps.db);
   if (await sys.users.findByEmail(EMAIL_MAYA)) {
-    throw new Error(`Sample data already present (${EMAIL_MAYA} exists). Delete the DB or remove the user first.`);
+    throw new Error(
+      `Sample data already present (${EMAIL_MAYA} exists). Delete the DB or remove the user first.`,
+    );
   }
   if (await sys.users.findByEmail(EMAIL_SAM)) {
-    throw new Error(`Sample data already present (${EMAIL_SAM} exists). Delete the DB or remove the user first.`);
+    throw new Error(
+      `Sample data already present (${EMAIL_SAM} exists). Delete the DB or remove the user first.`,
+    );
   }
 
   const passwordHash = await hashPassword(PASS);
-  const maya = await sys.users.insert({ email: EMAIL_MAYA, name: 'Maya Chen', passwordHash, avatarColor: 'indigo' });
-  const sam = await sys.users.insert({ email: EMAIL_SAM, name: 'Sam Ortiz', passwordHash, role: 'admin', avatarColor: 'teal' });
+  const maya = await sys.users.insert({
+    email: EMAIL_MAYA,
+    name: 'Maya Chen',
+    passwordHash,
+    avatarColor: 'indigo',
+  });
+  const sam = await sys.users.insert({
+    email: EMAIL_SAM,
+    name: 'Sam Ortiz',
+    passwordHash,
+    role: 'admin',
+    avatarColor: 'teal',
+  });
 
   const mayaId = maya.id;
   const samId = sam.id;
@@ -169,14 +187,31 @@ export async function runSampleSeed(deps: Deps, opts: { now?: string }): Promise
 }
 
 /** All of Maya's spaces/projects/routines/tasks/events/blocks + past reports. */
-async function seedMayaData(
-  r: ReturnType<typeof repos>,
-  now: number,
-): Promise<void> {
+async function seedMayaData(r: ReturnType<typeof repos>, now: number): Promise<void> {
   // ---- spaces & projects ----
-  const exam = await r.spaces.insert({ kind: 'goal', name: 'Competitive Exam', color: 'indigo', icon: 'target', sortOrder: 0, weeklyTargetMin: 1200 });
-  const fitness = await r.spaces.insert({ kind: 'goal', name: 'Fitness', color: 'green', icon: 'dumbbell', sortOrder: 1, weeklyTargetMin: 240 });
-  const personal = await r.spaces.insert({ kind: 'calendar', name: 'Personal', color: 'blue', icon: 'home', sortOrder: 2 });
+  const exam = await r.spaces.insert({
+    kind: 'goal',
+    name: 'Competitive Exam',
+    color: 'indigo',
+    icon: 'target',
+    sortOrder: 0,
+    weeklyTargetMin: 1200,
+  });
+  const fitness = await r.spaces.insert({
+    kind: 'goal',
+    name: 'Fitness',
+    color: 'green',
+    icon: 'dumbbell',
+    sortOrder: 1,
+    weeklyTargetMin: 240,
+  });
+  const personal = await r.spaces.insert({
+    kind: 'calendar',
+    name: 'Personal',
+    color: 'blue',
+    icon: 'home',
+    sortOrder: 2,
+  });
   const birthdays = await r.spaces.insert({
     kind: 'calendar',
     name: 'Birthdays',
@@ -188,18 +223,40 @@ async function seedMayaData(
       { id: newId(), anchor: 'start', offsetMin: 60, channels: 'all', allowAtNight: false },
     ],
   });
-  const holidays = await r.spaces.insert({ kind: 'calendar', name: 'Holidays', color: 'amber', icon: 'flag', visible: false, sortOrder: 4 });
+  const holidays = await r.spaces.insert({
+    kind: 'calendar',
+    name: 'Holidays',
+    color: 'amber',
+    icon: 'flag',
+    visible: false,
+    sortOrder: 4,
+  });
 
-  const math = await r.spaces.projects().insert({ spaceId: exam.id, name: 'Math', color: 'orange', sortOrder: 0 });
-  const physics = await r.spaces.projects().insert({ spaceId: exam.id, name: 'Physics', color: 'teal', sortOrder: 1 });
-  const chemistry = await r.spaces.projects().insert({ spaceId: exam.id, name: 'Chemistry', color: 'pink', sortOrder: 2 });
+  const math = await r.spaces
+    .projects()
+    .insert({ spaceId: exam.id, name: 'Math', color: 'orange', sortOrder: 0 });
+  const physics = await r.spaces
+    .projects()
+    .insert({ spaceId: exam.id, name: 'Physics', color: 'teal', sortOrder: 1 });
+  const chemistry = await r.spaces
+    .projects()
+    .insert({ spaceId: exam.id, name: 'Chemistry', color: 'pink', sortOrder: 2 });
 
   // ---- routines ----
   const morningRun = await r.routines.insert({
     spaceId: fitness.id,
     title: 'Morning run',
     mode: 'fixed',
-    schedule: [{ effectiveFrom: '2026-11-01', mode: 'fixed', rule: weeklyRule({ 1: [['07:15', '07:45']], 3: [['07:15', '07:45']], 5: [['07:15', '07:45']] }, '2026-11-01') }],
+    schedule: [
+      {
+        effectiveFrom: '2026-11-01',
+        mode: 'fixed',
+        rule: weeklyRule(
+          { 1: [['07:15', '07:45']], 3: [['07:15', '07:45']], 5: [['07:15', '07:45']] },
+          '2026-11-01',
+        ),
+      },
+    ],
     estimateMin: 30,
   });
   const mathPractice = await r.routines.insert({
@@ -211,7 +268,17 @@ async function seedMayaData(
       {
         effectiveFrom: '2026-11-16',
         mode: 'fixed',
-        rule: weeklyRule({ 1: [['14:00', '15:00']], 2: [['14:00', '15:00']], 3: [['16:00', '17:00'], ['22:00', '23:00']] }, '2026-11-16'),
+        rule: weeklyRule(
+          {
+            1: [['14:00', '15:00']],
+            2: [['14:00', '15:00']],
+            3: [
+              ['16:00', '17:00'],
+              ['22:00', '23:00'],
+            ],
+          },
+          '2026-11-16',
+        ),
       },
     ],
     noteTemplate: [
@@ -233,7 +300,13 @@ async function seedMayaData(
     spaceId: personal.id,
     title: 'Weekly review',
     mode: 'fixed',
-    schedule: [{ effectiveFrom: '2026-11-01', mode: 'fixed', rule: weeklyRule({ 7: [['18:00', '18:30']] }, '2026-11-01') }],
+    schedule: [
+      {
+        effectiveFrom: '2026-11-01',
+        mode: 'fixed',
+        rule: weeklyRule({ 7: [['18:00', '18:30']] }, '2026-11-01'),
+      },
+    ],
     estimateMin: 30,
   });
 
@@ -242,7 +315,18 @@ async function seedMayaData(
   // ---- routine occurrence history (fixed) + golden week (Dec 7–13) ----
   // Morning run: Mon/Wed/Fri from Nov 23; Dec 16 (Wed) is missed (scheduled).
   const runDays: Array<[string, string]> = [];
-  for (const d of ['2026-11-23', '2026-11-25', '2026-11-27', '2026-11-30', '2026-12-02', '2026-12-04', '2026-12-07', '2026-12-09', '2026-12-11', '2026-12-14']) {
+  for (const d of [
+    '2026-11-23',
+    '2026-11-25',
+    '2026-11-27',
+    '2026-11-30',
+    '2026-12-02',
+    '2026-12-04',
+    '2026-12-07',
+    '2026-12-09',
+    '2026-12-11',
+    '2026-12-14',
+  ]) {
     runDays.push([d, 'done']);
   }
   runDays.push(['2026-12-16', 'scheduled'], ['2026-12-18', 'scheduled']);
@@ -275,7 +359,12 @@ async function seedMayaData(
     ['2026-12-09', 'done', '22:00'],
   ];
   for (const [d, status, time] of mathHist) {
-    const tvals = d === '2026-12-07' ? { ch: '4.2', pb: 12, df: 4 } : d === '2026-12-08' ? { ch: '4.2', pb: 15, df: 3 } : {};
+    const tvals =
+      d === '2026-12-07'
+        ? { ch: '4.2', pb: 12, df: 4 }
+        : d === '2026-12-08'
+          ? { ch: '4.2', pb: 15, df: 3 }
+          : {};
     await insertTask({
       spaceId: exam.id,
       projectId: math.id,
@@ -288,7 +377,12 @@ async function seedMayaData(
       occurrenceSlot: d === '2026-12-09' && time === '22:00' ? 1 : 0,
       status,
       templateValues: tvals,
-      ...(status === 'done' ? { finishedAt: at(d, time) + 3600000, actualDurationMin: status === 'done' && d === '2026-12-08' ? 45 : 60 } : {}),
+      ...(status === 'done'
+        ? {
+            finishedAt: at(d, time) + 3600000,
+            actualDurationMin: status === 'done' && d === '2026-12-08' ? 45 : 60,
+          }
+        : {}),
     });
   }
 
@@ -376,30 +470,212 @@ async function seedMayaData(
   }
 
   // ---- golden week (Dec 7–13) standalone tasks — matches core golden fixture ----
-  await insertTask({ spaceId: exam.id, projectId: chemistry.id, title: 'Read organic chem notes', estimateMin: 60, startAt: at('2026-12-07', '10:00'), endAt: at('2026-12-07', '11:00'), status: 'done', finishedAt: at('2026-12-07', '11:20'), actualDurationMin: 75, reflectionReason: 'underestimated' });
-  await insertTask({ spaceId: exam.id, projectId: physics.id, title: 'Physics quick', estimateMin: 60, startAt: at('2026-12-08', '09:00'), endAt: at('2026-12-08', '10:00'), status: 'done', finishedAt: at('2026-12-08', '10:00'), actualDurationMin: 25 });
-  await insertTask({ spaceId: exam.id, projectId: chemistry.id, title: 'Chemistry drill', estimateMin: 60, startAt: at('2026-12-09', '11:00'), endAt: at('2026-12-09', '12:00'), status: 'done', finishedAt: at('2026-12-09', '12:00'), actualDurationMin: 130 });
-  await insertTask({ spaceId: fitness.id, title: 'Gym legs', estimateMin: 60, startAt: at('2026-12-10', '18:00'), endAt: at('2026-12-10', '19:00'), status: 'done', finishedAt: at('2026-12-10', '19:00'), actualDurationMin: 60 });
-  await insertTask({ spaceId: personal.id, title: 'Grocery run', estimateMin: 45, startAt: at('2026-12-11', '18:30'), endAt: at('2026-12-11', '19:15'), status: 'done', finishedAt: at('2026-12-11', '19:15'), actualDurationMin: 50 });
-  await insertTask({ spaceId: exam.id, title: 'Mock test', estimateMin: 180, startAt: at('2026-12-12', '09:00'), endAt: at('2026-12-12', '12:00'), status: 'done', finishedAt: at('2026-12-12', '12:00'), actualDurationMin: 180 });
-  await insertTask({ spaceId: exam.id, title: 'Email professor', estimateMin: 30, startAt: at('2026-12-07', '11:00'), endAt: at('2026-12-07', '11:30'), status: 'skipped', reflectionReason: 'deprioritized' });
-  await insertTask({ spaceId: personal.id, title: 'Cancel subscription', estimateMin: 30, startAt: at('2026-12-09', '09:00'), endAt: at('2026-12-09', '09:30'), status: 'skipped', reflectionReason: 'not_needed' });
-  await insertTask({ spaceId: personal.id, title: 'Call bank', estimateMin: 30, startAt: at('2026-12-09', '11:00'), endAt: at('2026-12-09', '11:30'), status: 'scheduled' });
-  await insertTask({ spaceId: exam.id, title: 'Submit scholarship', estimateMin: 30, deadlineAt: at('2026-12-08', '23:59'), status: 'unscheduled' });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: chemistry.id,
+    title: 'Read organic chem notes',
+    estimateMin: 60,
+    startAt: at('2026-12-07', '10:00'),
+    endAt: at('2026-12-07', '11:00'),
+    status: 'done',
+    finishedAt: at('2026-12-07', '11:20'),
+    actualDurationMin: 75,
+    reflectionReason: 'underestimated',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: physics.id,
+    title: 'Physics quick',
+    estimateMin: 60,
+    startAt: at('2026-12-08', '09:00'),
+    endAt: at('2026-12-08', '10:00'),
+    status: 'done',
+    finishedAt: at('2026-12-08', '10:00'),
+    actualDurationMin: 25,
+  });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: chemistry.id,
+    title: 'Chemistry drill',
+    estimateMin: 60,
+    startAt: at('2026-12-09', '11:00'),
+    endAt: at('2026-12-09', '12:00'),
+    status: 'done',
+    finishedAt: at('2026-12-09', '12:00'),
+    actualDurationMin: 130,
+  });
+  await insertTask({
+    spaceId: fitness.id,
+    title: 'Gym legs',
+    estimateMin: 60,
+    startAt: at('2026-12-10', '18:00'),
+    endAt: at('2026-12-10', '19:00'),
+    status: 'done',
+    finishedAt: at('2026-12-10', '19:00'),
+    actualDurationMin: 60,
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Grocery run',
+    estimateMin: 45,
+    startAt: at('2026-12-11', '18:30'),
+    endAt: at('2026-12-11', '19:15'),
+    status: 'done',
+    finishedAt: at('2026-12-11', '19:15'),
+    actualDurationMin: 50,
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Mock test',
+    estimateMin: 180,
+    startAt: at('2026-12-12', '09:00'),
+    endAt: at('2026-12-12', '12:00'),
+    status: 'done',
+    finishedAt: at('2026-12-12', '12:00'),
+    actualDurationMin: 180,
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Email professor',
+    estimateMin: 30,
+    startAt: at('2026-12-07', '11:00'),
+    endAt: at('2026-12-07', '11:30'),
+    status: 'skipped',
+    reflectionReason: 'deprioritized',
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Cancel subscription',
+    estimateMin: 30,
+    startAt: at('2026-12-09', '09:00'),
+    endAt: at('2026-12-09', '09:30'),
+    status: 'skipped',
+    reflectionReason: 'not_needed',
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Call bank',
+    estimateMin: 30,
+    startAt: at('2026-12-09', '11:00'),
+    endAt: at('2026-12-09', '11:30'),
+    status: 'scheduled',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Submit scholarship',
+    estimateMin: 30,
+    deadlineAt: at('2026-12-08', '23:59'),
+    status: 'unscheduled',
+  });
 
   // ---- current week (Dec 14–20) tasks ----
-  await insertTask({ spaceId: exam.id, projectId: physics.id, title: 'Revise thermodynamics formulas', estimateMin: 60, startAt: at('2026-12-16', '14:30'), endAt: at('2026-12-16', '15:30'), status: 'in_progress', actualStartAt: at('2026-12-16', '14:31') });
-  await insertTask({ spaceId: exam.id, projectId: chemistry.id, title: 'Read organic chem notes', estimateMin: 60, startAt: at('2026-12-16', '10:00'), endAt: at('2026-12-16', '11:00'), status: 'done', actualStartAt: at('2026-12-16', '10:05'), finishedAt: at('2026-12-16', '11:20'), actualDurationMin: 75, reflectionReason: 'underestimated' });
-  await insertTask({ spaceId: exam.id, projectId: physics.id, title: 'Physics HW — Ch. 7 problems', estimateMin: 120, priority: 1, deadlineAt: at('2026-12-18', '23:59'), status: 'unscheduled' });
-  await insertTask({ spaceId: personal.id, title: 'Renew passport', estimateMin: 30, priority: 2, deadlineAt: at('2026-12-22', '23:59'), status: 'unscheduled' });
-  await insertTask({ spaceId: fitness.id, title: 'Buy running shoes', estimateMin: 45, priority: 4, status: 'unscheduled' });
-  await insertTask({ spaceId: personal.id, title: 'Call bank about card', estimateMin: 15, priority: 3, startAt: at('2026-12-15', '11:00'), endAt: at('2026-12-15', '11:15'), status: 'scheduled' });
-  await insertTask({ spaceId: exam.id, title: 'Submit scholarship form', estimateMin: 30, priority: 1, deadlineAt: at('2026-12-15', '23:59'), status: 'unscheduled' });
-  await insertTask({ spaceId: personal.id, title: 'Grocery run', estimateMin: 45, startAt: at('2026-12-16', '18:30'), endAt: at('2026-12-16', '19:15'), status: 'scheduled' });
-  await insertTask({ spaceId: fitness.id, title: 'Gym — legs', estimateMin: 60, startAt: at('2026-12-17', '18:00'), endAt: at('2026-12-17', '19:00'), status: 'scheduled' });
-  await insertTask({ spaceId: exam.id, title: 'Mock test #4', estimateMin: 180, priority: 1, startAt: at('2026-12-19', '09:00'), endAt: at('2026-12-19', '12:00'), status: 'scheduled' });
-  await insertTask({ spaceId: exam.id, title: 'Email professor re: syllabus', estimateMin: 30, startAt: at('2026-12-14', '11:00'), endAt: at('2026-12-14', '11:30'), status: 'skipped', reflectionReason: 'deprioritized' });
-  await insertTask({ spaceId: exam.id, projectId: math.id, title: 'Integration by parts drills', estimateMin: 90, startAt: at('2026-12-17', '09:00'), endAt: at('2026-12-17', '10:30'), status: 'scheduled' });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: physics.id,
+    title: 'Revise thermodynamics formulas',
+    estimateMin: 60,
+    startAt: at('2026-12-16', '14:30'),
+    endAt: at('2026-12-16', '15:30'),
+    status: 'in_progress',
+    actualStartAt: at('2026-12-16', '14:31'),
+  });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: chemistry.id,
+    title: 'Read organic chem notes',
+    estimateMin: 60,
+    startAt: at('2026-12-16', '10:00'),
+    endAt: at('2026-12-16', '11:00'),
+    status: 'done',
+    actualStartAt: at('2026-12-16', '10:05'),
+    finishedAt: at('2026-12-16', '11:20'),
+    actualDurationMin: 75,
+    reflectionReason: 'underestimated',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: physics.id,
+    title: 'Physics HW — Ch. 7 problems',
+    estimateMin: 120,
+    priority: 1,
+    deadlineAt: at('2026-12-18', '23:59'),
+    status: 'unscheduled',
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Renew passport',
+    estimateMin: 30,
+    priority: 2,
+    deadlineAt: at('2026-12-22', '23:59'),
+    status: 'unscheduled',
+  });
+  await insertTask({
+    spaceId: fitness.id,
+    title: 'Buy running shoes',
+    estimateMin: 45,
+    priority: 4,
+    status: 'unscheduled',
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Call bank about card',
+    estimateMin: 15,
+    priority: 3,
+    startAt: at('2026-12-15', '11:00'),
+    endAt: at('2026-12-15', '11:15'),
+    status: 'scheduled',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Submit scholarship form',
+    estimateMin: 30,
+    priority: 1,
+    deadlineAt: at('2026-12-15', '23:59'),
+    status: 'unscheduled',
+  });
+  await insertTask({
+    spaceId: personal.id,
+    title: 'Grocery run',
+    estimateMin: 45,
+    startAt: at('2026-12-16', '18:30'),
+    endAt: at('2026-12-16', '19:15'),
+    status: 'scheduled',
+  });
+  await insertTask({
+    spaceId: fitness.id,
+    title: 'Gym — legs',
+    estimateMin: 60,
+    startAt: at('2026-12-17', '18:00'),
+    endAt: at('2026-12-17', '19:00'),
+    status: 'scheduled',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Mock test #4',
+    estimateMin: 180,
+    priority: 1,
+    startAt: at('2026-12-19', '09:00'),
+    endAt: at('2026-12-19', '12:00'),
+    status: 'scheduled',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    title: 'Email professor re: syllabus',
+    estimateMin: 30,
+    startAt: at('2026-12-14', '11:00'),
+    endAt: at('2026-12-14', '11:30'),
+    status: 'skipped',
+    reflectionReason: 'deprioritized',
+  });
+  await insertTask({
+    spaceId: exam.id,
+    projectId: math.id,
+    title: 'Integration by parts drills',
+    estimateMin: 90,
+    startAt: at('2026-12-17', '09:00'),
+    endAt: at('2026-12-17', '10:30'),
+    status: 'scheduled',
+  });
 
   // Math practice current-week occurrences (streak continuation).
   for (const [d, status, time, slot] of [
@@ -426,7 +702,16 @@ async function seedMayaData(
   // ---- events (current week) ----
   const insertEvent = (e: EventInsert): Promise<{ id: string }> => r.events.insert(e);
 
-  await insertEvent({ spaceId: personal.id, title: 'Lunch with Priya', allDay: false, floating: false, busy: true, tz: TZ, startAt: at('2026-12-16', '13:00'), endAt: at('2026-12-16', '14:00') });
+  await insertEvent({
+    spaceId: personal.id,
+    title: 'Lunch with Priya',
+    allDay: false,
+    floating: false,
+    busy: true,
+    tz: TZ,
+    startAt: at('2026-12-16', '13:00'),
+    endAt: at('2026-12-16', '14:00'),
+  });
   await insertEvent({
     spaceId: exam.id,
     title: 'Coaching class',
@@ -438,37 +723,112 @@ async function seedMayaData(
     endAt: at('2026-12-01', '19:00'),
     recurrence: weeklyRule({ 2: [['17:00', '19:00']], 4: [['17:00', '19:00']] }, '2026-12-01'),
   });
-  await insertEvent({ spaceId: personal.id, title: 'Dentist', allDay: false, floating: false, busy: true, tz: TZ, startAt: at('2026-12-17', '11:30'), endAt: at('2026-12-17', '12:15') });
+  await insertEvent({
+    spaceId: personal.id,
+    title: 'Dentist',
+    allDay: false,
+    floating: false,
+    busy: true,
+    tz: TZ,
+    startAt: at('2026-12-17', '11:30'),
+    endAt: at('2026-12-17', '12:15'),
+  });
   await insertEvent({
     spaceId: birthdays.id,
-    title: "Alex's birthday",
+    title: 'Alex',
     allDay: true,
     floating: true,
     busy: false,
     tz: 'UTC',
     startDate: '2026-12-18',
-    recurrence: { preset: 'yearly', freq: 'yearly', interval: 1, startsOn: '1996-12-18', ends: { type: 'never' }, exceptions: [] },
+    recurrence: {
+      preset: 'yearly',
+      freq: 'yearly',
+      interval: 1,
+      startsOn: '1996-12-18',
+      ends: { type: 'never' },
+      exceptions: [],
+      yearly: { month: 12, day: 18 },
+    },
     sinceYear: 1996,
     sinceLabel: 'turns',
   });
-  await insertEvent({ spaceId: holidays.id, title: 'Winter break starts', allDay: true, floating: true, busy: false, tz: 'UTC', startDate: '2026-12-19' });
+  await insertEvent({
+    spaceId: holidays.id,
+    title: 'Winter break starts',
+    allDay: true,
+    floating: true,
+    busy: false,
+    tz: 'UTC',
+    startDate: '2026-12-19',
+  });
 
   // ---- blocks (learned + explicit) ----
-  await r.blocks.insert({ kind: 'learned', name: 'Lunch?', weekdays: [1, 2, 3, 4, 5], start: '12:00', end: '13:00', confidence: 0.82, source: 'history', evidence: {} });
-  await r.blocks.insert({ kind: 'explicit', name: 'Commute', weekdays: [2, 4], start: '16:15', end: '17:00', source: 'manual', evidence: {} });
+  await r.blocks.insert({
+    kind: 'learned',
+    name: 'Lunch?',
+    weekdays: [1, 2, 3, 4, 5],
+    start: '12:00',
+    end: '13:00',
+    confidence: 0.82,
+    source: 'history',
+    evidence: {},
+  });
+  await r.blocks.insert({
+    kind: 'explicit',
+    name: 'Commute',
+    weekdays: [2, 4],
+    start: '16:15',
+    end: '17:00',
+    source: 'manual',
+    evidence: {},
+  });
 
   // ---- rescheduled activity (golden: 2 inside Dec 7–13, 1 outside) ----
-  const callBankTask = await r.tasks.listByStatus('scheduled').then((ts) => ts.find((t) => t.title === 'Call bank'));
-  const gymTask = await r.tasks.listByStatus('done').then((ts) => ts.find((t) => t.title === 'Gym legs'));
-  if (callBankTask) await r.taskActivity.append({ taskId: callBankTask.id, at: at('2026-12-08', '12:00'), kind: 'rescheduled' });
-  if (gymTask) await r.taskActivity.append({ taskId: gymTask.id, at: at('2026-12-10', '15:00'), kind: 'rescheduled' });
-  const reviewTask = await r.tasks.listByStatus('scheduled').then((ts) => ts.find((t) => t.title === 'Weekly review'));
-  if (reviewTask) await r.taskActivity.append({ taskId: reviewTask.id, at: at('2026-12-20', '09:00'), kind: 'rescheduled' });
+  const callBankTask = await r.tasks
+    .listByStatus('scheduled')
+    .then((ts) => ts.find((t) => t.title === 'Call bank'));
+  const gymTask = await r.tasks
+    .listByStatus('done')
+    .then((ts) => ts.find((t) => t.title === 'Gym legs'));
+  if (callBankTask)
+    await r.taskActivity.append({
+      taskId: callBankTask.id,
+      at: at('2026-12-08', '12:00'),
+      kind: 'rescheduled',
+    });
+  if (gymTask)
+    await r.taskActivity.append({
+      taskId: gymTask.id,
+      at: at('2026-12-10', '15:00'),
+      kind: 'rescheduled',
+    });
+  const reviewTask = await r.tasks
+    .listByStatus('scheduled')
+    .then((ts) => ts.find((t) => t.title === 'Weekly review'));
+  if (reviewTask)
+    await r.taskActivity.append({
+      taskId: reviewTask.id,
+      at: at('2026-12-20', '09:00'),
+      kind: 'rescheduled',
+    });
 
   // ---- stored reports for past weeks (sample percentages) ----
   const prevRoutines: WeeklyReportData['routines'] = [
-    { routineId: mathPractice.id, title: 'Math practice', adherence: 0.86, currentStreak: 6, bestStreak: 10 },
-    { routineId: physicsRevision.id, title: 'Physics revision', adherence: 0.75, currentStreak: 3, bestStreak: 5 },
+    {
+      routineId: mathPractice.id,
+      title: 'Math practice',
+      adherence: 0.86,
+      currentStreak: 6,
+      bestStreak: 10,
+    },
+    {
+      routineId: physicsRevision.id,
+      title: 'Physics revision',
+      adherence: 0.75,
+      currentStreak: 3,
+      bestStreak: 5,
+    },
   ];
   const reportWeeks: Array<[string, number, number, number | null, boolean]> = [
     ['2026-11-16', 0.7, 0.68, null, false],

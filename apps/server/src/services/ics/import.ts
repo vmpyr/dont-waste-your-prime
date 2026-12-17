@@ -1,12 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import ICAL from 'ical.js';
 import type { LocalDate, RecurrenceRule, Weekday } from '@prime/contracts';
-import { ApiError } from '@prime/contracts';
+import { ApiError, RecurrenceRuleSchema } from '@prime/contracts';
 import { addDays, toInstant } from '@prime/core';
 import { dataioRepo } from '../../repos/dataio.ts';
 import { repos } from '../../repos/index.ts';
 import type { EventPatch } from '../../repos/events.ts';
 import type { ServiceCtx } from '../context.ts';
+
+/** Uploads are bounded by the route; parsing/import caps protect the engine. */
+export const MAX_ICS_VEVENTS = 5000;
+export const MAX_ICS_EXPAND_ROWS = 20_000;
+export const MAX_ICS_MASTER_EXPAND = 2000;
+export const ICS_IMPORT_TIME_BUDGET_MS = 10_000;
 
 const DAY_TO_WEEKDAY: Record<string, Weekday> = {
   MO: 1,
@@ -75,7 +81,10 @@ function timeToEpoch(t: TimeLike): number {
   return t.toUnixTime() * 1000;
 }
 
-function dtValue(comp: ComponentLike, name: string): { time: TimeLike | null; isDate: boolean; tzid: string | null; zoneIsUtc: boolean } {
+function dtValue(
+  comp: ComponentLike,
+  name: string,
+): { time: TimeLike | null; isDate: boolean; tzid: string | null; zoneIsUtc: boolean } {
   const prop = comp.getFirstProperty(name);
   if (!prop) return { time: null, isDate: false, tzid: null, zoneIsUtc: false };
   const time = prop.getFirstValue();
@@ -94,8 +103,9 @@ function parseVevent(comp: ComponentLike): RawIcsEvent | null {
 
   const startDate = allDay ? timeToLocalDate(dt.time) : null;
   const startLocal = floating ? timeToLocalDateTime(dt.time) : null;
-  const startAt =
-    allDay ? null : floating
+  const startAt = allDay
+    ? null
+    : floating
       ? toInstant(timeToLocalDate(dt.time), `${pad(dt.time.hour)}:${pad(dt.time.minute)}`, 'UTC')
       : timeToEpoch(dt.time);
 
@@ -109,7 +119,11 @@ function parseVevent(comp: ComponentLike): RawIcsEvent | null {
       endDate = addDays(timeToLocalDate(de.time), -1);
     } else if (floating) {
       endLocal = timeToLocalDateTime(de.time);
-      endAt = toInstant(timeToLocalDate(de.time), `${pad(de.time.hour)}:${pad(de.time.minute)}`, 'UTC');
+      endAt = toInstant(
+        timeToLocalDate(de.time),
+        `${pad(de.time.hour)}:${pad(de.time.minute)}`,
+        'UTC',
+      );
     } else {
       endAt = timeToEpoch(de.time);
     }
@@ -118,7 +132,7 @@ function parseVevent(comp: ComponentLike): RawIcsEvent | null {
 
   const title = String(comp.getFirstPropertyValue('summary') ?? '');
   const uidRaw = comp.getFirstPropertyValue('uid');
-  const uid = uidRaw == null ? null : String(uidRaw);
+  const uid = uidRaw == null ? null : normalizeUid(String(uidRaw));
   const status = String(comp.getFirstPropertyValue('status') ?? '').toUpperCase();
 
   const rid = dtValue(comp, 'recurrence-id');
@@ -128,9 +142,19 @@ function parseVevent(comp: ComponentLike): RawIcsEvent | null {
   let expand = false;
   const rruleProp = comp.getFirstProperty('rrule');
   if (rruleProp) {
-    const mapped = mapRrule(rruleProp.getFirstValue(), allDay ? (startDate as string) : timeToLocalDate(dt.time));
-    if (mapped) recurrence = mapped;
-    else expand = true;
+    const mapped = mapRrule(
+      rruleProp.getFirstValue(),
+      allDay ? (startDate as string) : timeToLocalDate(dt.time),
+    );
+    if (mapped) {
+      // Contract-validate the mapped rule so impossible patterns (e.g. yearly
+      // Feb 30, startsOn outside 1970..2200) never reach expandDates.
+      const check = RecurrenceRuleSchema.safeParse(mapped);
+      if (check.success) recurrence = check.data;
+      else expand = true;
+    } else {
+      expand = true;
+    }
   }
 
   const exdates: LocalDate[] = [];
@@ -139,7 +163,7 @@ function parseVevent(comp: ComponentLike): RawIcsEvent | null {
       exdates.push(timeToLocalDate(v));
     }
   }
-  if (recurrence) recurrence = { ...recurrence, exceptions: exdates };
+  if (recurrence) recurrence = { ...recurrence, exceptions: exdates.slice(0, 1000) };
 
   return {
     uid,
@@ -198,13 +222,23 @@ function mapRrule(raw: unknown, dtstartDate: LocalDate): RecurrenceRule | null {
         const nth = m[1] ? Number(m[1]) : 1;
         const wd = m[2] ? DAY_TO_WEEKDAY[m[2].toUpperCase()] : null;
         if (wd != null && [1, 2, 3, 4, -1].includes(nth)) {
-          return { preset: 'monthly_nth', freq: 'monthly', monthly: { mode: 'nth', nth: nth as 1 | 2 | 3 | 4 | -1, weekday: wd }, ...base };
+          return {
+            preset: 'monthly_nth',
+            freq: 'monthly',
+            monthly: { mode: 'nth', nth: nth as 1 | 2 | 3 | 4 | -1, weekday: wd },
+            ...base,
+          };
         }
         return null;
       }
     }
     if (bymonthday != null && bymonthday >= 1 && bymonthday <= 31) {
-      return { preset: 'monthly_day', freq: 'monthly', monthly: { mode: 'day', day: bymonthday }, ...base };
+      return {
+        preset: 'monthly_day',
+        freq: 'monthly',
+        monthly: { mode: 'day', day: bymonthday },
+        ...base,
+      };
     }
     return null;
   }
@@ -228,6 +262,13 @@ function firstNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** UID must be a printable ASCII token (RFC 5545) — otherwise hash it so a
+ * third-party file can never inject control characters into exported feeds. */
+function normalizeUid(uid: string): string {
+  if (/^[\x21-\x7E]{1,255}$/.test(uid)) return uid;
+  return createHash('sha256').update(uid).digest('hex').slice(0, 40);
+}
+
 interface ParsedComponent {
   event: RawIcsEvent;
   component: ComponentLike;
@@ -239,6 +280,9 @@ function parseIcs(text: string): ParsedComponent[] {
   const root = new ICAL.Component(jcal);
   const out: ParsedComponent[] = [];
   for (const comp of root.getAllSubcomponents('vevent')) {
+    if (out.length >= MAX_ICS_VEVENTS) {
+      throw new ApiError('validation', `ICS file exceeds the ${MAX_ICS_VEVENTS} VEVENT limit`);
+    }
     const like = comp as unknown as ComponentLike;
     const event = parseVevent(like);
     if (event) out.push({ event, component: like });
@@ -279,7 +323,12 @@ export function previewIcs(text: string): IcsPreviewResult {
 }
 
 /** Expand an unrepresentable RRULE into single occurrences (−1y → +2y). */
-function expandComponent(comp: ComponentLike, fromMs: number, toMs: number, limit = 2000): TimeLike[] {
+function expandComponent(
+  comp: ComponentLike,
+  fromMs: number,
+  toMs: number,
+  limit = 2000,
+): TimeLike[] {
   const dtstartProp = comp.getFirstProperty('dtstart');
   if (!dtstartProp) return [];
   const expansion = new ICAL.RecurExpansion({
@@ -313,14 +362,21 @@ function patchFor(ev: RawIcsEvent): EventPatch {
 }
 
 /** `POST /import/ics` — import a stored preview file into a space (dedupe by ics_uid). */
-export async function importIcsFeed(ctx: ServiceCtx, text: string, spaceId: string): Promise<{ imported: number }> {
+export async function importIcsFeed(
+  ctx: ServiceCtx,
+  text: string,
+  spaceId: string,
+): Promise<{ imported: number }> {
   const space = await ctx.repos.spaces.find(spaceId);
   if (!space) throw new ApiError('not_found', 'Space not found');
+  if (space.archivedAt != null)
+    throw new ApiError('validation', 'Cannot import into an archived space');
 
   const parsed = parseIcs(text);
   const now = ctx.clock.now();
   const expandFrom = now - 365 * 86400000;
   const expandTo = now + 2 * 365 * 86400000;
+  const deadline = now + ICS_IMPORT_TIME_BUDGET_MS;
 
   const groups = new Map<string, ParsedComponent[]>();
   for (const p of parsed) {
@@ -333,23 +389,38 @@ export async function importIcsFeed(ctx: ServiceCtx, text: string, spaceId: stri
   const settings = await ctx.repos.settings.get();
   const currentYear = Temporal.Instant.fromEpochMilliseconds(now)
     .toZonedDateTimeISO(settings.timezone)
-    .toPlainDate()
-    .year;
+    .toPlainDate().year;
 
   let imported = 0;
+  let insertedRows = 0;
   await ctx.db.transaction().execute(async (trx) => {
     const repo = dataioRepo({ db: trx, userId: ctx.userId });
     const eventRepo = repos({ db: trx, userId: ctx.userId }).events;
 
     for (const [uid, items] of groups) {
-      const master = items.find((p) => p.event.recurrenceId == null && !p.event.cancelled) ?? items[0];
+      if (ctx.clock.now() > deadline) {
+        throw new ApiError('validation', 'ICS import exceeded its time budget; try a smaller file');
+      }
+      const master =
+        items.find((p) => p.event.recurrenceId == null && !p.event.cancelled) ?? items[0];
       if (!master) continue;
       const overrides = items.filter((p) => p.event.recurrenceId != null);
 
       if (master.event.expand) {
-        // Unrepresentable rule — expand into single events.
-        const times = expandComponent(master.component, expandFrom, expandTo);
+        // Unrepresentable/invalid rule — expand into single events (capped).
+        const times = expandComponent(
+          master.component,
+          expandFrom,
+          expandTo,
+          MAX_ICS_MASTER_EXPAND,
+        );
         for (const t of times) {
+          if (insertedRows >= MAX_ICS_EXPAND_ROWS) {
+            throw new ApiError(
+              'validation',
+              `ICS import exceeds the ${MAX_ICS_EXPAND_ROWS} generated-row limit`,
+            );
+          }
           const raw = {
             ...master.event,
             startAt: master.event.allDay ? null : timeToEpoch(t),
@@ -357,11 +428,18 @@ export async function importIcsFeed(ctx: ServiceCtx, text: string, spaceId: stri
             startLocal: master.event.floating ? timeToLocalDateTime(t) : null,
           };
           await insertEvent(repo, raw, spaceId, uid, settings.timezone, currentYear);
+          insertedRows++;
         }
         imported += times.length > 0 ? 1 : 0;
         continue;
       }
 
+      if (insertedRows >= MAX_ICS_EXPAND_ROWS) {
+        throw new ApiError(
+          'validation',
+          `ICS import exceeds the ${MAX_ICS_EXPAND_ROWS} generated-row limit`,
+        );
+      }
       const existingId = await repo.findEventByIcsUid(spaceId, uid);
       if (existingId) {
         const patch = patchFor(master.event);
@@ -377,7 +455,15 @@ export async function importIcsFeed(ctx: ServiceCtx, text: string, spaceId: stri
           }
         }
       } else {
-        const id = await insertEvent(repo, master.event, spaceId, uid, settings.timezone, currentYear);
+        const id = await insertEvent(
+          repo,
+          master.event,
+          spaceId,
+          uid,
+          settings.timezone,
+          currentYear,
+        );
+        insertedRows++;
         for (const o of overrides) {
           await repo.insertEventOverride({
             id: randomUUID(),

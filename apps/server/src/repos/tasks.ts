@@ -10,7 +10,16 @@ import {
 } from '@prime/contracts';
 import { sql, type InsertObject, type Selectable } from 'kysely';
 import type { Database, TasksTable } from '../db/schema.ts';
-import { bi, newRowId, nowMs, parseJson, serializeJson, type Executor, type ScopedCtx } from './mappers.ts';
+import { escapeLike } from '../db/dialect.ts';
+import {
+  bi,
+  newRowId,
+  nowMs,
+  parseJson,
+  serializeJson,
+  type Executor,
+  type ScopedCtx,
+} from './mappers.ts';
 
 export interface TaskDomain {
   id: string;
@@ -126,7 +135,12 @@ export interface TasksRepo {
    * (or period_key >= fromPeriodKey), scheduled/unscheduled, not detached, no
    * time entries, and either unplaced or starting after `now`.
    */
-  deleteFutureOccurrences(routineId: string, fromDate: string, fromPeriodKey: string, now: number): Promise<number>;
+  deleteFutureOccurrences(
+    routineId: string,
+    fromDate: string,
+    fromPeriodKey: string,
+    now: number,
+  ): Promise<number>;
   /** Same filter as deleteFutureOccurrences but soft-deletes (scope deletes). */
   softDeleteFuture(routineId: string, fromDate: string, fromPeriodKey: string): Promise<number>;
   /** Propagate non-schedule field changes to future non-detached occurrences. */
@@ -430,14 +444,18 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
         .selectAll()
         .where('user_id', '=', userId)
         .where('deleted_at', 'is', null)
-        .where(sql<boolean>`lower(title) like lower(${`%${q}%`})`)
+        .where(sql<boolean>`lower(title) like lower(${`%${escapeLike(q)}%`}) escape '\\'`)
         .orderBy('title', 'asc')
         .limit(limit)
         .execute();
       return rows.map(taskRow);
     },
     hardDeleteByRoutine: async (routineId) => {
-      await db.deleteFrom('tasks').where('user_id', '=', userId).where('routine_id', '=', routineId).execute();
+      await db
+        .deleteFrom('tasks')
+        .where('user_id', '=', userId)
+        .where('routine_id', '=', routineId)
+        .execute();
     },
     deleteFutureOccurrences: async (routineId, fromDate, fromPeriodKey, now) => {
       const ids = await futureOccurrenceIds(db, userId, routineId, fromDate, fromPeriodKey, now);
@@ -447,7 +465,14 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
       return ids.length;
     },
     softDeleteFuture: async (routineId, fromDate, fromPeriodKey) => {
-      const ids = await futureOccurrenceIds(db, userId, routineId, fromDate, fromPeriodKey, Number.MAX_SAFE_INTEGER);
+      const ids = await futureOccurrenceIds(
+        db,
+        userId,
+        routineId,
+        fromDate,
+        fromPeriodKey,
+        Number.MAX_SAFE_INTEGER,
+      );
       if (ids.length > 0) {
         await db
           .updateTable('tasks')
@@ -499,7 +524,12 @@ async function futureOccurrenceIds(
       )
       .where((eb) => eb.or([eb('start_at', 'is', null), eb('start_at', '>', now)]))
       .execute(),
-    db.selectFrom('time_entries').select('task_id').where('user_id', '=', userId).where('deleted_at', 'is', null).execute(),
+    db
+      .selectFrom('time_entries')
+      .select('task_id')
+      .where('user_id', '=', userId)
+      .where('deleted_at', 'is', null)
+      .execute(),
   ]);
   const entryIds = new Set(withEntries.map((r) => r.task_id));
   return rows.map((r) => r.id).filter((id) => !entryIds.has(id));
