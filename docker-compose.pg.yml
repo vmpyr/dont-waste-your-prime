@@ -1,0 +1,39 @@
+# Postgres deployment: app + postgres 19. SQLite default: docker-compose.yml.
+services:
+  prime:
+    image: prime:local
+    build: .
+    ports:
+      - '8080:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - prime-data:/data
+    environment:
+      NODE_ENV: production
+      PRIME_DATABASE_URL: 'postgres://prime:prime@postgres:5432/prime'
+      PRIME_PUBLIC_URL: 'http://localhost:8080'
+      # PRIME_SECRET_KEY: '32-random-bytes-base64'
+      # PRIME_TRUST_PROXY: 'true'
+      # PRIME_LOG_LEVEL: 'info'
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: prime
+      POSTGRES_PASSWORD: prime
+      POSTGRES_DB: prime
+    volumes:
+      # postgres 18+ wants the mount at the parent dir (data lives in a subdir).
+      - pg-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prime -d prime']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  prime-data:
+  pg-data:

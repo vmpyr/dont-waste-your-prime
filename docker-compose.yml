@@ -1,0 +1,20 @@
+# SQLite single-container deployment (default backend).
+# Postgres variant: docker-compose.pg.yml.
+services:
+  prime:
+    image: prime:local
+    build: .
+    ports:
+      - '8080:8080'
+    volumes:
+      - prime-data:/data
+    environment:
+      NODE_ENV: production
+      # PRIME_PUBLIC_URL: 'https://prime.example.com'
+      # PRIME_SECRET_KEY: '32-random-bytes-base64'   # stable across restarts; auto-generated into /data/secret.key otherwise
+      # PRIME_TRUST_PROXY: 'true'
+      # PRIME_LOG_LEVEL: 'info'
+    restart: unless-stopped
+
+volumes:
+  prime-data:

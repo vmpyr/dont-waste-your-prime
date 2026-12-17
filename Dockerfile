@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-# Multi-stage: deps -> build -> runtime.
+# Multi-stage: deps (pnpm install) -> build (turbo) -> runtime (prod deps only).
+# dist bundles @prime/* (esbuild for the server, vite for the web), so the
+# runtime only carries the server's external npm deps + the built artifacts.
 
 FROM node:26-trixie-slim AS deps
 RUN npm install -g pnpm@12.9.0
@@ -15,26 +17,26 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 COPY . .
 RUN pnpm build
+# Prod-only dependency tree for the server (dev deps + e2e excluded).
+RUN pnpm --filter @prime/server --prod deploy /out
 
 FROM node:26-trixie-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini wget \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/server/node_modules ./apps/server/node_modules
-COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
-COPY --from=deps /app/packages/contracts/node_modules ./packages/contracts/node_modules
-COPY --from=deps /app/packages/core/node_modules ./packages/core/node_modules
-COPY --from=deps /app/e2e/node_modules ./e2e/node_modules
+# Deploy output is the server package tree (prod deps only) at /out.
+COPY --from=build /out/package.json ./apps/server/package.json
+COPY --from=build /out/node_modules ./apps/server/node_modules
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/web/dist ./apps/web/dist
-COPY --from=build /app/package.json ./package.json
 RUN printf '#!/bin/sh\nexec node /app/apps/server/dist/cli.js "$@"\n' > /usr/local/bin/prime \
     && chmod +x /usr/local/bin/prime \
-    && (useradd --uid 1000 --create-home prime 2>/dev/null || (usermod --login prime node && groupmod --new-name prime node)) \
+    # node:26-trixie-slim ships the `node` user with uid 1000 — rename it to `prime`.
+    && groupmod --new-name prime node \
+    && usermod --login prime node \
     && mkdir -p /data \
-    && chown 1000:1000 /data
+    && chown prime:prime /data
 USER prime
 ENV NODE_ENV=production PRIME_DATA_DIR=/data PRIME_PORT=8080
 VOLUME /data
