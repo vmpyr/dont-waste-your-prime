@@ -31,6 +31,8 @@ export type PresetParams = {
 /**
  * Compile a UI preset into a normalized RecurrenceRule.
  * 'advanced' cannot be compiled from a preset.
+ * Interval inputs are clamped to the contract's [1,366] range so generated
+ * rules always pass RecurrenceRuleSchema.
  */
 export function compilePreset(p: PresetParams): RecurrenceRule {
   const base = {
@@ -38,6 +40,10 @@ export function compilePreset(p: PresetParams): RecurrenceRule {
     startsOn: p.startsOn,
     ends: p.ends,
     exceptions: p.exceptions ?? [],
+  };
+  const clampInterval = (n: number | undefined): number => {
+    if (n == null || !Number.isFinite(n)) return 1;
+    return Math.min(366, Math.max(1, Math.trunc(n)));
   };
 
   switch (p.preset) {
@@ -54,13 +60,19 @@ export function compilePreset(p: PresetParams): RecurrenceRule {
       return {
         ...base,
         freq: 'weekly',
-        interval: p.weeklyInterval ?? 1,
+        interval: clampInterval(p.weeklyInterval),
         rows: [{ weekdays: p.weekdays ?? [1], slots: p.slots ?? [] }],
       };
     case 'every_n_days':
-      return { ...base, freq: 'daily', interval: p.everyDays ?? 1, slots: p.slots ?? [] };
+      return { ...base, freq: 'daily', interval: clampInterval(p.everyDays), slots: p.slots ?? [] };
     case 'monthly_day':
-      return { ...base, freq: 'monthly', interval: 1, monthly: { mode: 'day', day: p.day ?? 1 }, slots: p.slots ?? [] };
+      return {
+        ...base,
+        freq: 'monthly',
+        interval: 1,
+        monthly: { mode: 'day', day: p.day ?? 1 },
+        slots: p.slots ?? [],
+      };
     case 'monthly_nth':
       return {
         ...base,
