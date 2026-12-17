@@ -325,4 +325,108 @@ describe('routines', () => {
     const b = await registerUser(t);
     expect((await api(app, b.cookie, 'GET', `/api/v1/routines/${routine.id}`)).status).toBe(404);
   });
+
+  it('create accepts projectId null (no project chosen)', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T08:00:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const res = await api(app, s.cookie, 'POST', '/api/v1/routines', {
+      id: newId(),
+      spaceId,
+      projectId: null,
+      title: 'No project',
+      mode: 'fixed',
+      schedule: [{ effectiveFrom: TODAY, mode: 'fixed', rule: dailyRule() }],
+    });
+    expect(res.status).toBe(200);
+    expect((res.body as { projectId: string | null }).projectId).toBeNull();
+  });
+
+  it('does not materialize an already-elapsed slot for today at creation', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T15:12:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const res = await api(app, s.cookie, 'POST', '/api/v1/routines', {
+      id: newId(),
+      spaceId,
+      title: 'Late-added morning',
+      mode: 'fixed',
+      schedule: [{ effectiveFrom: TODAY, mode: 'fixed', rule: dailyRule({ slots: [{ start: '07:00', end: '07:30' }] }) }],
+    });
+    const routine = res.body as { id: string };
+    const rows = await t.db.db
+      .selectFrom('tasks')
+      .selectAll()
+      .where('routine_id', '=', routine.id)
+      .execute();
+    const starts = rows.map((r) => r.start_at).sort();
+    // today's 07:00 slot is already over at 15:12 — it must not exist.
+    expect(starts).not.toContain(Date.parse(`${TODAY}T07:00:00Z`));
+    // the same rule still materializes the next occurrence
+    expect(starts).toContain(Date.parse('2026-12-17T07:00:00Z'));
+    expect(rows.length).toBeGreaterThan(1);
+  });
+
+  it('archive removes future untouched occurrences', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T08:00:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const res = await api(app, s.cookie, 'POST', '/api/v1/routines', {
+      id: newId(),
+      spaceId,
+      title: 'QAR4 every3',
+      mode: 'fixed',
+      schedule: [
+        {
+          effectiveFrom: TODAY,
+          mode: 'fixed',
+          rule: { preset: 'every_n_days', freq: 'daily', interval: 3, slots: [{ start: '09:00', end: '10:00' }], startsOn: TODAY, ends: { type: 'never' }, exceptions: [] },
+        },
+      ],
+    });
+    const routine = res.body as { id: string };
+    const cal = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=2027-01-10`);
+    expect((cal.body as { tasks: Array<{ routineId: string | null }> }).tasks.filter((x) => x.routineId === routine.id).length).toBeGreaterThan(3);
+    await api(app, s.cookie, 'POST', `/api/v1/routines/${routine.id}/archive`, {});
+    const cal2 = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=2027-01-10`);
+    expect((cal2.body as { tasks: Array<{ routineId: string | null }> }).tasks.filter((x) => x.routineId === routine.id).length).toBe(0);
+  });
+
+  it('clamps a future effectiveFrom to the server today (client tz drift)', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T15:12:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    // The client's browser-timezone "today" can be the day after the server's.
+    const res = await api(app, s.cookie, 'POST', '/api/v1/routines', {
+      id: newId(),
+      spaceId,
+      title: 'Flex week',
+      mode: 'flexible',
+      schedule: [
+        {
+          effectiveFrom: '2026-12-17',
+          mode: 'flexible',
+          rule: {
+            count: 2,
+            period: 'week',
+            durationMin: 30,
+            windows: [{ weekdays: [1, 2, 3, 4, 5], start: '09:00', end: '12:00' }],
+            minGapDays: 0,
+            startsOn: '2026-12-16',
+            ends: { type: 'never' },
+          },
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const seg = (res.body as { schedule: Array<{ effectiveFrom: string }> }).schedule[0];
+    expect(seg?.effectiveFrom).toBe(TODAY);
+    const unsched = await api(app, s.cookie, 'GET', '/api/v1/tasks?view=unscheduled');
+    const flex = (unsched.body as Array<{ title: string; periodKey: string | null }>).filter((x) => x.title === 'Flex week');
+    expect(flex.length).toBe(2);
+  });
 });

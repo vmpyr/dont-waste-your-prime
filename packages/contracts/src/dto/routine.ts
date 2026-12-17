@@ -57,7 +57,7 @@ export type RoutineDetailDTO = z.infer<typeof RoutineDetailDTOSchema>;
 // Quick-add / create body minus the client-generated id.
 export const RoutineDraftSchema = z.object({
   spaceId: IdSchema,
-  projectId: IdSchema.optional(),
+  projectId: IdSchema.nullable().optional(),
   title: TitleSchema,
   mode: z.enum(ROUTINE_MODES),
   schedule: z.array(ScheduleSegmentSchema).max(MAX_SCHEDULE_SEGMENTS),

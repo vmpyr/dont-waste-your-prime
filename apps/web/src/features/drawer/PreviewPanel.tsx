@@ -78,7 +78,7 @@ export function PreviewPanel({ mode, rule, color, flexProgress, weekStart, disab
         <div className="dr-rp__list">
           {preview.occurrences.slice(0, 10).map((occ, i) => (
             <div key={i} className={['dr-rp__occ', isException((rule as RecurrenceRule).exceptions, occ.date) && 'is-exc'].filter(Boolean).join(' ')}>
-              <span className="dr-rp__date">{formatDayLabel(occ.date)}</span>
+              <span className="dr-rp__date">{dayLabelWithYear(occ.date)}</span>
               <span className="dr-rp__time">
                 {formatLocalTime(occ.start)}–{formatLocalTime(occ.end)}
               </span>
@@ -117,6 +117,13 @@ function isExceptionList(rule: RecurrenceRule | FlexibleRule): boolean {
 
 function isException(exceptions: LocalDate[] | undefined, date: LocalDate): boolean {
   return !!exceptions?.includes(date);
+}
+
+/** 'Wed 16 Dec' plus the year when it differs from the current year. */
+function dayLabelWithYear(date: LocalDate): string {
+  const d = Temporal.PlainDate.from(date);
+  const label = formatDayLabel(date);
+  return d.year === Temporal.Now.plainDateISO().year ? label : `${label} ${d.year}`;
 }
 
 function localPreview(mode: RoutineMode, rule: RecurrenceRule | FlexibleRule, weekStart: Weekday): RoutinePreviewResponse {

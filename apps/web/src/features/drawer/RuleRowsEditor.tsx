@@ -14,12 +14,16 @@ export interface RuleRowsEditorProps {
   withSlots?: boolean;
   /** Hide the per-row delete/add affordances (preset mode). */
   locked?: boolean;
+  /** Presets that express weekdays elsewhere (monthly/yearly): no chips row. */
+  hideWeekdays?: boolean;
   disabled?: boolean;
 }
 
-export function RuleRowsEditor({ rows, onChange, withSlots = true, locked = false, disabled = false }: RuleRowsEditorProps) {
+export function RuleRowsEditor({ rows, onChange, withSlots = true, locked = false, hideWeekdays = false, disabled = false }: RuleRowsEditorProps) {
   const { t } = useTranslation('drawer');
-  const errors = validateRows(rows);
+  const errors = hideWeekdays
+    ? rows.map((r) => ({ weekdayRequired: false, slotErrors: r.slots.map((s) => s.end <= s.start) }))
+    : validateRows(rows);
 
   function updateRow(index: number, next: RecurrenceRow): void {
     onChange(rows.map((r, i) => (i === index ? next : r)));
@@ -51,12 +55,14 @@ export function RuleRowsEditor({ rows, onChange, withSlots = true, locked = fals
         return (
           <div key={index} className={['dr-rule-row', err?.weekdayRequired || err?.slotErrors.some(Boolean) ? 'is-error' : ''].filter(Boolean).join(' ')}>
             <div className="dr-rule-row__head">
-              <WeekdayChips
-                value={row.weekdays}
-                onChange={(weekdays) => updateRow(index, { ...row, weekdays })}
-                error={err?.weekdayRequired}
-                disabled={disabled}
-              />
+              {!hideWeekdays && (
+                <WeekdayChips
+                  value={row.weekdays}
+                  onChange={(weekdays) => updateRow(index, { ...row, weekdays })}
+                  error={err?.weekdayRequired}
+                  disabled={disabled}
+                />
+              )}
               {!locked && (
                 <IconButton
                   icon="trash"

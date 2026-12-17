@@ -24,7 +24,13 @@ export function TimeInput({ value, onChange, className = '', ...rest }: TimeInpu
       inputMode="numeric"
       placeholder="--:--"
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        const next = e.target.value;
+        setText(next);
+        // Commit immediately when the field holds a complete HH:MM so the
+        // surrounding validation/preview always reflect what is typed.
+        if (TIME_RE.test(next)) onChange(next);
+      }}
       onBlur={() => {
         if (TIME_RE.test(text)) onChange(text);
         else setText(value);

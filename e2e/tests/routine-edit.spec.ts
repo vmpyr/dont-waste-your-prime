@@ -1,6 +1,5 @@
 // Routine occurrence edit scopes: "This occurrence" reschedules just that
-// occurrence server-side; "This and following" opens the routine editor (the
-// designated route for following/all edits).
+// occurrence; "This and following" also moves the later occurrences.
 import { expect, test } from '../fixtures/base.ts';
 
 async function openScopeEdit(page: import('@playwright/test').Page, scopeLabel: string): Promise<void> {
@@ -53,12 +52,21 @@ test('edits a routine occurrence with scope "This occurrence"', async ({ page, r
   expect(cal.tasks.some((t) => t.title === 'Math practice Wed' && t.startAt === Date.parse('2026-12-16T21:00:00.000Z'))).toBeTruthy();
 });
 
-test('edits a routine occurrence with scope "This and following" (opens the routine editor)', async ({ page }) => {
+test('edits a routine occurrence with scope "This and following"', async ({ page, request }) => {
   await page.goto('/calendar?view=week&date=2026-12-14');
   await expect(page.locator('[role="grid"]').first()).toBeVisible({ timeout: 10_000 });
 
   await openScopeEdit(page, 'This and following');
 
-  // The app routes following/all edits into the routine editor drawer.
-  await expect(page.locator('.dr-rnav').first()).toBeVisible({ timeout: 10_000 });
+  // Next week's occurrence follows the new 15:00–16:00 slot.
+  await expect
+    .poll(async () => {
+      const cal = (await (await request.get('http://localhost:8090/api/v1/calendar?from=2026-12-23&to=2026-12-24')).json()) as {
+        tasks: Array<{ title: string; startAt: number; endAt: number }>;
+      };
+      return cal.tasks
+        .filter((t) => t.title.startsWith('Math practice'))
+        .map((t) => [t.startAt, t.endAt]);
+    }, { timeout: 10_000 })
+    .toContainEqual([Date.parse('2026-12-23T14:00:00.000Z'), Date.parse('2026-12-23T15:00:00.000Z')]);
 });

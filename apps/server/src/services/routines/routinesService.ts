@@ -33,12 +33,17 @@ export async function createRoutine(ctx: ServiceCtx, input: RoutineCreateInput, 
     projectId: input.projectId ?? null,
     channels: channelsFromReminders(input.reminders),
   });
+  const settings = await ctx.repos.settings.get();
+  const today = logicalDayOf(ctx.clock.now(), settings.dayBoundaries, settings.timezone);
   const insert: RoutineInsert = {
     spaceId: input.spaceId,
     projectId: input.projectId ?? null,
     title: input.title,
     mode: input.mode,
-    schedule: input.schedule,
+    // The client's "today" (browser timezone) can be a day ahead of the
+    // server's logical day; a future effectiveFrom would make the segment
+    // non-effective and produce no occurrences. Clamp to the server's today.
+    schedule: input.schedule.map((s) => ({ ...s, effectiveFrom: s.effectiveFrom > today ? today : s.effectiveFrom })),
     estimateMin: input.estimateMin,
     priority: input.priority,
     remindersMode: input.remindersMode,
@@ -54,7 +59,7 @@ export async function createRoutine(ctx: ServiceCtx, input: RoutineCreateInput, 
     return row;
   });
   await fireCreatedHooks(ctx, materialized);
-  return lww(baseVersion, created.version, routineToDto(created));
+  return lww(baseVersion, 0, routineToDto(created));
 }
 
 export async function listRoutines(ctx: ServiceCtx): Promise<RoutineDTO[]> {
@@ -97,7 +102,7 @@ export async function patchRoutine(
       scheduleChanged = true;
       const newSegments = patch.schedule.map((s) => ({
         ...s,
-        effectiveFrom: s.effectiveFrom < today ? today : s.effectiveFrom,
+        effectiveFrom: s.effectiveFrom < today || s.effectiveFrom > today ? today : s.effectiveFrom,
       }));
       patch2.schedule = [...routine.schedule.filter((s) => s.effectiveFrom < today), ...newSegments];
     }
@@ -117,7 +122,7 @@ export async function patchRoutine(
     return row;
   });
   await fireCreatedHooks(ctx, materialized);
-  return lww(baseVersion, updated?.version ?? routine.version, routineToDto(updated ?? routine));
+  return lww(baseVersion, routine.version, routineToDto(updated ?? routine));
 }
 
 export async function archiveRoutine(ctx: ServiceCtx, id: string, baseVersion: number | undefined): Promise<Mut<RoutineDTO>> {
@@ -127,10 +132,10 @@ export async function archiveRoutine(ctx: ServiceCtx, id: string, baseVersion: n
     await r.routines.update(id, { archivedAt: ctx.clock.now() });
     const settings = await r.settings.get();
     const today = logicalDayOf(ctx.clock.now(), settings.dayBoundaries, settings.timezone);
-    await r.tasks.softDeleteFuture(id, today, '~');
+    await r.tasks.softDeleteFuture(id, today, '~', ctx.clock.now());
   });
   const updated = (await ctx.repos.routines.find(id)) ?? routine;
-  return lww(baseVersion, updated.version, routineToDto(updated));
+  return lww(baseVersion, routine.version, routineToDto(updated));
 }
 
 export async function unarchiveRoutine(ctx: ServiceCtx, id: string, baseVersion: number | undefined): Promise<Mut<RoutineDTO>> {
@@ -144,7 +149,7 @@ export async function unarchiveRoutine(ctx: ServiceCtx, id: string, baseVersion:
   });
   await fireCreatedHooks(ctx, materialized);
   const updated = (await ctx.repos.routines.find(id)) ?? routine;
-  return lww(baseVersion, updated.version, routineToDto(updated));
+  return lww(baseVersion, routine.version, routineToDto(updated));
 }
 
 export async function deleteRoutine(ctx: ServiceCtx, id: string): Promise<{ ok: true }> {

@@ -61,6 +61,9 @@ export async function materializeRoutine(
           const start = toInstant(date, s.start, tz);
           const end =
             s.end <= s.start ? toInstant(addDays(date, 1), s.end, tz) : toInstant(date, s.end, tz);
+          // Never create an occurrence whose slot has already elapsed (e.g. a
+          // quick-add after the slot time) — it would show up as missed at once.
+          if (end <= ctx.clock.now()) continue;
           const row = await r.tasks.insertOccurrence({
             routineId: routine.id,
             title: routine.title,

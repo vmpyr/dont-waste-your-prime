@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { FlexibleRule, LocalTime, Weekday } from '@prime/contracts';
 import { Button, IconButton, Select, TimeInput } from '../../ui/index.ts';
 import { DurationInput } from '../../ui/index.ts';
+import { Icon } from '../../icons/sprite.tsx';
 import { Stepper, WeekdayChips } from './bits.tsx';
 
 export interface FlexibleEditorProps {
@@ -61,10 +62,14 @@ export function FlexibleEditor({ value, onChange, disabled = false }: FlexibleEd
           </Button>
         )}
         {value.windows.map((window, index) => (
-          <div key={index} className="dr-rule-row">
+          <div key={index} className={['dr-rule-row', window.weekdays.length === 0 || window.end <= window.start ? 'is-error' : ''].filter(Boolean).join(' ')}>
             <div className="dr-rule-row__head">
-              <WeekdayChips value={window.weekdays} onChange={(weekdays) => updateWindow(index, { weekdays })} disabled={disabled} />
-              <span className="fs-12 text-3">{t('routine.optional')}</span>
+              <WeekdayChips
+                value={window.weekdays}
+                onChange={(weekdays) => updateWindow(index, { weekdays })}
+                error={window.weekdays.length === 0}
+                disabled={disabled}
+              />
             </div>
             <div className="dr-rule-row__slots">
               <div className="dr-slot">
@@ -80,6 +85,18 @@ export function FlexibleEditor({ value, onChange, disabled = false }: FlexibleEd
                 />
               </div>
             </div>
+            {window.weekdays.length === 0 && (
+              <div className="dr-rule-row__err">
+                <Icon name="alert-circle" />
+                {t('errors.weekdayRequired')}
+              </div>
+            )}
+            {window.weekdays.length > 0 && window.end <= window.start && (
+              <div className="dr-slot__err">
+                <Icon name="alert-circle" />
+                {t('errors.endAfterStart')}
+              </div>
+            )}
           </div>
         ))}
         {value.windows.length > 0 && (

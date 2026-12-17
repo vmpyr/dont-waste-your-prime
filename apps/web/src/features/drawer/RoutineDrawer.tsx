@@ -19,6 +19,7 @@ import {
   type SpaceDTO,
   type TemplateField,
   type TemplateValues,
+  type TimeZone,
   type Weekday,
 } from '@prime/contracts';
 import { compilePreset } from '@prime/core/recurrence';
@@ -61,7 +62,6 @@ import { EndsEditor } from './EndsEditor.tsx';
 import { SectionHead, SpaceSelect, Stepper, WeekdayChips } from './bits.tsx';
 import {
   buildAdvancedRule,
-  rowsHaveErrors,
   ruleToRows,
   setRuleEnds,
   setRuleInterval,
@@ -112,8 +112,11 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
   const [rule, setRule] = useState<RecurrenceRule | null>(null);
   const [flexRule, setFlexRule] = useState<FlexibleRule | null>(null);
   const [saveNotice, setSaveNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [previewValues, setPreviewValues] = useState<TemplateValues>({});
+
+  const tz: TimeZone = me?.settings.timezone ?? 'UTC';
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -146,20 +149,23 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
     setReminders(routine.reminders);
     setNoteTemplate(routine.noteTemplate);
     setDefaultNotesMd(routine.defaultNotesMd);
-    const current = currentSegment(routine.schedule, todayIn());
+    const current = currentSegment(routine.schedule, todayIn(tz));
     if (current) {
       if (current.mode === 'fixed') setRule({ ...current.rule });
       else setFlexRule({ ...current.rule });
     }
-  }, [routine, draft]);
+  }, [routine, draft, tz]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // First-open only: ensure a default rule exists for the chosen mode.
+  // First-open only: seed a default rule for the chosen mode. Functional
+  // updates never override a rule that a draft/preset applied first — the
+  // default must not clobber quick-add weekdays etc. on the first commit.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (mode === 'fixed' && !rule) setRule(defaultFixedRule(todayIn()));
-    if (mode === 'flexible' && !flexRule) setFlexRule(defaultFlexibleRule(todayIn()));
-  }, [mode, rule, flexRule]);
+    setRule((prev) => prev ?? defaultFixedRule(todayIn(tz)));
+    setFlexRule((prev) => prev ?? defaultFlexibleRule(todayIn(tz)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   // Drop the new-routine draft once it's consumed.
   useEffect(() => {
@@ -191,13 +197,22 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
       defaultNotesMd,
     };
     if (mode === 'fixed' && rule) {
-      body.schedule = [{ effectiveFrom: todayIn(), mode: 'fixed', rule }];
+      body.schedule = [{ effectiveFrom: todayIn(tz), mode: 'fixed', rule }];
     } else if (mode === 'flexible' && flexRule) {
-      body.schedule = [{ effectiveFrom: todayIn(), mode: 'flexible', rule: flexRule }];
+      body.schedule = [{ effectiveFrom: todayIn(tz), mode: 'flexible', rule: flexRule }];
     }
+    setSaveError(null);
     if (isNew) {
-      create.run({ body: { baseVersion: 0, id: newId(), ...body } });
-      close();
+      // Keep the drawer open until the server confirms: a failed save must
+      // not discard the input (errors show inline instead).
+      const mutationId = create.run({
+        body: { baseVersion: 0, id: newId(), ...body },
+        __callbacks: {
+          onSuccess: () => close(),
+          rollback: () => setSaveError(t('errors.couldNotSave')),
+        },
+      });
+      if (!mutationId) setSaveError(t('errors.couldNotSave'));
     } else {
       patch.run({ params: { id }, body: { baseVersion: routine?.version ?? 0, ...body } });
       setSaveNotice(true);
@@ -291,6 +306,18 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
           <div className="banner__body">{t('details.appliesFromToday')}</div>
         </div>
       )}
+      {saveError && (
+        <div className="banner banner--error" style={{ marginBottom: 10 }} role="alert">
+          <Icon name="alert-circle" />
+          <div className="banner__body">{saveError}</div>
+        </div>
+      )}
+      {!canSave() && (
+        <div className="banner banner--error" style={{ marginBottom: 10 }} role="alert">
+          <Icon name="alert-circle" />
+          <div className="banner__body">{saveDisabledReason()}</div>
+        </div>
+      )}
       {scheduleLocked && (
         <div className="dr-offline-note" style={{ marginBottom: 10 }}>
           <Icon name="wifi-off" />
@@ -346,7 +373,7 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
           <div className="dr-rpreview">
             <PreviewPanel
               mode={mode}
-              rule={(mode === 'fixed' ? rule : flexRule) ?? defaultFixedRule(todayIn())}
+              rule={(mode === 'fixed' ? rule : flexRule) ?? defaultFixedRule(todayIn(tz))}
               color={space?.color}
               weekStart={me?.settings.resolvedLocale?.weekStart ?? 1}
               disabled={scheduleLocked}
@@ -389,8 +416,28 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
     if (title.trim() === '' && !isNew) return false;
     if (isNew && title.trim() === '') return false;
     if (spaceId === '') return false;
-    if (mode === 'fixed' && rule) return !rowsHaveErrors(rule.rows ?? []);
+    if (mode === 'fixed' && rule) return !hasRuleErrors(rule);
+    if (mode === 'flexible' && flexRule) return flexibleRuleValid(flexRule);
     return true;
+  }
+
+  /** Why Create/Save is currently disabled (mirrors canSave, same order). */
+  function saveDisabledReason(): string {
+    if (isNew && title.trim() === '') return t('errors.titleRequired');
+    if (spaceId === '') return t('errors.spaceRequired');
+    if (mode === 'fixed' && rule) {
+      const errors = ruleErrors(rule);
+      if (errors.some((e) => e.weekdayRequired)) return t('errors.weekdayRequired');
+      if (errors.some((e) => e.slotErrors.some(Boolean))) return t('errors.endAfterStart');
+      return t('errors.invalidSlot');
+    }
+    if (mode === 'flexible' && flexRule) {
+      const bad = flexRule.windows.find((w) => w.weekdays.length === 0);
+      if (bad) return t('errors.weekdayRequired');
+      const badTime = flexRule.windows.find((w) => w.end <= w.start);
+      if (badTime) return t('errors.endAfterStart');
+    }
+    return '';
   }
 }
 
@@ -467,7 +514,8 @@ function FixedSchedule({ rule, onChange, disabled }: { rule: RecurrenceRule | nu
   if (!rule) return null;
   const advanced = rule.preset === 'advanced';
   const rows = advanced ? rule.rows ?? [] : ruleToRows(rule);
-  const errors = validateRows(rows);
+  const weekdayRelevant = weekdayRelevantFor(rule);
+  const errors = ruleErrors(rule);
   const current = rule;
 
   function applyPreset(preset: RecurrenceRule['preset']): void {
@@ -510,7 +558,11 @@ function FixedSchedule({ rule, onChange, disabled }: { rule: RecurrenceRule | nu
 
       {rule.preset === 'weekly' && !advanced && (
         <div className="dr-rule-row__head" style={{ padding: '8px 10px' }}>
-          <WeekdayChips value={rule.rows?.[0]?.weekdays ?? [1]} onChange={(wds) => onChange({ ...rule, rows: [{ weekdays: wds, slots: rule.slots ?? [] }] })} disabled={disabled} />
+          <WeekdayChips
+            value={rule.rows?.[0]?.weekdays ?? [1]}
+            onChange={(wds) => onChange({ ...rule, rows: [{ weekdays: wds, slots: rule.rows?.[0]?.slots ?? rule.slots ?? [] }] })}
+            disabled={disabled}
+          />
         </div>
       )}
       {rule.preset === 'monthly_day' && !advanced && (
@@ -530,12 +582,19 @@ function FixedSchedule({ rule, onChange, disabled }: { rule: RecurrenceRule | nu
           else onChange({ ...rule, slots: next[0]?.slots ?? [] });
         }}
         locked={!advanced}
+        hideWeekdays={!weekdayRelevant}
         disabled={disabled}
       />
-      {errors.some((e) => e.weekdayRequired || e.slotErrors.some(Boolean)) && (
+      {errors.some((e) => e.weekdayRequired) && (
         <div className="dr-rule-row__err" style={{ marginTop: 6 }}>
           <Icon name="alert-circle" />
           {t('errors.weekdayRequired')}
+        </div>
+      )}
+      {errors.some((e) => e.slotErrors.some(Boolean)) && (
+        <div className="dr-rule-row__err" style={{ marginTop: 6 }}>
+          <Icon name="alert-circle" />
+          {t('errors.endAfterStart')}
         </div>
       )}
 
@@ -545,10 +604,10 @@ function FixedSchedule({ rule, onChange, disabled }: { rule: RecurrenceRule | nu
           <span className="dr-inline">
             <Stepper value={rule.interval} onChange={(interval) => onChange(setRuleInterval(rule, interval))} label="Interval" disabled={disabled} />
             <Select style={{ width: 74 }} value={rule.freq} disabled={disabled} onChange={(e) => onChange({ ...rule, freq: e.target.value as RecurrenceRule['freq'] })}>
-              <option value="day">{t('routine.day')}</option>
-              <option value="week">{t('routine.week')}</option>
-              <option value="month">{t('routine.month')}</option>
-              <option value="year">{t('routine.year')}</option>
+              <option value="daily">{t('routine.day')}</option>
+              <option value="weekly">{t('routine.week')}</option>
+              <option value="monthly">{t('routine.month')}</option>
+              <option value="yearly">{t('routine.year')}</option>
             </Select>
           </span>
         </div>
@@ -790,8 +849,11 @@ function todayWeekdayOrMon(today: LocalDate): Weekday {
   return Temporal.PlainDate.from(today).dayOfWeek as Weekday;
 }
 
-function todayIn(): LocalDate {
-  return Temporal.Now.plainDateISO().toString() as LocalDate;
+function todayIn(tz?: TimeZone): LocalDate {
+  const z = tz
+    ? Temporal.Now.zonedDateTimeISO(tz)
+    : Temporal.Now.zonedDateTimeISO();
+  return z.toPlainDate().toString() as LocalDate;
 }
 
 function localDateOf(t: number): LocalDate {
@@ -800,4 +862,26 @@ function localDateOf(t: number): LocalDate {
 
 function buildDraftFromDraft(draft: RoutineDraft | null): RoutineDraft | null {
   return draft;
+}
+
+/** Flexible rules need ≥1 weekday per window and end > start (contract). */
+function flexibleRuleValid(rule: FlexibleRule): boolean {
+  return rule.windows.every((w) => w.weekdays.length > 0 && w.end > w.start);
+}
+
+/** Freq/preset dimension where the user picks weekdays directly. */
+function weekdayRelevantFor(rule: RecurrenceRule): boolean {
+  return rule.preset === 'advanced' || rule.preset === 'weekly' || rule.preset === 'weekdays' || rule.preset === 'daily';
+}
+
+/** Row validation; the weekday dimension is skipped for monthly/yearly presets. */
+function ruleErrors(rule: RecurrenceRule): ReturnType<typeof validateRows> {
+  const rows = rule.preset === 'advanced' ? rule.rows ?? [] : ruleToRows(rule);
+  if (weekdayRelevantFor(rule)) return validateRows(rows);
+  return rows.map((r) => ({ weekdayRequired: false, slotErrors: r.slots.map((s) => s.end <= s.start) }));
+}
+
+/** True when the fixed rule blocks saving. */
+function hasRuleErrors(rule: RecurrenceRule): boolean {
+  return ruleErrors(rule).some((e) => e.weekdayRequired || e.slotErrors.some(Boolean));
 }

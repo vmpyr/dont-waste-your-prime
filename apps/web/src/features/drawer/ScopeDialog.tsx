@@ -36,12 +36,16 @@ export function ScopeDialog() {
     {
       value: 'following',
       label: t('scope.following'),
-      sub: request.followingDate ? t('scope.followingSub', { date: request.followingDate }) : t('scope.following'),
+      sub: request.followingDate
+        ? t('scope.followingSub', { date: request.followingDate })
+        : t('scope.followingSubNone'),
     },
     {
       value: 'all',
       label: t('scope.all'),
-      sub: deleteVariant ? t('scope.allDeleteSub') : t('scope.allSubTask'),
+      sub: deleteVariant
+        ? request.subAllDelete ?? t('scope.allDeleteSub')
+        : request.subAll ?? t('scope.allSubTask'),
     },
   ];
 
