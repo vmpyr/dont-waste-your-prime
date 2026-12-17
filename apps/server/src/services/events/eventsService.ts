@@ -14,6 +14,7 @@ import type { EventDomain, EventOverrideDomain, EventPatch } from '../../repos/e
 import type { ServiceCtx } from '../context.ts';
 import { itemHooks } from '../hooks/index.ts';
 import { eventRef, lww, type Mut } from '../mut.ts';
+import { assertOwnedRefs, channelsFromReminders } from '../ownership.ts';
 import { eventInstances, type InstanceInput } from './instances.ts';
 
 export interface EventCreateInput extends EventDraft {
@@ -21,7 +22,11 @@ export interface EventCreateInput extends EventDraft {
 }
 
 export async function createEvent(ctx: ServiceCtx, input: EventCreateInput, baseVersion: number | undefined): Promise<Mut<EventDTO>> {
-  await assertSpace(ctx, input.spaceId);
+  await assertOwnedRefs(ctx, {
+    spaceId: input.spaceId,
+    projectId: input.projectId ?? null,
+    channels: channelsFromReminders(input.reminders),
+  });
   const settings = await ctx.repos.settings.get();
   const allDay = input.allDay ?? false;
   const floating = input.floating ?? false;
@@ -83,6 +88,15 @@ export async function patchEvent(
   baseVersion: number | undefined,
 ): Promise<Mut<EventDTO>> {
   const ev = await loadEventOr404(ctx, id);
+  await assertOwnedRefs(
+    ctx,
+    {
+      spaceId: patch.spaceId ?? null,
+      projectId: patch.projectId ?? null,
+      channels: channelsFromReminders(patch.reminders),
+    },
+    ev.spaceId,
+  );
   if (ev.recurrence != null && scope === 'this' && occurrence != null) {
     await patchOverride(ctx, ev, occurrence, patch);
     const updated = (await ctx.repos.events.find(id)) ?? ev;
@@ -331,9 +345,4 @@ async function loadEventOr404(ctx: ServiceCtx, id: string): Promise<EventDomain>
   const ev = await ctx.repos.events.find(id);
   if (!ev) throw new ApiError('not_found', 'Event not found');
   return ev;
-}
-
-async function assertSpace(ctx: ServiceCtx, spaceId: string): Promise<void> {
-  const space = await ctx.repos.spaces.find(spaceId);
-  if (!space) throw new ApiError('validation', 'Unknown space', { spaceId });
 }

@@ -4,6 +4,7 @@ import { applyRejection, learnBreaks, type LearnedHistory } from '@prime/core/sc
 import { clipInterval } from '@prime/core/scheduling';
 import { schedulingQueries } from '../../repos/schedulingQueries.ts';
 import type { ServiceCtx } from '../context.ts';
+import { assertOwned } from '../ownership.ts';
 import { eventBusyIntervals } from './context.ts';
 import { toBlockDTO } from './dto.ts';
 
@@ -113,6 +114,7 @@ export async function rejectSuggestionForUser(
   ctx: ServiceCtx,
   input: { taskId: string | null; startAt: number; endAt: number },
 ): Promise<{ blockId: string }> {
+  if (input.taskId != null) await assertOwned(ctx, 'task', input.taskId);
   const settings = await ctx.repos.settings.get();
   const blocks = (await ctx.repos.blocks.list())
     .filter((b) => b.kind === 'learned' && !b.suppressed)

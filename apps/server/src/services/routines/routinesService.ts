@@ -19,6 +19,7 @@ import type { TaskDomain } from '../../repos/tasks.ts';
 import type { ServiceCtx } from '../context.ts';
 import { itemHooks } from '../hooks/index.ts';
 import { lww, type Mut } from '../mut.ts';
+import { assertOwnedRefs, channelsFromReminders } from '../ownership.ts';
 import { materializeRoutine } from './materialize.ts';
 import { routineStats } from './stats.ts';
 
@@ -27,7 +28,11 @@ export interface RoutineCreateInput extends RoutineDraft {
 }
 
 export async function createRoutine(ctx: ServiceCtx, input: RoutineCreateInput, baseVersion: number | undefined): Promise<Mut<RoutineDTO>> {
-  await assertSpace(ctx, input.spaceId);
+  await assertOwnedRefs(ctx, {
+    spaceId: input.spaceId,
+    projectId: input.projectId ?? null,
+    channels: channelsFromReminders(input.reminders),
+  });
   const insert: RoutineInsert = {
     spaceId: input.spaceId,
     projectId: input.projectId ?? null,
@@ -69,6 +74,15 @@ export async function patchRoutine(
   baseVersion: number | undefined,
 ): Promise<Mut<RoutineDTO>> {
   const routine = await loadRoutineOr404(ctx, id);
+  await assertOwnedRefs(
+    ctx,
+    {
+      spaceId: patch.spaceId ?? null,
+      projectId: patch.projectId ?? null,
+      channels: channelsFromReminders(patch.reminders),
+    },
+    routine.spaceId,
+  );
   const settings = await ctx.repos.settings.get();
   const now = ctx.clock.now();
   const today = logicalDayOf(now, settings.dayBoundaries, settings.timezone);
@@ -188,11 +202,6 @@ export async function loadRoutineOr404(ctx: ServiceCtx, id: string): Promise<Rou
   const routine = await ctx.repos.routines.find(id);
   if (!routine) throw new ApiError('not_found', 'Routine not found');
   return routine;
-}
-
-async function assertSpace(ctx: ServiceCtx, spaceId: string): Promise<void> {
-  const space = await ctx.repos.spaces.find(spaceId);
-  if (!space) throw new ApiError('validation', 'Unknown space', { spaceId });
 }
 
 export function routineToDto(r: RoutineDomain): RoutineDTO {

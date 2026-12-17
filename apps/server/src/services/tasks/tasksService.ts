@@ -33,6 +33,7 @@ import type { TaskDomain, TaskInsert, TaskPatch } from '../../repos/tasks.ts';
 import type { ServiceCtx } from '../context.ts';
 import { itemHooks } from '../hooks/index.ts';
 import { lww, taskIntervals, taskRef, type Mut } from '../mut.ts';
+import { assertOwnedRefs, channelsFromReminders } from '../ownership.ts';
 import { materializeRoutine } from '../routines/materialize.ts';
 import { fromTaskLikePatch, taskToDto, toTaskLike, type TaskDtoCtx } from './mapping.ts';
 
@@ -65,7 +66,11 @@ export type TaskPatchInput = Partial<
 type Repos = ReturnType<typeof repos>;
 
 export async function createTask(ctx: ServiceCtx, input: TaskCreateInput, baseVersion: number | undefined): Promise<Mut<TaskDTO>> {
-  await assertSpace(ctx, input.spaceId);
+  await assertOwnedRefs(ctx, {
+    spaceId: input.spaceId,
+    projectId: input.projectId ?? null,
+    channels: channelsFromReminders(input.reminders),
+  });
   const settings = await ctx.repos.settings.get();
   const now = ctx.clock.now();
   const scheduled = input.startAt != null && input.endAt != null;
@@ -109,6 +114,17 @@ export async function patchTask(
   baseVersion: number | undefined,
 ): Promise<Mut<TaskDTO>> {
   const task = await loadTaskOr404(ctx, id);
+  // Body refs must be owned and the project must live in the task's current
+  // space (or the body's new space) — checked before any branch writes.
+  await assertOwnedRefs(
+    ctx,
+    {
+      spaceId: patch.spaceId ?? null,
+      projectId: patch.projectId ?? null,
+      channels: channelsFromReminders(patch.reminders),
+    },
+    task.spaceId,
+  );
   if (patch.completion !== undefined) {
     const updated = await editCompletion(ctx, task, patch.completion);
     const dtoCtx = await dtoContext(ctx);
@@ -423,11 +439,6 @@ export async function loadTaskOr404(ctx: ServiceCtx, id: string): Promise<TaskDo
   const task = await ctx.repos.tasks.find(id);
   if (!task) throw new ApiError('not_found', 'Task not found');
   return task;
-}
-
-async function assertSpace(ctx: ServiceCtx, spaceId: string): Promise<void> {
-  const space = await ctx.repos.spaces.find(spaceId);
-  if (!space) throw new ApiError('validation', 'Unknown space', { spaceId });
 }
 
 async function runTransition(

@@ -25,8 +25,12 @@ export function mountStatic(app: Hono, webDist: string): void {
       onFound: (path, c) => c.header('Cache-Control', cacheControlFor(path)),
     }),
   );
-  // SPA fallback: unknown paths get index.html
+  // SPA fallback: unknown paths get index.html. /api/* stays JSON — a typoed
+  // endpoint must never look like a successful HTML page.
   app.notFound(async (c) => {
+    if (c.req.path.startsWith('/api/')) {
+      return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+    }
     const res = await serveStatic({ root: webDist, path: 'index.html' })(c, () =>
       Promise.resolve(),
     );

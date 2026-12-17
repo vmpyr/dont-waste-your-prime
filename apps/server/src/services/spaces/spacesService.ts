@@ -12,6 +12,7 @@ import type { ProjectDomain, ProjectInsert, ProjectPatch, SpaceDomain, SpaceInse
 import type { ServiceCtx } from '../context.ts';
 import { registerUserCreatedHook } from '../hooks/index.ts';
 import { lww, type Mut } from '../mut.ts';
+import { assertOwnedRefs, channelsFromReminders } from '../ownership.ts';
 import { randomToken } from '../../crypto/tokens.ts';
 
 // Starter data on signup: one Personal calendar space (lazy, idempotent).
@@ -50,6 +51,7 @@ export async function createSpace(
   body: SpaceInsert & { id: string },
   baseVersion: number | undefined,
 ): Promise<Mut<SpaceDTO>> {
+  await assertOwnedRefs(ctx, { channels: channelsFromReminders(body.defaultReminders) });
   const space = await ctx.repos.spaces.insert({ ...body, id: body.id });
   const projects = await ctx.repos.spaces.projects().list(space.id);
   return lww(baseVersion, space.version, spaceToDto(space, projects));
@@ -62,6 +64,7 @@ export async function patchSpace(
   baseVersion: number | undefined,
 ): Promise<Mut<SpaceDTO>> {
   const space = await loadSpaceOr404(ctx, id);
+  await assertOwnedRefs(ctx, { channels: channelsFromReminders(patch.defaultReminders) });
   const updated = (await ctx.repos.spaces.update(id, patch)) ?? space;
   const projects = await ctx.repos.spaces.projects().list(id);
   return lww(baseVersion, updated.version, spaceToDto(updated, projects));
@@ -116,6 +119,7 @@ export async function createProject(
   if (space.kind !== 'goal') {
     throw new ApiError('validation', 'Projects require a goal space', { spaceId });
   }
+  await assertOwnedRefs(ctx, { channels: channelsFromReminders(body.defaultReminders) });
   const project = await ctx.repos.spaces.projects().insert({ ...body, id: body.id });
   return lww(baseVersion, project.version, projectToDto(project));
 }
@@ -127,6 +131,7 @@ export async function patchProject(
   baseVersion: number | undefined,
 ): Promise<Mut<ProjectDTO>> {
   const project = await loadProjectOr404(ctx, id);
+  await assertOwnedRefs(ctx, { channels: channelsFromReminders(patch.defaultReminders) });
   const updated = (await ctx.repos.spaces.projects().update(id, patch)) ?? project;
   return lww(baseVersion, updated.version, projectToDto(updated));
 }
