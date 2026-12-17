@@ -49,13 +49,13 @@ export type EndpointInput<E> = InputPart<E, 'params'> & InputPart<E, 'query'> & 
 export type EndpointOutput<E> = E extends { response: z.ZodTypeAny } ? z.infer<E['response']> : never;
 
 // Replaces `:param` segments with values.
-export function buildPath<E extends { path: string; params?: z.ZodTypeAny }>(
-  endpoint: E,
-  params?: E['params'] extends z.ZodTypeAny ? z.infer<E['params']> : never,
+export function buildPath(
+  endpoint: { path: string; params?: z.ZodTypeAny },
+  params?: Record<string, unknown>,
 ): string {
   if (endpoint.params == null || params == null) return endpoint.path;
   return endpoint.path.replace(/:([A-Za-z0-9_]+)/g, (match: string, key: string) => {
-    const value = (params as Record<string, unknown>)[key];
+    const value = params[key];
     return value == null ? match : String(value);
   });
 }

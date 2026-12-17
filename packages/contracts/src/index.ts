@@ -1,3 +1,6 @@
+// Set zod's global config before any schema module evaluates.
+import './zodConfig.ts';
+
 export * from './primitives.ts';
 export * from './enums.ts';
 export * from './errors.ts';
