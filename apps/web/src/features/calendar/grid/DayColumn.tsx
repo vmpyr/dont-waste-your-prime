@@ -15,6 +15,7 @@ import { CalendarBlock, type BlockCallbacks } from '../block/CalendarBlock.tsx';
 import { ActualBar } from '../block/ActualBar.tsx';
 import { StackChip } from '../block/StackChip.tsx';
 import { BlockSwipe } from '../../mobile/gestures/BlockSwipe.tsx';
+import { useBreakpoint } from '../../../hooks/useBreakpoint.ts';
 import { useCalendarMenu } from '../menu.ts';
 import { useGridSelection } from '../create/selection.ts';
 import { minutesToTime } from '../drag/snapping.ts';
@@ -189,6 +190,7 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
   const item = toDragItem(block);
   const dropFor = useDropHandler(ctx.tz, ctx.hour12);
   const formatLabel = useDragLabelFormatter(ctx.tz, ctx.hour12);
+  const swipe = useBreakpoint() === 'mobile';
 
   const callbacks: BlockCallbacks = {
     onOpen: () => onOpenItem(block.item.type, block.item.id),
@@ -226,6 +228,20 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
   const elapsedMin =
     block.item.type === 'task' ? (elapsedByTask.get(block.item.id) ?? undefined) : undefined;
 
+  const content = (
+    <CalendarBlock
+      block={block}
+      tz={ctx.tz}
+      hour12={ctx.hour12}
+      selected={selected}
+      dragging={dragging}
+      elapsedMin={elapsedMin}
+      callbacks={callbacks}
+    />
+  );
+  // Swipe actions are a touch affordance; on wider screens the block renders bare.
+  if (!swipe) return content;
+
   return (
     <BlockSwipe
       type={block.item.type}
@@ -239,15 +255,7 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
         } as CSSProperties
       }
     >
-      <CalendarBlock
-        block={block}
-        tz={ctx.tz}
-        hour12={ctx.hour12}
-        selected={selected}
-        dragging={dragging}
-        elapsedMin={elapsedMin}
-        callbacks={callbacks}
-      />
+      {content}
     </BlockSwipe>
   );
 }

@@ -8,6 +8,7 @@ import { applyStoredTheme } from './app/theme.ts';
 import './styles/tokens.css';
 import './styles/components.css';
 import './styles/app.css';
+import './icons/icons.css';
 
 // Apply the persisted theme before first paint (CSP forbids inline scripts).
 applyStoredTheme();

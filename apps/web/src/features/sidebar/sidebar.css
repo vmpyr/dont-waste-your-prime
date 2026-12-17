@@ -250,3 +250,6 @@
 
 /* virtualized list wrapper */
 .sb-vlist { min-height: 0; }
+
+/* The backlog add field is a button here; stretch it like the design's input. */
+button.side-add { width: calc(100% - 24px); font: inherit; font-size: var(--fs-13); text-align: left; }

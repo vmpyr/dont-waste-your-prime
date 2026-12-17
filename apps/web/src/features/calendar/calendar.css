@@ -6,8 +6,6 @@
 .cal button.blk,
 .cal button.night-strip,
 .cal button.cal__day,
-.cal button.ad-chip,
-.cal button.ad-deadline,
 .cal button.mchip,
 .cal button.month__more,
 .agenda button.agenda__row,
@@ -35,13 +33,21 @@
   background: none;
 }
 
-.cal button.ad-chip,
-.cal button.ad-deadline,
 .cal button.mchip,
 .cal button.month__more {
   border: 0;
   background: none;
   padding: 0;
+}
+
+/* All-day chips keep their tinted box; only reset the native button bits. */
+.cal button.ad-chip,
+.cal button.ad-deadline {
+  width: 100%;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
 }
 
 .cal button.mchip,

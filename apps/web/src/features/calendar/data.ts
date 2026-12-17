@@ -309,7 +309,8 @@ export function buildDayModels(
 
   const all = [
     ...data.tasks.map((t) => gridItemFromTask(t, spaces)),
-    ...data.eventInstances.map((e) => gridItemFromEvent(e, spaces)),
+    // All-day instances carry resolved instants too, but only render in the all-day lane.
+    ...data.eventInstances.filter((e) => !e.allDay).map((e) => gridItemFromEvent(e, spaces)),
   ];
   const timed = all.filter((i) => i.startAt > 0 && i.endAt > i.startAt);
 
