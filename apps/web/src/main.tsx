@@ -4,9 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
 import { Providers } from './app/providers.tsx';
 import { router } from './app/router.tsx';
+import { applyStoredTheme } from './app/theme.ts';
 import './styles/tokens.css';
 import './styles/components.css';
 import './styles/app.css';
+
+// Apply the persisted theme before first paint (CSP forbids inline scripts).
+applyStoredTheme();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('missing #root element');

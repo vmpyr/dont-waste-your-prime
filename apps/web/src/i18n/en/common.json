@@ -8,6 +8,7 @@
     "previous": "Previous period",
     "next": "Next period",
     "quickAdd": "Add task, event…",
+    "planWeek": "Plan week",
     "notifications": "Notifications",
     "offline": "You're offline — changes will sync when you reconnect",
     "offlinePending": " · {{count}} changes pending",

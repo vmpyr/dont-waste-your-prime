@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, type CSSProperties } from 'react';
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { LocalDate, ViewKind } from '@prime/contracts';
+import { logout, type LocalDate, type ViewKind } from '@prime/contracts';
 import { IconButton, Button, Popover, Menu, Kbd, Icon, type MenuItem } from '../ui/index.ts';
 import { Slot } from './slots.tsx';
-import { registerCalendarNav, registerNavigation } from './commands.ts';
+import { getCommand, registerCalendarNav, registerNavigation } from './commands.ts';
 import { useMe, useInstance } from '../hooks/useQueries.ts';
 import { useBreakpoint } from '../hooks/useBreakpoint.ts';
 import { useOnline } from '../hooks/useOnline.ts';
 import { useUi } from '../state/ui.ts';
 import { useOutbox } from '../api/outbox.ts';
+import { api } from '../api/client.ts';
+import { clearSession } from '../features/auth/session.ts';
+import { openShortcuts } from '../features/settings/ShortcutsSheet.tsx';
 import { formatDateRange } from '../lib/format.ts';
 
 const VIEW_LABEL: ViewKind[] = ['day', 'week', 'month', 'agenda'];
@@ -104,9 +107,21 @@ export function AppShell() {
 
   const isAdmin = me?.user.role === 'admin';
   const canUseCalendar = location.pathname.startsWith('/calendar');
+  const isAdminPath = location.pathname.startsWith('/admin');
+  const planWeek = getCommand('plan.week');
+
+  const signOut = useCallback(async () => {
+    try {
+      await api(logout, {});
+    } catch {
+      // Session may already be gone; clearing the local cache is what matters.
+    }
+    clearSession();
+    navigate({ to: '/login' });
+  }, [navigate]);
 
   return (
-    <div className={['app', !sidebarOpen && 'app--no-sidebar'].filter(Boolean).join(' ')}>
+    <div className={['app', (!canUseCalendar || !sidebarOpen) && 'app--no-sidebar'].filter(Boolean).join(' ')}>
       <header className="topbar">
         <IconButton icon="panel-left" label={t('shell.toggleSidebar')} onClick={() => setSidebarOpen(!sidebarOpen)} />
         <a className="logo" href="/calendar" onClick={(e) => { e.preventDefault(); navigate({ to: '/calendar' }); }}>
@@ -155,13 +170,21 @@ export function AppShell() {
           <Kbd>N</Kbd>
         </button>
 
-        {breakpoint !== 'mobile' && <Slot name="timerChip" />}
+        {canUseCalendar && planWeek && (
+          <Button variant="secondary" size="sm" onClick={() => planWeek.handler()}>
+            <Icon name="sparkles" />
+            {t('shell.planWeek')}
+            <Kbd>P</Kbd>
+          </Button>
+        )}
+
+        {breakpoint !== 'mobile' && !isAdminPath && <Slot name="timerChip" />}
         <Slot name="notifications" />
 
         <Popover
           placement="bottom-end"
           trigger={
-            <button className="avatar" style={{ '--avatar-bg': 'var(--accent)' } as CSSProperties} aria-label={me?.user.name}>
+            <button className={['avatar', `c-${me?.user.avatarColor ?? 'indigo'}`].filter(Boolean).join(' ')} style={{ '--avatar-bg': 'var(--c)' } as CSSProperties} aria-label={me?.user.name}>
               {initials || '?'}
             </button>
           }
@@ -173,20 +196,22 @@ export function AppShell() {
                   ? ([{ id: 'admin', icon: 'shield' as const, label: t('shell.menu.admin'), onSelect: () => navigate({ to: '/admin/users' }) }] as MenuItem[])
                   : []),
                 { id: 'reports', icon: 'bar-chart', label: t('shell.menu.reports'), onSelect: () => navigate({ to: '/reports' }) },
-                { id: 'shortcuts', icon: 'keyboard', label: t('shell.menu.shortcuts'), onSelect: () => {} },
+                { id: 'shortcuts', icon: 'keyboard', label: t('shell.menu.shortcuts'), onSelect: () => openShortcuts() },
                 ...(instance
                   ? ([{ id: 'source', icon: 'code' as const, label: t('shell.menu.source'), onSelect: () => window.open(instance.sourceUrl, '_blank') }] as MenuItem[])
                   : []),
-                { id: 'signout', icon: 'log-out', label: t('shell.menu.signout'), danger: true, onSelect: () => {} },
+                { id: 'signout', icon: 'log-out', label: t('shell.menu.signout'), danger: true, onSelect: () => void signOut() },
               ]}
             />
           }
         />
       </header>
 
-      <div className="sidebar">
-        <Slot name="sidebar" />
-      </div>
+      {canUseCalendar && (
+        <div className="sidebar">
+          <Slot name="sidebar" />
+        </div>
+      )}
 
       <main className="canvas">
         <Outlet />

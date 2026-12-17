@@ -35,7 +35,10 @@ export function registerCalendarNav(today: () => void, shift: (dir: -1 | 1) => v
 const registry: Command[] = [];
 
 export function registerCommand(command: Command): void {
-  registry.push(command);
+  // Replace by id so re-registration (HMR, StrictMode double-imports) is idempotent.
+  const index = registry.findIndex((c) => c.id === command.id);
+  if (index >= 0) registry[index] = command;
+  else registry.push(command);
 }
 
 export function getCommands(): Command[] {
@@ -50,7 +53,7 @@ export function commandByShortcut(shortcut: string): Command | undefined {
   return registry.find((c) => c.shortcut === shortcut);
 }
 
-// ---- Global commands ----
+// ---- Global commands (navigation + view + app-wide toggles) ----
 
 registerCommand({
   id: 'toggle.sidebar',

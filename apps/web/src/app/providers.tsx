@@ -8,10 +8,38 @@ import { startOutbox } from '../api/outbox.ts';
 import { startSse } from '../api/sse.ts';
 // Registers the shared task mutation actions (optimistic patches) at boot.
 import '../api/optimistic/tasks.ts';
+// Registers the drawer feature's slot + actions at boot.
+import '../features/drawer/register.tsx';
+// Registers the sidebar feature's slot + actions + commands at boot.
+import '../features/sidebar/register.tsx';
+// Registers the scheduling feature (suggest/plan/drag hints) at boot.
+import '../features/suggest/register.ts';
+import { SuggestHost, PlanReviewHost } from '../features/suggest/index.ts';
+// Feature boot registers: commands, slots and create actions.
+import { register as registerCompletion } from '../features/completion/register.ts';
+import { register as registerQuickAdd } from '../features/quickadd/register.ts';
+import { register as registerPalette } from '../features/palette/register.ts';
+import { register as registerTimer } from '../features/timer/register.tsx';
+import { register as registerNotifications } from '../features/notifications/register.tsx';
+import { CompletionHost } from '../features/completion/CompletionHost.tsx';
+import { CompletionDeepLinkWatcher } from '../features/completion/CompletionDeepLinkWatcher.tsx';
+import { QuickAddModal } from '../features/quickadd/QuickAddModal.tsx';
+import { CommandPalette } from '../features/palette/CommandPalette.tsx';
+import { ShortcutsSheet } from '../features/settings/ShortcutsSheet.tsx';
 import { ToastHost } from '../ui/index.ts';
 import { useKeymap } from '../hooks/useKeymap.ts';
+import { useBreakpoint } from '../hooks/useBreakpoint.ts';
+import { useMe } from '../hooks/useQueries.ts';
 import { useToasts } from '../state/toasts.ts';
 import { useTimer } from '../state/timer.ts';
+import i18n from '../i18n/index.ts';
+
+// Register feature commands/slots once at module scope (idempotent by id).
+registerCompletion();
+registerQuickAdd();
+registerPalette();
+registerTimer();
+registerNotifications();
 
 /**
  * App providers: persisted QueryClient, SSE, outbox runner, keymap, toasts, icons.
@@ -19,15 +47,34 @@ import { useTimer } from '../state/timer.ts';
  */
 export function Providers({ children }: { children: ReactNode }) {
   const lastUserId = useRef<string | undefined>(undefined);
+  const breakpoint = useBreakpoint();
+
+  // SW update notification: the service worker posts `PRIME_UPDATE` when a
+  // new version is ready; offer a reload instead of silently swapping.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string } | null;
+      if (data?.type !== 'PRIME_UPDATE') return;
+      useToasts.getState().show({
+        variant: 'default',
+        message: i18n.t('sw.updateReady', { ns: 'mobile' }),
+        duration: 0,
+        actions: [{ label: i18n.t('sw.reload', { ns: 'mobile' }), onClick: () => window.location.reload() }],
+      });
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
 
   // Key/cache persistence to the signed-in user; clear on logout or user change.
   useEffect(() => {
-    const resync = (me: MeResponse | null | undefined) => {
-      const uid = me?.user.id;
+    const resync = (meData: MeResponse | null | undefined) => {
+      const uid = meData?.user.id;
       if (uid === lastUserId.current) return;
       lastUserId.current = uid;
       if (uid) {
-        setupPersistence(queryClient, uid);
+        void setupPersistence(queryClient, uid);
       } else {
         queryClient.clear();
         void removePersistedCache();
@@ -44,16 +91,30 @@ export function Providers({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, []);
 
-  // Live sync via SSE.
+  // Live sync via SSE — only while a session exists (unauthenticated streams 401).
   useEffect(() => {
-    const stop = startSse(queryClient, {
-      onTimer: (taskId, startAt) => useTimer.getState().setTimer(startAt, taskId),
-      onNotification: (notification) => {
-        const n = notification as { title?: string };
-        useToasts.getState().show({ variant: 'default', message: n.title ?? '', duration: 6000 });
-      },
-    });
-    return stop;
+    let stop: (() => void) | null = null;
+    const sync = () => {
+      const hasSession = queryClient.getQueryData<MeResponse | null>(['me']) != null;
+      if (hasSession && !stop) {
+        stop = startSse(queryClient, {
+          onTimer: (taskId, startAt) => useTimer.getState().setTimer(startAt, taskId),
+          onNotification: (notification) => {
+            const n = notification as { title?: string };
+            useToasts.getState().show({ variant: 'default', message: n.title ?? '', duration: 6000 });
+          },
+        });
+      } else if (!hasSession && stop) {
+        stop();
+        stop = null;
+      }
+    };
+    sync();
+    const unsubscribe = queryClient.getQueryCache().subscribe(sync);
+    return () => {
+      unsubscribe();
+      stop?.();
+    };
   }, []);
 
   // Outbox FIFO sender.
@@ -68,7 +129,28 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <IconSprite />
       <ToastHost />
+      <SessionScoped breakpoint={breakpoint} />
       {children}
     </QueryClientProvider>
+  );
+}
+
+/** Session-scoped hosts: user-data-fetching surfaces only mount when signed in
+ *  (their queries would 401 on public pages). */
+function SessionScoped({ breakpoint }: { breakpoint: ReturnType<typeof useBreakpoint> }) {
+  const { data: me } = useMe();
+  if (me == null) return null;
+  return (
+    <>
+      <CompletionHost />
+      <CompletionDeepLinkWatcher />
+      {/* MobileShell renders its own quick-add sheet — the desktop modal's
+          scrim would intercept touches on the mobile shell. */}
+      {breakpoint !== 'mobile' && <QuickAddModal />}
+      <CommandPalette />
+      <ShortcutsSheet />
+      <SuggestHost />
+      <PlanReviewHost />
+    </>
   );
 }

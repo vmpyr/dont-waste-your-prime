@@ -157,6 +157,7 @@
     "reschedule": "Reschedule"
   },
   "sw": {
-    "updateReady": "A new version is ready — reload to update"
+    "updateReady": "A new version is ready — reload to update",
+    "reload": "Reload"
   }
 }
