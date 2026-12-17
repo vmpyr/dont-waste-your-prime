@@ -104,3 +104,58 @@ describe('toggleSpaceVisibility optimistic update', () => {
     expect(client.getQueryData<SpaceDTO[]>(queryKeys.spaces())?.[0]?.visible).toBe(false);
   });
 });
+
+describe('space rows without projects', () => {
+  function setupFor(spaces: SpaceDTO[], targets: unknown): QueryClient {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    const settings = { ...DEFAULT_SETTINGS, timezone: 'Europe/Berlin' } as UserSettings;
+    client.setQueryData(queryKeys.spaces(), spaces);
+    client.setQueryData(queryKeys.settings(), settings);
+    const today = Temporal.Now.zonedDateTimeISO('Europe/Berlin').toPlainDate().toString();
+    const week = weekStartOf(today, settings.weekStart ?? 1);
+    client.setQueryData(queryKeys.targets(week), targets);
+    return client;
+  }
+
+  it('a calendar space with a null target renders no progress text', async () => {
+    const client = setupFor(
+      [makeSpace({ id: 'sp-cal', kind: 'calendar', name: 'Birthdays', color: 'red', icon: 'cake' })],
+      { week: '2026-12-14', spaces: [{ spaceId: 'sp-cal', done: 0, planned: 0, target: null, projects: [] }] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <SpacesTree />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Birthdays')).toBeTruthy();
+    expect(screen.queryByText('0/0h')).toBeNull();
+  });
+
+  it('a space without projects still shows the More menu', async () => {
+    const client = setupFor(
+      [makeSpace({ id: 'sp-goal', kind: 'goal', name: 'Guitar', color: 'indigo', icon: 'target', weeklyTargetMin: 240 })],
+      { week: '2026-12-14', spaces: [{ spaceId: 'sp-goal', done: 30, planned: 120, target: 240, projects: [] }] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <SpacesTree />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText('More')).toBeTruthy();
+  });
+
+  it('a goal space with a target renders progress', async () => {
+    const client = setupFor(
+      [makeSpace({ id: 'sp-goal', kind: 'goal', name: 'Guitar', color: 'indigo', icon: 'target', weeklyTargetMin: 240 })],
+      { week: '2026-12-14', spaces: [{ spaceId: 'sp-goal', done: 30, planned: 120, target: 240, projects: [] }] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <SpacesTree />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('0.5/4h')).toBeTruthy();
+  });
+});

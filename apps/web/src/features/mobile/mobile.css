@@ -12,6 +12,23 @@
 /* day view: the week strip replaces the grid header row */
 .m-app .cal--day .cal__head { display: none; }
 
+/* Bottom nav: five equal slots with the FAB in the middle slot so tabs
+   stretch edge-to-edge and the raised FAB never covers a tab. */
+.m-bottomnav .m-nav__item:nth-child(1) { grid-column: 1; }
+.m-bottomnav .m-nav__item:nth-child(2) { grid-column: 2; }
+.m-bottomnav .m-nav__item:nth-child(3) { grid-column: 4; }
+.m-bottomnav .m-nav__item:nth-child(4) { grid-column: 5; }
+.m-bottomnav .m-fab {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  grid-column: 3;
+  justify-self: center;
+  margin-top: -12px;
+}
+.m-bottomnav .m-fab:active { transform: scale(0.96); }
+
 /* content outlet between the week strip and the bottom nav */
 .m-content {
   flex: 1;

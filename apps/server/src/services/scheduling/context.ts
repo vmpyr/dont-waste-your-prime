@@ -299,12 +299,13 @@ export async function suggestForTask(
   const range: Interval = { from: Math.max(now, dayStartInstant(today, s, tz)), to: dayStartInstant(addDays(today, 7), s, tz) };
   const flex = task.routineId != null && task.periodKey != null ? await flexibleMetaForTask(ctx, task, today) : null;
 
-  const [busy, { hardBlocks, softBlocks }, productivity, targetDeficit, siblings] = await Promise.all([
+  const [busy, { hardBlocks, softBlocks }, productivity, targetDeficit, siblings, rejections] = await Promise.all([
     collectBusy(ctx, range, settings, { excludeTaskId: task.id }),
     collectBlocks(ctx, range, tz, settings),
     buildSpaceProductivity(ctx, task.spaceId, now, tz, settings),
     computeTargetDeficit(ctx, task, now, tz, settings, weekStart),
     task.routineId != null ? collectSiblings(ctx, task.routineId, range) : Promise.resolve([] as Interval[]),
+    collectRejections(ctx, range),
   ]);
 
   const sugTask: SuggestTask = {
@@ -326,7 +327,7 @@ export async function suggestForTask(
     busy,
     hardBlocks,
     softBlocks,
-    exclusions: [],
+    exclusions: rejections,
     productivity,
     siblingOccurrences: siblings,
     ...(opts.allowAfterDeadline != null ? { allowAfterDeadline: opts.allowAfterDeadline } : {}),

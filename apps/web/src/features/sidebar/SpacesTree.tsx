@@ -150,7 +150,8 @@ function SpaceRow({
   const goalTarget = target?.target ?? 0;
   const done = target?.done ?? 0;
   const planned = target?.planned ?? 0;
-  const tnum = target != null ? `${formatHours(done)}/${formatHours(goalTarget)}h` : undefined;
+  // Calendar spaces have no weekly target; only goal spaces render progress.
+  const tnum = target?.target != null ? `${formatHours(done)}/${formatHours(goalTarget)}h` : undefined;
 
   return (
     <>
@@ -164,7 +165,7 @@ function SpaceRow({
           <Icon name={space.icon as IconName} className="sb-swatch-icon" />
         </span>
         <span className="space-row__name">{space.name}</span>
-        {target != null && (
+        {target != null && target.target != null && (
           <Tooltip
             label={t('spaces.targetTooltip', {
               done: formatDuration(done),
@@ -191,42 +192,49 @@ function SpaceRow({
             </span>
           </Tooltip>
         )}
-        {hasProjects && (
-          <>
-            <Popover
-              placement="bottom-end"
-              trigger={
-                <button type="button" className="sb-space-more" aria-label={t('spaces.more')}>
-                  <Icon name="more-horizontal" />
-                </button>
-              }
-              content={
-                <Menu
-                  className="sb-space-menu"
-                  items={[
-                    { id: 'edit', icon: 'edit', label: t('spaces.edit'), onSelect: () => void openSpaceModalGuarded(space.id) },
-                    {
-                      id: 'toggle',
-                      icon: space.visible ? 'eye-off' : 'eye',
-                      label: space.visible ? t('spaces.hide') : t('spaces.show'),
-                      shortcut,
-                      onSelect: onToggle,
-                    },
-                    { id: 'project', icon: 'plus', label: t('spaces.addProject'), onSelect: () => void openProjectModalGuarded(space.id, 'new') },
-                    { id: 'archive', icon: 'archive', label: t('spaces.archive'), danger: true, onSelect: onArchive },
-                  ]}
-                />
-              }
-            />
-            <button
-              type="button"
-              className="space-row__chev"
-              aria-label={expanded ? t('spaces.collapseGoal') : t('spaces.expandGoal')}
-              onClick={onToggleExpand}
-            >
-              <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+        <Popover
+          placement="bottom-end"
+          trigger={
+            <button type="button" className="sb-space-more" aria-label={t('spaces.more')}>
+              <Icon name="more-horizontal" />
             </button>
-          </>
+          }
+          content={
+            <Menu
+              className="sb-space-menu"
+              items={[
+                { id: 'edit', icon: 'edit', label: t('spaces.edit'), onSelect: () => void openSpaceModalGuarded(space.id) },
+                {
+                  id: 'toggle',
+                  icon: space.visible ? 'eye-off' : 'eye',
+                  label: space.visible ? t('spaces.hide') : t('spaces.show'),
+                  shortcut,
+                  onSelect: onToggle,
+                },
+                ...(space.kind === 'goal'
+                  ? [
+                      {
+                        id: 'project',
+                        icon: 'plus' as const,
+                        label: t('spaces.addProject'),
+                        onSelect: () => void openProjectModalGuarded(space.id, 'new'),
+                      },
+                    ]
+                  : []),
+                { id: 'archive', icon: 'archive', label: t('spaces.archive'), danger: true, onSelect: onArchive },
+              ]}
+            />
+          }
+        />
+        {hasProjects && (
+          <button
+            type="button"
+            className="space-row__chev"
+            aria-label={expanded ? t('spaces.collapseGoal') : t('spaces.expandGoal')}
+            onClick={onToggleExpand}
+          >
+            <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+          </button>
         )}
       </div>
       {hasProjects &&

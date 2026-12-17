@@ -134,7 +134,8 @@ export function learnBreaks(input: LearnBreaksInput): LearnBreaksResult {
   return { upserts, removals };
 }
 
-/** A "never here" rejection creates/strengthens a rejection-sourced learned block. */
+/** A "never here" rejection creates/strengthens a learned block; overlapping
+ * blocks (any source) are merged so rejections can't pile up duplicates. */
 export function applyRejection(
   existingLearned: BlockDTO[],
   rejection: { startAt: EpochMs; endAt: EpochMs },
@@ -150,19 +151,22 @@ export function applyRejection(
   const rejLocal = { start: minutesOf(start), end: minutesOf(start) + localSpanOf(start, end) };
 
   const match = existingLearned.find(
-    (b) => b.source === 'rejection' && b.weekdays.includes(weekday) && localOverlaps(rejLocal, localRangeOf(b.start, b.end)),
+    (b) => b.weekdays.includes(weekday) && localOverlaps(rejLocal, localRangeOf(b.start, b.end)),
   );
   const confidence = match ? Math.min(0.95, Math.round(((match.confidence ?? 0.6) + 0.15) * 100) / 100) : 0.6;
+  const merged = match ? localRangeOf(match.start, match.end) : rejLocal;
+  const fromMin = Math.min(rejLocal.start, merged.start);
+  const toMin = Math.max(rejLocal.end, merged.end);
 
   return {
     ...(match ? { id: match.id } : {}),
     kind: 'learned',
     name: 'Break?',
-    weekdays: [weekday],
-    start,
-    end,
+    weekdays: match ? match.weekdays : [weekday],
+    start: minutesToLocalTime(fromMin),
+    end: minutesToLocalTime(toMin),
     confidence,
-    source: 'rejection',
+    source: match ? match.source : 'rejection',
     suppressed: false,
   };
 }

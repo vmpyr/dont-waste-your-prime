@@ -177,4 +177,20 @@ describe('applyRejection', () => {
     );
     expect(u2.confidence).toBe(0.95);
   });
+
+  it('merges a rejection into an overlapping history block instead of duplicating it', () => {
+    const existing = block({ id: 'h1', source: 'history', weekdays: [4], start: '09:00', end: '09:30', confidence: 0.6 });
+    const u = applyRejection(
+      [existing],
+      { startAt: toInstant('2026-12-17', '09:15', ber), endAt: toInstant('2026-12-17', '09:45', ber) },
+      ber,
+      settings,
+    );
+    expect(u.id).toBe('h1');
+    expect(u.source).toBe('history');
+    // The block extends to the union of both windows.
+    expect(u.start).toBe('09:00');
+    expect(u.end).toBe('09:45');
+    expect(u.confidence).toBe(0.75);
+  });
 });

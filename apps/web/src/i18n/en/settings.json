@@ -100,7 +100,9 @@
     "night": "Night",
     "dayBarHelper": "Your day column runs from day start to the next day start.",
     "perWeekday": "Different per weekday",
+    "perWeekdayDesc": "Give individual weekdays their own start and end times.",
     "nightRender": "Night display",
+    "nightRenderDesc": "How the night strip between your day end and midnight is shown.",
     "nightCollapsed": "Collapsed strip",
     "nightCollapsedDesc": "Slim bar, expandable.",
     "nightHidden": "Hidden",
@@ -186,6 +188,9 @@
     "start": "Start",
     "end": "End",
     "create": "Add block",
+    "edit": "Edit block",
+    "deleteConfirmTitle": "Delete “{{name}}”?",
+    "deleteConfirmBody": "Blocks are only used for suggestions and planning — deleting it frees the window again.",
     "emptyTitle": "No blocks",
     "emptyHint": "Add a weekly block like “Commute” or “Deep work”.",
     "delete": "Delete",
@@ -231,7 +236,11 @@
     "deniedHint": "Blocked in browser settings — allow notifications for this site.",
     "howToAllow": "How to allow",
     "unsupported": "Push isn't supported in this browser.",
-    "deviceName": "Device name"
+    "deviceName": "Device name",
+    "errorBlocked": "Blocked — this server is on a private or local network, which is disabled. To allow it, restart Prime with PRIME_NOTIFY_ALLOW_PRIVATE=true.",
+    "errorInvalidUrl": "Invalid server URL — only http(s) addresses are allowed.",
+    "errorNetwork": "Couldn't reach the server — check the address and try again.",
+    "privateServerHint": "Private/LAN address — delivery only works when the server runs with PRIME_NOTIFY_ALLOW_PRIVATE=true."
   },
   "spaces": {
     "title": "Spaces",
@@ -310,7 +319,9 @@
       "view": "View",
       "help": "Help",
       "edit": "Edit",
-      "prefs": "Preferences"
+      "prefs": "Preferences",
+      "complete": "Complete & skip",
+      "plan": "Plan & schedule"
     }
   }
 }

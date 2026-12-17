@@ -29,6 +29,7 @@ export function OverduePanel() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? 'UTC';
   const hour12 = settings?.hour12 ?? false;
+  const weekStart = settings?.weekStart ?? 1;
   const now = useNow(60_000);
 
   const visible = useMemo(
@@ -86,7 +87,7 @@ export function OverduePanel() {
           <div key={key}>
             <div className="side-group">{t(labelKey)}</div>
             {groups[key].map((task) => (
-              <OverdueRow key={task.id} task={task} spaces={spaces} now={now} tz={tz} hour12={hour12} />
+              <OverdueRow key={task.id} task={task} spaces={spaces} now={now} tz={tz} hour12={hour12} weekStart={weekStart} />
             ))}
           </div>
         ),
@@ -101,12 +102,14 @@ function OverdueRow({
   now,
   tz,
   hour12,
+  weekStart,
 }: {
   task: TaskDTO;
   spaces: SpaceDTO[] | undefined;
   now: number;
   tz: string;
   hour12: boolean;
+  weekStart: number;
 }) {
   const { t } = useTranslation('sidebar');
   const { color } = colorsFor(spaces, task.spaceId, task.projectId);
@@ -120,10 +123,13 @@ function OverdueRow({
       const day = date && d ? `${weekdayName(date, t)} ${d.day}` : '';
       return { text: t('overdue.due', { day }), pill: null };
     }
+    // Auto-skip only applies to future fixed routine occurrences.
     const pill =
-      task.autoSkipAt != null ? autoSkipLabel(task.autoSkipAt, now, t) : null;
+      task.routineId != null && task.autoSkipAt != null && task.autoSkipAt > now
+        ? autoSkipLabel(task.autoSkipAt, now, t)
+        : null;
     return {
-      text: timeMeta(task.startAt, task.estimateMin, tz, hour12, t),
+      text: timeMeta(task.startAt, task.estimateMin, tz, hour12, weekStart, now, t),
       pill,
     };
   })();
@@ -140,7 +146,8 @@ function OverdueRow({
       run: (el) => void openSuggestGuarded(task.id, el),
     },
   ];
-  if (group !== 'deadline') {
+  // Routine occurrences have no backlog to unschedule into.
+  if (group !== 'deadline' && group !== 'routine') {
     actions.push({
       icon: 'inbox',
       label: t('overdue.backToUnscheduled'),

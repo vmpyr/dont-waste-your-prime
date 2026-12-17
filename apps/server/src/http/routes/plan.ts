@@ -9,6 +9,7 @@ import {
   collectBlocks,
   collectBusy,
   collectPlanItems,
+  collectRejections,
   collectSiblings,
 } from '../../services/scheduling/context.ts';
 import { runAfterTasksChanged } from '../../services/scheduling/wire.ts';
@@ -18,23 +19,26 @@ export function registerPlan(api: Hono, deps: Deps): void {
   // Plan day/week; nothing persisted until accept.
   registerEndpoint(api, deps, planDayWeekEndpoint, async (ctx, _c, input) => {
     const { items, range, settings, tz, now } = await collectPlanItems(ctx, input.body.scope);
-    const [busy, { hardBlocks, softBlocks }, productivity] = await Promise.all([
+    const [busy, { hardBlocks, softBlocks }, productivity, rejections] = await Promise.all([
       collectBusy(ctx, range, settings),
       collectBlocks(ctx, range, tz, settings),
       buildOverallProductivity(ctx, now, tz, settings),
+      collectRejections(ctx, range),
     ]);
     const siblingOccurrences: Record<string, Interval[]> = {};
     for (const item of items) {
       if (item.task.minGapDays == null || item.task.minGapDays <= 0 || item.task.routineId == null) continue;
       siblingOccurrences[item.id] = await collectSiblings(ctx, item.task.routineId, range);
     }
+    // "Never here" windows apply to every item being planned this session.
+    const exclusions = Object.fromEntries(items.map((i) => [i.id, rejections]));
     return planDayWeek({
       scope: input.body.scope,
       now,
       tz,
       settings,
       items,
-      context: { busy, hardBlocks, softBlocks, productivity, siblingOccurrences },
+      context: { busy, hardBlocks, softBlocks, productivity, siblingOccurrences, exclusions },
       filters: input.body.filters,
     });
   });

@@ -141,4 +141,26 @@ describe('POST /plan + /plan/accept', () => {
     const res = await plan(token, { scope: 'week' });
     expect(res.proposals.map((p) => p.taskId)).toContain(occ.id);
   });
+
+  it('never proposes into a window rejected with "never here"', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const token = await createPat(t.db, s.adminId, 'rw');
+    const space = await seedSpace(t, s.adminId);
+    const t1 = await seedTask(t, s.adminId, space.id, { title: 't1', estimateMin: 60 });
+
+    const rejFrom = toInstant('2026-12-16', '15:12', 'UTC');
+    const rejTo = toInstant('2026-12-16', '18:00', 'UTC');
+    const rej = await app.request('/api/v1/suggest/reject', {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ taskId: t1.id, startAt: rejFrom, endAt: rejTo }),
+    });
+    expect(rej.status).toBe(200);
+
+    const res = await plan(token, { scope: 'day' });
+    const proposal = res.proposals.find((p) => p.taskId === t1.id);
+    expect(proposal).toBeDefined();
+    expect(proposal?.startAt).toBeGreaterThanOrEqual(rejTo);
+  });
 });

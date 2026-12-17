@@ -176,10 +176,11 @@ export function SuggestPopover({ request, onClose }: { request: SuggestRequest; 
     }
     return (
       <div className="sg-suggest__body">
-        {slots.map((slot) => (
+        {slots.map((slot, index) => (
           <SlotCard
             key={slot.startAt}
             slot={slot}
+            rank={index + 1}
             tz={tz}
             hour12={hour12}
             onHover={(ghost) => useSuggestUi.getState().setHoverGhost(ghost)}
@@ -246,6 +247,8 @@ export function SuggestPopover({ request, onClose }: { request: SuggestRequest; 
 
 interface SlotCardProps {
   slot: SuggestedSlot;
+  /** Display rank (renumbered after "Never here" removes a slot). */
+  rank: number;
   tz: string;
   hour12: boolean;
   onHover: (ghost: { from: number; to: number } | null) => void;
@@ -253,7 +256,7 @@ interface SlotCardProps {
   onNeverHere: () => void;
 }
 
-function SlotCard({ slot, tz, hour12, onHover, onPlace, onNeverHere }: SlotCardProps) {
+function SlotCard({ slot, rank, tz, hour12, onHover, onPlace, onNeverHere }: SlotCardProps) {
   const { t } = useTranslation('suggest');
   const date = Temporal.Instant.fromEpochMilliseconds(slot.startAt).toZonedDateTimeISO(tz).toPlainDate().toString() as LocalDate;
   return (
@@ -272,7 +275,7 @@ function SlotCard({ slot, tz, hour12, onHover, onPlace, onNeverHere }: SlotCardP
       }}
     >
       <div className="sg-slot__top">
-        <span className="sg-slot__rank">{slot.rank}</span>
+        <span className="sg-slot__rank">{rank}</span>
         <span className="sg-slot__time">
           {formatDayLabel(date)} · {formatRange(slot.startAt, slot.endAt, tz, hour12)}
         </span>

@@ -35,11 +35,21 @@ export function deadlineInfo(
   return { label, tone };
 }
 
-/** "Tue 11:00 · 15m" for a scheduled (missed/routine) row. */
-export function timeMeta(startAt: EpochMs | null, estimateMin: number, tz: TimeZone, hour12: boolean, t: TFunc): string {
+/** "Tue 11:00 · 15m" / "Tue 9 11:00 · 15m" (other week) for a scheduled row. */
+export function timeMeta(
+  startAt: EpochMs | null,
+  estimateMin: number,
+  tz: TimeZone,
+  hour12: boolean,
+  weekStart: number,
+  now: EpochMs,
+  t: TFunc,
+): string {
   if (startAt == null) return formatDuration(estimateMin);
   const date = localDateOf(startAt, tz);
-  return `${weekdayName(date, t)} ${formatTime(startAt, tz, hour12)} · ${formatDuration(estimateMin)}`;
+  const sameWeek = weekStartOf(date, weekStart) === weekStartOf(localDateOf(now, tz), weekStart);
+  const day = sameWeek ? weekdayName(date, t) : `${weekdayName(date, t)} ${Temporal.PlainDate.from(date).day}`;
+  return `${day} ${formatTime(startAt, tz, hour12)} · ${formatDuration(estimateMin)}`;
 }
 
 /** "Wed 16 Dec" — full core day label (upcoming group sublabels). */

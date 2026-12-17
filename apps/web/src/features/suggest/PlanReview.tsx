@@ -217,13 +217,14 @@ function ModeBar({
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? 'UTC';
   const weekStart = settings?.weekStart ?? 1;
-  const search = router.state.location.search as { date?: string };
-  const date = (search.date as LocalDate | undefined) ?? Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString() as LocalDate;
+  // The server always plans from "now", so the title must describe the
+  // current day/week (not the calendar URL date).
+  const today = Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString() as LocalDate;
   const range = useMemo(() => {
-    if (scope === 'day') return formatDayLabel(date);
-    const ws = weekStartDate(date, weekStart);
+    if (scope === 'day') return formatDayLabel(today);
+    const ws = weekStartDate(today, weekStart);
     return formatRangeLabel(ws, addDays(ws, 6));
-  }, [scope, date, weekStart]);
+  }, [scope, today, weekStart]);
 
   return (
     <header className="sg-modebar">
@@ -433,9 +434,7 @@ function ProposalRow({
           type="button"
           className="sg-prop__btn sg-prop__btn--yes"
           aria-label={t('plan.accept')}
-          onClick={() => {
-            if (!selected) usePlan.getState().toggleSelected(row.taskId);
-          }}
+          onClick={() => usePlan.getState().toggleSelected(row.taskId)}
         >
           <Icon name="check" />
         </button>
@@ -533,20 +532,18 @@ function MoveDialog({ row, tz, onClose }: { row: PlanRow; tz: string; onClose: (
   );
 }
 
-/** Group rows by their local calendar date, preserving first-seen day order. */
-function groupByDay(rows: PlanRow[], tz: string): Array<{ day: LocalDate; rows: PlanRow[] }> {
+/** Group rows by their local calendar date, in chronological day order. */
+export function groupByDay(rows: PlanRow[], tz: string): Array<{ day: LocalDate; rows: PlanRow[] }> {
   const byDay = new Map<LocalDate, PlanRow[]>();
-  const order: LocalDate[] = [];
   for (const row of rows) {
     const day = Temporal.Instant.fromEpochMilliseconds(row.startAt).toZonedDateTimeISO(tz).toPlainDate().toString() as LocalDate;
     const list = byDay.get(day);
     if (list) list.push(row);
-    else {
-      byDay.set(day, [row]);
-      order.push(day);
-    }
+    else byDay.set(day, [row]);
   }
-  return order.map((day) => ({ day, rows: byDay.get(day) ?? [] }));
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, dayRows]) => ({ day, rows: dayRows }));
 }
 
 /** "Dec 14 – 20" without the year (mode-bar title). */

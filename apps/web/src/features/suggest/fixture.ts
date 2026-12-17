@@ -48,7 +48,7 @@ const TZ = 'Europe/Berlin';
 
 /** Current logical week [from, to] for `now`. */
 function currentWeek(now: EpochMs, settings: UserSettings, tz: string): Interval {
-  const ws = (settings.resolvedLocale.weekStart ?? 1) as Weekday;
+  const ws = (settings.weekStart ?? settings.resolvedLocale.weekStart ?? 1) as Weekday;
   return weekOf(now, settings.dayBoundaries, tz, ws);
 }
 

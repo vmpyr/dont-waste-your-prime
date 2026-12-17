@@ -348,6 +348,7 @@ function OverdueList() {
   const { data: settings } = useSettings();
   const tz = settings?.timezone ?? 'UTC';
   const hour12 = settings?.hour12 ?? false;
+  const weekStart = settings?.weekStart ?? 1;
   const now = useNow(60_000);
 
   const visible = useMemo(() => (data ?? []).filter((task) => inVisibleSpace(task.spaceId, task.projectId, spaces)), [data, spaces]);
@@ -413,7 +414,7 @@ function OverdueList() {
           <div key={key}>
             <div className="mw-group">{t(labelKey)}</div>
             {groups[key].map((task) => (
-              <OverdueRow key={task.id} task={task} spaces={spaces} now={now} tz={tz} hour12={hour12} />
+              <OverdueRow key={task.id} task={task} spaces={spaces} now={now} tz={tz} hour12={hour12} weekStart={weekStart} />
             ))}
           </div>
         ),
@@ -428,12 +429,14 @@ function OverdueRow({
   now,
   tz,
   hour12,
+  weekStart,
 }: {
   task: TaskDTO;
   spaces: SpaceDTO[] | undefined;
   now: number;
   tz: string;
   hour12: boolean;
+  weekStart: number;
 }) {
   const { t } = useTranslation('mobile');
   // Sidebar namespace for weekday names inside the shared label helpers.
@@ -447,9 +450,10 @@ function OverdueRow({
       const day = date ? `${weekdayName(date.toString(), ts)} ${date.day}` : '';
       return { text: t('upcoming.due', { day }), pill: null };
     }
-    const pill = task.autoSkipAt != null ? autoSkipLabel(task.autoSkipAt, now, ts) : null;
+    const pill =
+      task.routineId != null && task.autoSkipAt != null && task.autoSkipAt > now ? autoSkipLabel(task.autoSkipAt, now, ts) : null;
     return {
-      text: timeMeta(task.startAt, task.estimateMin, tz, hour12, ts),
+      text: timeMeta(task.startAt, task.estimateMin, tz, hour12, weekStart, now, ts),
       pill,
     };
   })();
