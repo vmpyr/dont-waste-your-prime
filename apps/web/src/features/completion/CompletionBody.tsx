@@ -13,7 +13,7 @@ import {
   type TemplateField,
   type TimeEntryDTO,
 } from '@prime/contracts';
-import { formatDuration, formatRange, formatTime } from '@prime/core/format';
+import { formatDayLabel, formatDuration, formatRange, formatTime } from '@prime/core/format';
 import { toInstant, toLocal } from '@prime/core/time';
 import {
   Button,
@@ -31,6 +31,7 @@ import { completeTaskAction, skipTaskAction, reopenTaskAction } from '../../api/
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
+import { useNow } from '../../hooks/useNow.ts';
 import { useToasts } from '../../state/toasts.ts';
 import { useUndo, undoLast } from '../../state/undo.ts';
 import { runAction } from './runAction.ts';
@@ -61,6 +62,7 @@ export function CompletionBody({
   const form = useCompletionForm(task, timeEntries, { fromTimer });
   const complete = useAction(completeTaskAction);
   const skip = useAction(skipTaskAction);
+  const now = useNow(30_000);
 
   const [mode, setMode] = useState<'complete' | 'skip'>(initialMode);
   const [skipReason, setSkipReason] = useState<SkipReason | null>(null);
@@ -90,7 +92,8 @@ export function CompletionBody({
         startedAt: form.startedAt,
         notesMd: form.notesMd,
         templateValues: form.templateValues,
-        ...(form.reflectionReason ? { reflectionReason: form.reflectionReason } : {}),
+        // A reason picked for a mode is only sent while its section is visible.
+        ...(form.reflectionKind && form.reflectionReason ? { reflectionReason: form.reflectionReason } : {}),
         ...(form.reflectionText ? { reflectionText: form.reflectionText } : {}),
       },
     });
@@ -137,7 +140,10 @@ export function CompletionBody({
   const completedAhead = task.startAt != null && form.finishedAt < task.startAt;
 
   const plannedLabel = t('planned', {
-    range: task.startAt != null && task.endAt != null ? formatRange(task.startAt, task.endAt, tz): '',
+    range:
+      task.startAt != null && task.endAt != null
+        ? formatRange(task.startAt, task.endAt, tz)
+        : formatDayLabel(toLocal(form.finishedAt, tz).date),
     duration: formatDuration(task.estimateMin),
   });
 
@@ -170,13 +176,13 @@ export function CompletionBody({
         )}
       </div>
 
-      {latePrefill && (
+      {latePrefill && mode === 'complete' && (
         <div className="cp-info">
           <Icon name="info" />
           <span>{t('latePrefillHint')}</span>
         </div>
       )}
-      {completedAhead && !latePrefill && (
+      {completedAhead && mode === 'complete' && !latePrefill && (
         <div className="cp-info">
           <Icon name="info" />
           <span>{t('aheadOfPlan')}</span>
@@ -184,7 +190,7 @@ export function CompletionBody({
       )}
 
       {mode === 'complete' ? (
-        <CompleteFields task={task} form={form} tz={tz} templateFields={routine?.noteTemplate ?? []} onSubmit={submit} />
+        <CompleteFields task={task} form={form} tz={tz} now={now} templateFields={routine?.noteTemplate ?? []} onSubmit={submit} />
       ): (
         <SkipFields reason={skipReason} onReason={setSkipReason} text={skipText} onText={setSkipText} />
       )}
@@ -234,18 +240,20 @@ function CompleteFields({
   task,
   form,
   tz,
+  now,
   templateFields,
   onSubmit,
 }: {
   task: TaskDTO;
   form: ReturnType<typeof useCompletionForm>;
   tz: string;
+  now: number;
   templateFields: TemplateField[];
   onSubmit: () => void;
 }) {
   const { t } = useTranslation('completion');
 
-  const diff = form.diffMin >= 0 ? `+${form.diffMin}`: `−${Math.abs(form.diffMin)}`;
+  const diff = form.diffMin >= 0 ? `+${form.diffMin}${t('minUnit')}`: `−${Math.abs(form.diffMin)}${t('minUnit')}`;
   const pct = form.deviationPct >= 0 ? `+${form.deviationPct}%`: `−${Math.abs(form.deviationPct)}%`;
 
   const onTimeChange = (setter: (t: number) => void) => (value: string) => {
@@ -266,7 +274,7 @@ function CompleteFields({
               aria-pressed={form.finishedMode === 'now'}
               onClick={() => form.setFinishedMode('now')}
             >
-              {t('now', { time: formatTime(form.finishedAt, tz) })}
+              {t('now', { time: formatTime(now, tz) })}
             </button>
             {!form.isUnscheduled && task.endAt != null && (
               <button

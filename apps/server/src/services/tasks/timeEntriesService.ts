@@ -23,7 +23,7 @@ export async function createTimeEntry(
     oldIntervals: [],
     newIntervals: endAt != null ? [{ from: startAt, to: endAt }] : [],
   });
-  return lww(baseVersion, entry.version, timeEntryToDto(entry));
+  return lww(baseVersion, 0, timeEntryToDto(entry));
 }
 
 export async function patchTimeEntry(
@@ -43,7 +43,7 @@ export async function patchTimeEntry(
     oldIntervals: [],
     newIntervals: next.endAt != null ? [{ from: next.startAt, to: next.endAt }] : [],
   });
-  return lww(baseVersion, updated.version, timeEntryToDto(updated));
+  return lww(baseVersion, entry.version, timeEntryToDto(updated));
 }
 
 export async function deleteTimeEntry(ctx: ServiceCtx, id: string): Promise<{ ok: true }> {

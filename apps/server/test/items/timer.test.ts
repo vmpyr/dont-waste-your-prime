@@ -94,6 +94,59 @@ describe('timer', () => {
     expect((detail2.body as { timeEntries: unknown[] }).timeEntries.length).toBe(0);
   });
 
+  it('discarding a timer restores a scheduled task to scheduled', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    const start = Date.parse('2026-12-16T15:00:00Z');
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/schedule`, { startAt: start, endAt: start + 3_600_000 });
+    await api(app, s.cookie, 'POST', '/api/v1/timer/start', { taskId: id });
+    let state = await api(app, s.cookie, 'GET', '/api/v1/timer');
+    expect((state.body as { task: { status: string } | null }).task?.status).toBe('in_progress');
+    await api(app, s.cookie, 'POST', '/api/v1/timer/discard', {});
+    state = await api(app, s.cookie, 'GET', '/api/v1/timer');
+    expect((state.body as { entry: unknown }).entry).toBeNull();
+    const detail = await api(app, s.cookie, 'GET', `/api/v1/tasks/${id}`);
+    const task = (detail.body as { task: { status: string; startAt: number; endAt: number } }).task;
+    expect(task.status).toBe('scheduled');
+    expect(task.startAt).toBe(start);
+  });
+
+  it('discarding a timer on an unscheduled task restores unscheduled and clears the backfilled slot', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { estimateMin: 60 });
+    const now = Date.parse('2026-12-16T10:07:00Z');
+    t.clock.set(now);
+    await api(app, s.cookie, 'POST', '/api/v1/timer/start', { taskId: id });
+    await api(app, s.cookie, 'POST', '/api/v1/timer/discard', {});
+    const detail = await api(app, s.cookie, 'GET', `/api/v1/tasks/${id}`);
+    const task = (detail.body as { task: { status: string; startAt: number | null; endAt: number | null } }).task;
+    expect(task.status).toBe('unscheduled');
+    expect(task.startAt).toBeNull();
+    expect(task.endAt).toBeNull();
+  });
+
+  it('starting a timer closes and restores the previous running task', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const a = await createTask(app, s.cookie, spaceId);
+    const b = await createTask(app, s.cookie, spaceId);
+    const start = Date.parse('2026-12-16T13:00:00Z');
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${a.id}/schedule`, { startAt: start, endAt: start + 3_600_000 });
+    await api(app, s.cookie, 'POST', '/api/v1/timer/start', { taskId: a.id });
+    await api(app, s.cookie, 'POST', '/api/v1/timer/start', { taskId: b.id });
+    const state = await api(app, s.cookie, 'GET', '/api/v1/timer');
+    expect((state.body as { task: { id: string; status: string } | null }).task?.id).toBe(b.id);
+    const ad = await api(app, s.cookie, 'GET', `/api/v1/tasks/${a.id}`);
+    expect((ad.body as { task: { status: string } }).task.status).toBe('scheduled');
+    const bd = await api(app, s.cookie, 'GET', `/api/v1/tasks/${b.id}`);
+    expect((bd.body as { task: { status: string } }).task.status).toBe('in_progress');
+  });
+
   it('rejects invalid manual entries and cross-user access', async () => {
     await fresh();
     const s = await setupInstance(app);

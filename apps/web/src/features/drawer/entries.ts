@@ -1,17 +1,19 @@
 // Public entry points for opening drawers/modals (consumed by other
 // features: calendar, sidebar, quick-add). Drawer kinds + ids live in
 // state/ui; the modals + scope dialog live in this feature's store.
-import type { RoutineDraft, Scope } from '@prime/contracts';
+import type { EventDraft, RoutineDraft, Scope, TaskDraft } from '@prime/contracts';
 import { useUi } from '../../state/ui.ts';
 import { useDrawerFeature } from './state.ts';
 
-export function openTaskDrawer(id: string, tab?: string): void {
+export function openTaskDrawer(id: string | 'new', draft?: TaskDraft, tab?: string): void {
+  if (id === 'new') useDrawerFeature.getState().setNewTaskDraft(draft ?? null);
   useUi.getState().openDrawer({ kind: 'task', id, ...(tab ? { tab } : {}) });
 }
 
-export function openEventDrawer(key: string): void {
+export function openEventDrawer(key: string | 'new', draft?: EventDraft): void {
   // The key may carry an occurrence date (`eventId@occurrence`); EventDrawer
-  // parses it back for scope decisions.
+  // parses it back for scope decisions. 'new' carries a quick-add draft.
+  if (key === 'new') useDrawerFeature.getState().setNewEventDraft(draft ?? null);
   useUi.getState().openDrawer({ kind: 'event', id: key });
 }
 
@@ -34,6 +36,8 @@ export function openScopeDialog(request: {
   variant: 'edit' | 'delete';
   defaultScope?: Scope;
   followingDate?: string;
+  subAll?: string;
+  subAllDelete?: string;
   onApply: (scope: Scope) => void;
 }): void {
   useDrawerFeature.getState().openScope({
@@ -42,6 +46,8 @@ export function openScopeDialog(request: {
     variant: request.variant,
     defaultScope: request.defaultScope ?? 'this',
     followingDate: request.followingDate,
+    subAll: request.subAll,
+    subAllDelete: request.subAllDelete,
     onApply: request.onApply,
   });
 }

@@ -58,7 +58,7 @@ import {
 const TASK_ROOTS = ['tasks', 'calendar', 'upcoming', 'task'] as const;
 const EVENT_ROOTS = ['calendar', 'event'] as const;
 const ROUTINE_ROOTS = ['routines', 'routine', 'calendar', 'tasks'] as const;
-const SPACE_ROOTS = ['spaces', 'calendar', 'tasks'] as const;
+const SPACE_ROOTS = ['spaces', 'calendar', 'tasks', 'targets'] as const;
 const TIME_ENTRY_ROOTS = ['task', 'calendar', 'timer'] as const;
 
 type OutboxBase = Omit<OutboxItem, 'mutationId' | 'createdAt' | 'attempts'>;

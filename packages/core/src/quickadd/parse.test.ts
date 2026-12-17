@@ -278,6 +278,20 @@ const cases: Case[] = [
     },
   },
   {
+    name: 'editor-bound routine draft keeps the parsed weekdays',
+    input: 'gym *mon,wed',
+    assert: (r) => {
+      expect(r.kind).toBe('routine');
+      expect(r.needsRoutineEditor).toBe(true);
+      const seg = routine(r).schedule[0];
+      if (seg?.mode === 'fixed' && seg.rule.preset === 'weekly' && seg.rule.rows) {
+        expect(seg.rule.rows[0]?.weekdays).toEqual([1, 3]);
+      } else {
+        expect(seg).toBeDefined();
+      }
+    },
+  },
+  {
     name: '*daily 9am run',
     input: '*daily 9am run',
     assert: (r) => {

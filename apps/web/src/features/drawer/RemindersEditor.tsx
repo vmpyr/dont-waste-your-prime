@@ -88,7 +88,7 @@ export function ReminderRulesEditor({
       </div>
       <label className="dr-night">
         <Switch
-          checked={rules.every((r) => r.allowAtNight)}
+          checked={rules.length > 0 && rules.every((r) => r.allowAtNight)}
           onChange={(checked) => onChange(rules.map((r) => ({ ...r, allowAtNight: checked })))}
           label={t('reminders.allowAtNight')}
         />
@@ -223,22 +223,7 @@ export function RemindersEditor({
 
   return (
     <div className="dr-rem" style={{ flex: 1, minWidth: 0 }}>
-      {mode !== 'custom' ? (
-        <>
-          <span className="dr-rem__summary">
-            <Icon name="bell" />
-            {t('reminders.inheritFrom', { source: inheritSourceName ?? '', summary })}
-          </span>
-          <span className="dr-rem__opts">
-            <Button variant="ghost" size="sm" onClick={() => onChange('custom', rules)}>
-              {t('reminders.custom')}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => onChange('none', rules)}>
-              {t('common.none')}
-            </Button>
-          </span>
-        </>
-      ) : (
+      {mode === 'custom' ? (
         <>
           <span className="dr-rem__head dr-inline">
             <span className="chip chip--reason">
@@ -253,6 +238,36 @@ export function RemindersEditor({
             </Button>
           </span>
           <ReminderRulesEditor rules={rules} onChange={(next) => onChange('custom', next)} allDay={allDay} />
+        </>
+      ) : mode === 'none' ? (
+        <>
+          <span className="dr-rem__summary">
+            <Icon name="bell" />
+            {t('common.none')}
+          </span>
+          <span className="dr-rem__opts">
+            <Button variant="ghost" size="sm" onClick={() => onChange('custom', rules)}>
+              {t('reminders.custom')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => onChange('inherit', rules)}>
+              {t('reminders.inherit')}
+            </Button>
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="dr-rem__summary">
+            <Icon name="bell" />
+            {t('reminders.inheritFrom', { source: inheritSourceName ?? '', summary })}
+          </span>
+          <span className="dr-rem__opts">
+            <Button variant="ghost" size="sm" onClick={() => onChange('custom', rules)}>
+              {t('reminders.custom')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => onChange('none', rules)}>
+              {t('common.none')}
+            </Button>
+          </span>
         </>
       )}
     </div>

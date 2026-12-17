@@ -73,6 +73,13 @@
 .dr-stars .is-on { color: var(--accent); }
 .dr-sep { height: 1px; margin: 12px 0; background: var(--border); }
 
+/* new-item drawer footer */
+.dr-footer { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* new-item drawer header check mark */
+.dr-new-check { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; color: var(--text-3); flex: none; }
+.dr-new-check .i { width: 13px; height: 13px; }
+
 /* ---- time log ---- */
 .dr-tl { display: flex; flex-direction: column; }
 .dr-tl__row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-13); }

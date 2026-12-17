@@ -1,11 +1,12 @@
 // Drawer hooks: detail queries, debounced autosave, item-key parsing.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getEvent,
   getRoutine,
   getTask,
   type EventDTO,
+  type EventInstanceDTO,
   type RoutineDetailDTO,
   type TaskDetailDTO,
 } from '@prime/contracts';
@@ -37,6 +38,10 @@ export function useRoutineDetail(id: string | undefined) {
     queryKey: queryKeys.routine(idSafe),
     queryFn: () => api(getRoutine, { params: { id: idSafe } }).then((r) => r.data),
     enabled: !!id,
+    // Routine edits (archive/schedule) must be visible when the drawer opens,
+    // even when a stale copy was rehydrated from the persisted cache.
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 }
 
@@ -118,6 +123,23 @@ export function parseItem(item: string | undefined): ParsedItem | null {
 export function parseEventKey(key: string): { id: string; occurrence?: string } {
   const [id, occurrence] = key.split('@');
   return { id: id ?? key, occurrence };
+}
+
+/** The live occurrence instance for an occurrence-scoped event drawer. */
+export function useEventOccurrence(id: string, occurrence: string | undefined): EventInstanceDTO | undefined {
+  const queryClient = useQueryClient();
+  return useMemo(() => {
+    if (!occurrence) return undefined;
+    const key = `${id}@${occurrence}`;
+    const caches = queryClient.getQueriesData({ queryKey: ['calendar'] }) as Array<
+      [unknown, { eventInstances?: EventInstanceDTO[] } | undefined]
+    >;
+    for (const [, data] of caches) {
+      const inst = data?.eventInstances?.find((e) => e.key === key);
+      if (inst) return inst;
+    }
+    return undefined;
+  }, [queryClient, id, occurrence]);
 }
 
 /** Store access for the new-routine draft (create flow). */

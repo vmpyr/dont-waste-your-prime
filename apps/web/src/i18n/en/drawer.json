@@ -74,6 +74,7 @@
     "unscheduledHint": "No date → lands in the backlog (Unscheduled tab).",
     "estimate": "Estimate",
     "deadline": "Deadline",
+    "addDeadline": "Add deadline",
     "deadlineAllDay": "All day",
     "clearDeadline": "Clear deadline",
     "priority": "Priority",
@@ -93,6 +94,7 @@
     "ends": "Ends",
     "startsOn": "Starts on",
     "monthlyOnDay": "Monthly on day",
+    "monthlyNthOn": "Monthly on the",
     "yearlyOn": "Yearly on",
     "daily": "Daily",
     "weekdays": "Weekdays",
@@ -178,6 +180,7 @@
   "activity": {
     "title": "Activity",
     "created": "Created in {{space}}",
+    "createdPlain": "Created",
     "scheduled": "Scheduled {{range}}",
     "rescheduled": "Moved {{from}} → {{to}}",
     "unscheduled": "Back to Unscheduled",
@@ -287,6 +290,7 @@
     "deleteTitle": "Delete event",
     "recurringDeleteTitle": "Delete recurring event",
     "changeRecurring": "Change recurring event",
+    "allDeleteSub": "Deletes the whole series and its past occurrences. Reports keep their snapshot.",
     "notFound": "Event not found"
   },
   "task": {
@@ -335,6 +339,7 @@
     "thisSub": "Only the selected occurrence is changed.",
     "following": "This and following",
     "followingSub": "From {{date}} onward. Earlier occurrences stay as they are.",
+    "followingSubNone": "Applies from this occurrence onward. Earlier occurrences stay as they are.",
     "all": "All occurrences",
     "allSubTask": "The whole routine is updated. Notes on done or skipped occurrences stay untouched.",
     "allSubEvent": "The whole series is updated. Notes stay untouched.",
@@ -367,6 +372,9 @@
     "weekdayRequired": "Pick at least one weekday for this rule.",
     "endAfterStart": "End must be after start.",
     "validDuration": "Enter a valid duration, e.g. 1h 30m",
-    "couldNotSave": "Couldn't save changes"
+    "couldNotSave": "Couldn't save changes",
+    "titleRequired": "Give the routine a title.",
+    "spaceRequired": "Pick a space.",
+    "invalidSlot": "A time slot is missing its end time."
   }
 }

@@ -154,7 +154,8 @@ export const completeTaskAction: ActionHandle<typeof completeTask> = defineActio
   },
   onSuccess: (qc, data) => replaceTaskInCaches(qc, data as TaskDTO),
   rollback,
-  invalidate: [...TASK_ROOTS, 'timer'],
+  // Routine stats change when an occurrence is closed.
+  invalidate: [...TASK_ROOTS, 'timer', 'routines', 'routine'],
 });
 
 export const skipTaskAction: ActionHandle<typeof skipTask> = defineAction({
@@ -166,7 +167,7 @@ export const skipTaskAction: ActionHandle<typeof skipTask> = defineAction({
   },
   onSuccess: (qc, data) => replaceTaskInCaches(qc, data as TaskDTO),
   rollback,
-  invalidate: [...TASK_ROOTS],
+  invalidate: [...TASK_ROOTS, 'routines', 'routine'],
 });
 
 export const reopenTaskAction: ActionHandle<typeof reopenTask> = defineAction({
@@ -175,5 +176,5 @@ export const reopenTaskAction: ActionHandle<typeof reopenTask> = defineAction({
   optimistic: (qc, input) => optimisticFor({ type: 'reopen' })(qc, input as { params: { id: string } }),
   onSuccess: (qc, data) => replaceTaskInCaches(qc, data as TaskDTO),
   rollback,
-  invalidate: [...TASK_ROOTS, 'timer'],
+  invalidate: [...TASK_ROOTS, 'timer', 'routines', 'routine'],
 });

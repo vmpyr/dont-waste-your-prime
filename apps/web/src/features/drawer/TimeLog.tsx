@@ -14,6 +14,8 @@ export interface TimeLogProps {
   entries: TimeEntryDTO[];
   tz: TimeZone;
   now: EpochMs;
+  /** Prefill date for new entries (the task's scheduled day). */
+  defaultDate?: LocalDate;
 }
 
 interface Draft {
@@ -28,7 +30,7 @@ function toInstant(date: LocalDate, time: LocalTime, tz: TimeZone): EpochMs {
   return Temporal.ZonedDateTime.from({ timeZone: tz, year: y, month: m, day: d, hour: hh, minute: mm }).epochMilliseconds;
 }
 
-export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
+export function TimeLog({ taskId, entries, tz, now, defaultDate }: TimeLogProps) {
   const { t } = useTranslation('drawer');
   const createEntry = useAction(createTimeEntryAction);
   const patchEntry = useAction(patchTimeEntryAction);
@@ -36,7 +38,7 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
   const toasts = useToasts.getState();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>({ date: todayIn(tz), start: '09:00', end: '10:00' });
+  const [draft, setDraft] = useState<Draft>({ date: defaultDate ?? todayIn(tz), start: '09:00', end: '10:00' });
 
   const total = useMemo(
     () =>
@@ -47,7 +49,10 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
   function commitCreate(): void {
     const startAt = toInstant(draft.date, draft.start, tz);
     const endAt = toInstant(draft.date, draft.end, tz);
-    if (endAt <= startAt) return;
+    if (endAt <= startAt) {
+      toasts.show({ variant: 'danger', message: t('errors.endAfterStart'), duration: 6000 });
+      return;
+    }
     createEntry.run({ params: { id: taskId }, body: { startAt, endAt } });
     setAdding(false);
   }
@@ -55,7 +60,10 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
   function commitEdit(entry: TimeEntryDTO): void {
     const startAt = toInstant(draft.date, draft.start, tz);
     const endAt = toInstant(draft.date, draft.end, tz);
-    if (endAt <= startAt) return;
+    if (endAt <= startAt) {
+      toasts.show({ variant: 'danger', message: t('errors.endAfterStart'), duration: 6000 });
+      return;
+    }
     patchEntry.run({ params: { id: entry.id }, body: { startAt, endAt }, taskId });
     setEditingId(null);
   }

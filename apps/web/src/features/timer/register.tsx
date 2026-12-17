@@ -15,7 +15,9 @@ export function register(): void {
   registerCommand({
     id: 'timer.start',
     labelKey: 'timer:command.start',
-    shortcut: 'space',
+    // tinykeys matches keybindings against event.code case-sensitively: the
+    // spacebar's key is ' ' and its code is 'Space'.
+    shortcut: 'Space',
     group: 'edit',
     scope: 'global',
     handler: () => toggleTimerForSelected(),

@@ -23,5 +23,7 @@
   "openFullEditor": "Open full editor",
   "add": "Add",
   "shiftEnter": "⇧⏎",
-  "enter": "⏎"
+  "enter": "⏎",
+  "unknownSpaceToast": "Unknown space {{token}} — added to {{space}}",
+  "unknownSpaceDefault": "the default space"
 }

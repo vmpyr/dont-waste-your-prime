@@ -34,8 +34,10 @@ type Translate = (key: string, opts?: object) => string;
 function activityLabel(item: TaskActivityDTO, t: Translate, tz: TimeZone): string {
   const data = item.data as Record<string, unknown> | null;
   switch (item.kind) {
-    case 'created':
-      return t('activity.created', { space: String(data?.space ?? '') });
+    case 'created': {
+      const space = data?.space != null && String(data.space) !== '' ? String(data.space) : null;
+      return space != null ? t('activity.created', { space }) : t('activity.createdPlain');
+    }
     case 'scheduled':
       return t('activity.scheduled', { range: String(data?.range ?? '') });
     case 'rescheduled':

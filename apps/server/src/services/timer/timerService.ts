@@ -8,6 +8,8 @@ import { lww, taskIntervals, taskRef, type Mut } from '../mut.ts';
 import { taskToDto, toTaskLike, fromTaskLikePatch, type TaskDtoCtx } from '../tasks/mapping.ts';
 import { loadTaskOr404, timeEntryToDto } from '../tasks/tasksService.ts';
 
+type Repos = ReturnType<typeof repos>;
+
 export async function getTimer(ctx: ServiceCtx): Promise<TimerStateDTO> {
   const entry = await ctx.repos.timeEntries.runningTimer();
   if (!entry) return { task: null, entry: null };
@@ -32,7 +34,10 @@ export async function startTimer(
   const entry = await ctx.db.transaction().execute(async (trx) => {
     const r = repos({ db: trx, userId: ctx.userId });
     const running = await r.timeEntries.runningTimer();
-    if (running) await r.timeEntries.update(running.id, { endAt: now });
+    if (running && running.taskId !== taskId) {
+      await r.timeEntries.update(running.id, { endAt: now });
+      await restoreTaskAfterTimer(r, running.taskId);
+    }
     const row = await r.timeEntries.insert({ taskId, startAt: now, source: 'timer' });
     const patch = fromTaskLikePatch(result.patch as Record<string, unknown>);
     if (Object.keys(patch).length > 0) await r.tasks.update(taskId, patch);
@@ -48,7 +53,7 @@ export async function startTimer(
     newIntervals: updatedTask ? taskIntervals(updatedTask) : [],
   });
   ctx.bus.publish(ctx.userId, { type: 'timer', taskId, startAt: now });
-  return lww(baseVersion, entry.version, timeEntryToDto(entry));
+  return lww(baseVersion, 0, timeEntryToDto(entry));
 }
 
 export async function stopTimer(ctx: ServiceCtx, notDone: boolean, baseVersion: number | undefined): Promise<Mut<TimeEntryDTO>> {
@@ -71,15 +76,32 @@ export async function stopTimer(ctx: ServiceCtx, notDone: boolean, baseVersion: 
   const interval = { from: entry.startAt, to: now };
   await itemHooks.onItemChanged(ctx, { ref: taskRef(entry.taskId), oldIntervals: [], newIntervals: [interval] });
   ctx.bus.publish(ctx.userId, { type: 'timer', taskId: null, startAt: null });
-  return lww(baseVersion, updated?.version ?? entry.version, timeEntryToDto(updated ?? entry));
+  return lww(baseVersion, entry.version, timeEntryToDto(updated ?? entry));
 }
 
 export async function discardTimer(ctx: ServiceCtx, baseVersion: number | undefined): Promise<Mut<{ ok: true }>> {
   const entry = await ctx.repos.timeEntries.runningTimer();
   if (!entry) throw new ApiError('conflict', 'No running timer');
-  await ctx.repos.timeEntries.softDelete(entry.id);
+  await ctx.db.transaction().execute(async (trx) => {
+    const r = repos({ db: trx, userId: ctx.userId });
+    await r.timeEntries.softDelete(entry.id);
+    await restoreTaskAfterTimer(r, entry.taskId);
+  });
+  await itemHooks.onItemChanged(ctx, { ref: taskRef(entry.taskId), oldIntervals: [], newIntervals: [] });
   ctx.bus.publish(ctx.userId, { type: 'timer', taskId: null, startAt: null });
   return lww(baseVersion, entry.version, { ok: true });
+}
+
+/** A discarded/closed timer returns its task to the pre-timer status. */
+async function restoreTaskAfterTimer(r: Repos, taskId: string): Promise<void> {
+  const task = await r.tasks.find(taskId);
+  if (!task || task.status !== 'in_progress') return;
+  if (task.statusBeforeClose === 'unscheduled') {
+    // The timer back-filled start/end on an unscheduled task — clear them.
+    await r.tasks.update(taskId, { status: 'unscheduled', startAt: null, endAt: null, statusBeforeClose: null });
+  } else if (task.statusBeforeClose === 'scheduled') {
+    await r.tasks.update(taskId, { status: 'scheduled', statusBeforeClose: null });
+  }
 }
 
 async function timerDtoContext(ctx: ServiceCtx): Promise<TaskDtoCtx> {

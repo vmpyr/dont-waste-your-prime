@@ -201,8 +201,8 @@ function minimalDraft(kind: Kind, parsed: QuickAddResult, tz: string, today: str
 /** Open the full editor for an item (drawer feature is present at boot). */
 function openItemEditor(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft): void {
   if (kind === 'routine') openRoutineDrawer('new', draft as RoutineDraft);
-  else if (kind === 'event') openEventDrawer('new');
-  else openTaskDrawer('new');
+  else if (kind === 'event') openEventDrawer('new', draft as EventDraft);
+  else openTaskDrawer('new', draft as TaskDraft);
 }
 
 function createItem(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft, spaces?: SpaceDTO[]): void {

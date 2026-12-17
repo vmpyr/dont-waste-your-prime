@@ -59,6 +59,10 @@ export function transition(task: TaskLike, action: TransitionAction, ctx: Transi
         patch.startAt = start;
         patch.endAt = start + (ctx.estimateMin ?? task.estimateMin) * 60000;
       }
+      // Remember the pre-timer status so a discarded timer can restore it.
+      if (task.status === 'unscheduled' || task.status === 'scheduled') {
+        patch.statusBeforeClose = task.status;
+      }
       return { ok: true, patch, activity: [{ kind: 'started', at: ctx.now }] };
     }
     case 'stopTimer': {

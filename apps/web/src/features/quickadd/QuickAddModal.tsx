@@ -6,6 +6,7 @@ import { newId, type EventDraft, type RoutineDraft, type SpaceDTO, type TaskDraf
 import { parseQuickAdd, type QuickAddResult } from '@prime/core/quickadd';
 import { toLocal } from '@prime/core/time';
 import { Button, Icon, Kbd, Segmented } from '../../ui/index.ts';
+import { useToasts } from '../../state/toasts.ts';
 import { runAction } from '../completion/runAction.ts';
 import { openTaskDrawer, openEventDrawer, openRoutineDrawer } from '../drawer/index.ts';
 import { createTaskAction, createEventAction, createRoutineAction } from './actions.ts';
@@ -92,6 +93,10 @@ export function QuickAddModal() {
 
   const needsRoutineEditor = parsed != null && kind === 'routine' && !(parsed.kind === 'routine' && !parsed.needsRoutineEditor);
 
+  // Unknown `#space` tokens stay in the title color (red) while typing; on
+  // submit the item goes to the fallback space and the user gets a toast.
+  const invalidSpaceToken = parsed?.tokens.find((tok) => tok.type === 'space' && !tok.valid);
+
   const spaceColorForToken = (text: string) => {
     const [, raw, proj] = /^#([\w-]+)(?:\/([\w-]+))?$/.exec(text) ?? [];
     const space = (spaces ?? []).find((sp) => slugify(sp.name).startsWith(raw ?? ''));
@@ -110,8 +115,24 @@ export function QuickAddModal() {
       setOpen(false);
       return;
     }
-    createItem(kind, draft, spaces);
+    const created = createItem(kind, draft, spaces);
+    if (invalidSpaceToken) {
+      const tokenText = input.slice(invalidSpaceToken.start, invalidSpaceToken.end);
+      const targetSpace = (spaces ?? []).find((s) => s.id === created.spaceId);
+      useToasts
+        .getState()
+        .show({
+          variant: 'warning',
+          message: t('unknownSpaceToast', { token: tokenText, space: targetSpace?.name ?? t('unknownSpaceDefault') }),
+          duration: 8000,
+        });
+    }
     setOpen(false);
+  };
+
+  const pickAutocomplete = () => {
+    const first = document.querySelector<HTMLButtonElement>('[data-testid="qa-autocomplete"] .qa-autocomplete__row');
+    first?.click();
   };
 
   const onPickSpace = (replacement: string) => {
@@ -141,7 +162,17 @@ export function QuickAddModal() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  submit(e.metaKey || e.ctrlKey);
+                  // Enter picks from an open space autocomplete instead of submitting.
+                  if (autocompleteOpen) {
+                    pickAutocomplete();
+                    return;
+                  }
+                  // ⇧⏎/⌘⏎/Ctrl+⏎ open the full editor (matches the footer kbd).
+                  submit(e.metaKey || e.ctrlKey || e.shiftKey);
+                } else if (e.key === 'ArrowDown' && autocompleteOpen) {
+                  e.preventDefault();
+                  const first = document.querySelector<HTMLButtonElement>('[data-testid="qa-autocomplete"] .qa-autocomplete__row');
+                  first?.focus();
                 }
               }}
             />
@@ -197,27 +228,74 @@ export function QuickAddModal() {
 }
 
 function minimalDraft(kind: Kind, parsed: QuickAddResult, tz: string, today: string): TaskDraft | EventDraft | RoutineDraft {
-  const spaceId = (parsed.draft as { spaceId: string }).spaceId;
-  const estimateMin = (parsed.draft as { estimateMin?: number }).estimateMin ?? 60;
-  const priority = (parsed.draft as { priority?: number }).priority ?? 3;
-  const base = { spaceId, title: parsed.title };
-  if (kind === 'task') return { ...base, estimateMin, priority } as TaskDraft;
-  if (kind === 'event') return { ...base, tz, allDay: true, startDate: today, endDate: today } as EventDraft;
-  return { ...base, mode: 'fixed', schedule: [], estimateMin, priority } as RoutineDraft;
+  const src = parsed.draft as TaskDraft | EventDraft;
+  const spaceId = (src as { spaceId: string }).spaceId;
+  const projectId = (src as TaskDraft).projectId;
+  const estimateMin = (src as TaskDraft).estimateMin ?? 60;
+  const priority = (src as TaskDraft).priority ?? 3;
+  const startAt = (src as TaskDraft).startAt;
+  const endAt = (src as TaskDraft).endAt;
+  const deadlineAt = (src as TaskDraft).deadlineAt;
+  const eventSrc = src as EventDraft;
+  if (kind === 'task') {
+    const t: TaskDraft = { spaceId, title: parsed.title };
+    if (projectId) t.projectId = projectId;
+    t.estimateMin = estimateMin;
+    t.priority = priority;
+    if (startAt != null) {
+      t.startAt = startAt;
+      t.endAt = endAt ?? startAt + estimateMin * 60000;
+    }
+    const deadline = deadlineAt ?? (eventSrc.allDay && eventSrc.startDate ? deadlineInstantOf(eventSrc.startDate, tz) : undefined);
+    if (deadline != null) {
+      t.deadlineAt = deadline;
+      t.deadlineAllDay = true;
+    }
+    return t;
+  }
+  if (kind === 'event') {
+    const e: EventDraft = { spaceId, title: parsed.title, tz };
+    if (projectId) e.projectId = projectId;
+    if (startAt != null) {
+      e.allDay = false;
+      e.startAt = startAt;
+      e.endAt = endAt ?? startAt + estimateMin * 60000;
+    } else if (deadlineAt != null) {
+      e.allDay = true;
+      e.startDate = localDateOf(deadlineAt, tz);
+      e.endDate = e.startDate;
+    } else {
+      e.allDay = true;
+      e.startDate = today;
+      e.endDate = today;
+    }
+    return e;
+  }
+  return { spaceId, title: parsed.title, mode: 'fixed', schedule: [], estimateMin, priority } as RoutineDraft;
+}
+
+function localDateOf(t: number, tz: string): string {
+  return toLocal(t, tz).date;
+}
+
+function deadlineInstantOf(date: string, tz: string): number {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return Temporal.ZonedDateTime.from({ timeZone: tz, year: y, month: m, day: d, hour: 23, minute: 59 }).epochMilliseconds;
 }
 
 /** Open the full editor for an item (drawer feature is always present at boot). */
 function openItemEditor(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft): void {
   if (kind === 'routine') openRoutineDrawer('new', draft as RoutineDraft);
-  else if (kind === 'event') openEventDrawer('new');
-  else openTaskDrawer('new');
+  else if (kind === 'event') openEventDrawer('new', draft as EventDraft);
+  else openTaskDrawer('new', draft as TaskDraft);
 }
 
-function createItem(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft, spaces?: SpaceDTO[]): void {
+function createItem(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft, spaces?: SpaceDTO[]): TaskDraft | EventDraft | RoutineDraft {
   // Fill the space when the parser had no #space token and no last-used space.
   const spaceId = (draft as { spaceId?: string }).spaceId || spaces?.find((s) => s.visible && s.archivedAt == null)?.id || '';
   const body = { ...(draft as Record<string, unknown>), id: newId(), spaceId };
   if (kind === 'task') runAction(createTaskAction, { body });
   else if (kind === 'event') runAction(createEventAction, { body });
   else runAction(createRoutineAction, { body });
+  return body as unknown as TaskDraft | EventDraft | RoutineDraft;
 }

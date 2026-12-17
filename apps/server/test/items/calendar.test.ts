@@ -76,6 +76,7 @@ describe('calendar', () => {
 
   it('upcoming returns days grouped with tasks and events', async () => {
     await fresh();
+    t.clock.set(Date.parse(`${TODAY}T12:00:00Z`));
     const s = await setupInstance(app);
     const spaceId = await createSpace(app, s.cookie);
     await createTask(app, s.cookie, spaceId, {

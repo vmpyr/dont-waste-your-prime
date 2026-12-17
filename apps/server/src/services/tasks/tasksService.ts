@@ -94,7 +94,8 @@ export async function createTask(ctx: ServiceCtx, input: TaskCreateInput, baseVe
   const created = await ctx.db.transaction().execute(async (trx) => {
     const r = repos({ db: trx, userId: ctx.userId });
     const row = await r.tasks.insert(insert);
-    await r.taskActivity.append({ taskId: row.id, at: now, kind: 'created' });
+    const space = await r.spaces.find(row.spaceId);
+    await r.taskActivity.append({ taskId: row.id, at: now, kind: 'created', data: { space: space?.name ?? '' } });
     return row;
   });
   const dtoCtx = await dtoContext(ctx);
@@ -103,7 +104,7 @@ export async function createTask(ctx: ServiceCtx, input: TaskCreateInput, baseVe
     oldIntervals: [],
     newIntervals: taskIntervals(created),
   });
-  return lww(baseVersion, created.version, taskToDto(created, dtoCtx));
+  return lww(baseVersion, 0, taskToDto(created, dtoCtx));
 }
 
 export async function patchTask(
@@ -128,20 +129,37 @@ export async function patchTask(
   if (patch.completion !== undefined) {
     const updated = await editCompletion(ctx, task, patch.completion);
     const dtoCtx = await dtoContext(ctx);
-    return lww(baseVersion, updated.version, taskToDto(updated, dtoCtx));
+    return lww(baseVersion, task.version, taskToDto(updated, dtoCtx));
   }
   const isOccurrence = task.routineId != null && (task.occurrenceDate != null || task.periodKey != null);
   if (isOccurrence && (scope === 'following' || scope === 'all')) {
     await editRoutineOccurrence(ctx, task, patch, scope);
     const updated = (await ctx.repos.tasks.find(id)) ?? task;
     const dtoCtx = await dtoContext(ctx);
-    return lww(baseVersion, updated.version, taskToDto(updated, dtoCtx));
+    return lww(baseVersion, task.version, taskToDto(updated, dtoCtx));
   }
 
   const oldIntervals = taskIntervals(task);
   const now = ctx.clock.now();
   const storagePatch: TaskPatch = { ...patch };
   if (isOccurrence && scope === 'this') storagePatch.detached = true;
+  // Keep the status consistent when times move via a plain PATCH: an
+  // unscheduled task given a start+end becomes scheduled, and a scheduled
+  // task losing both goes back to unscheduled (times may arrive one field at
+  // a time, so only judge the pair).
+  const hasTimes = storagePatch.startAt !== undefined || storagePatch.endAt !== undefined;
+  if (hasTimes && !isOccurrence) {
+    const startAt = storagePatch.startAt !== undefined ? storagePatch.startAt : task.startAt;
+    const endAt = storagePatch.endAt !== undefined ? storagePatch.endAt : task.endAt;
+    if (startAt != null && endAt != null && endAt <= startAt) {
+      throw new ApiError('validation', 'endAt must be after startAt', { id });
+    }
+    if (task.status === 'unscheduled' && startAt != null && endAt != null) {
+      storagePatch.status = 'scheduled';
+    } else if (task.status === 'scheduled' && startAt == null && endAt == null) {
+      storagePatch.status = 'unscheduled';
+    }
+  }
   const updated = await ctx.db.transaction().execute(async (trx) => {
     const r = repos({ db: trx, userId: ctx.userId });
     const row = await r.tasks.update(id, storagePatch);
@@ -154,7 +172,7 @@ export async function patchTask(
     oldIntervals,
     newIntervals: taskIntervals(updated ?? task),
   });
-  return lww(baseVersion, updated?.version ?? task.version, taskToDto(updated ?? task, dtoCtx));
+  return lww(baseVersion, task.version, taskToDto(updated ?? task, dtoCtx));
 }
 
 /** Edit the completion record of a done/skipped task (drawer, any time). */
@@ -164,10 +182,12 @@ async function editCompletion(ctx: ServiceCtx, task: TaskDomain, c: CompletionEd
   }
   const storage: TaskPatch = {};
   if (task.status === 'done') {
-    if (c.reflectionReason != null && !ReflectionReasonSchema.safeParse(c.reflectionReason).success) {
-      throw new ApiError('validation', 'Reflection reason invalid for a done task', { value: c.reflectionReason });
+    if (c.reflectionReason !== undefined) {
+      if (!ReflectionReasonSchema.safeParse(c.reflectionReason).success) {
+        throw new ApiError('validation', 'Reflection reason invalid for a done task', { value: c.reflectionReason });
+      }
+      storage.reflectionReason = c.reflectionReason;
     }
-    storage.reflectionReason = c.reflectionReason ?? null;
     if (c.startedAt !== undefined || c.finishedAt !== undefined) {
       const startedAt = c.startedAt ?? task.actualStartAt;
       const finishedAt = c.finishedAt ?? task.finishedAt;
@@ -181,15 +201,15 @@ async function editCompletion(ctx: ServiceCtx, task: TaskDomain, c: CompletionEd
       }
     }
   } else {
-    if (c.reflectionReason != null) {
+    if (c.reflectionReason !== undefined) {
       if (!SkipReasonSchema.safeParse(c.reflectionReason).success) {
         throw new ApiError('validation', 'Skip reason invalid for a skipped task', { value: c.reflectionReason });
       }
       if (c.reflectionReason === 'no_reason' && task.reflectionReason !== 'no_reason') {
         throw new ApiError('validation', 'no_reason can only be kept, not newly assigned', {});
       }
+      storage.reflectionReason = c.reflectionReason;
     }
-    storage.reflectionReason = c.reflectionReason ?? null;
   }
   if (c.reflectionText !== undefined) storage.reflectionText = c.reflectionText;
 
@@ -221,7 +241,7 @@ export async function deleteTask(ctx: ServiceCtx, id: string, scope: Scope | und
     const win = await scopeWindow(ctx, ctx.repos, task, scope);
     await ctx.db.transaction().execute(async (trx) => {
       const r = repos({ db: trx, userId: ctx.userId });
-      await r.tasks.softDeleteFuture(routine.id, win.fromDate, win.fromPeriodKey);
+      await r.tasks.softDeleteFuture(routine.id, win.fromDate, win.fromPeriodKey, ctx.clock.now());
       await r.tasks.softDelete(id);
     });
     await itemHooks.onItemChanged(ctx, { ref: taskRef(id), oldIntervals: taskIntervals(task), newIntervals: [] });
@@ -239,7 +259,7 @@ export async function restoreTask(ctx: ServiceCtx, id: string, baseVersion: numb
   const updated = (await ctx.repos.tasks.find(id)) ?? task;
   const dtoCtx = await dtoContext(ctx);
   await itemHooks.onItemChanged(ctx, { ref: taskRef(id), oldIntervals: [], newIntervals: taskIntervals(updated) });
-  return lww(baseVersion, updated.version, taskToDto(updated, dtoCtx));
+  return lww(baseVersion, task.version, taskToDto(updated, dtoCtx));
 }
 
 export async function scheduleTask(
@@ -326,7 +346,7 @@ export async function applyMove(
   const updated = (await ctx.repos.tasks.find(id)) ?? task;
   const dtoCtx = await dtoContext(ctx);
   await itemHooks.onItemChanged(ctx, { ref: taskRef(id), oldIntervals: taskIntervals(task), newIntervals: taskIntervals(updated) });
-  return lww(baseVersion, updated.version, taskToDto(updated, dtoCtx));
+  return lww(baseVersion, task.version, taskToDto(updated, dtoCtx));
 }
 
 export async function duplicateTask(ctx: ServiceCtx, id: string, baseVersion: number | undefined): Promise<Mut<TaskDTO>> {
@@ -349,12 +369,13 @@ export async function duplicateTask(ctx: ServiceCtx, id: string, baseVersion: nu
   const created = await ctx.db.transaction().execute(async (trx) => {
     const r = repos({ db: trx, userId: ctx.userId });
     const row = await r.tasks.insert(insert);
-    await r.taskActivity.append({ taskId: row.id, at: ctx.clock.now(), kind: 'created' });
+    const space = await r.spaces.find(row.spaceId);
+    await r.taskActivity.append({ taskId: row.id, at: ctx.clock.now(), kind: 'created', data: { space: space?.name ?? '' } });
     return row;
   });
   const dtoCtx = await dtoContext(ctx);
   await itemHooks.onItemChanged(ctx, { ref: taskRef(created.id), oldIntervals: [], newIntervals: [] });
-  return lww(baseVersion, created.version, taskToDto(created, dtoCtx));
+  return lww(baseVersion, 0, taskToDto(created, dtoCtx));
 }
 
 export async function listUnscheduled(ctx: ServiceCtx): Promise<TaskDTO[]> {
@@ -466,7 +487,7 @@ async function runTransition(
   });
   const dtoCtx = await dtoContext(ctx);
   await itemHooks.onItemChanged(ctx, { ref: taskRef(task.id), oldIntervals, newIntervals: taskIntervals(updated ?? task) });
-  return lww(baseVersion, updated?.version ?? task.version, taskToDto(updated ?? task, dtoCtx));
+  return lww(baseVersion, task.version, taskToDto(updated ?? task, dtoCtx));
 }
 
 /** This/following/all routine occurrence edits. */

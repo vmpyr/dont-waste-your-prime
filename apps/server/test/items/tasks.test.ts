@@ -291,6 +291,77 @@ describe('tasks', () => {
     expect(res.headers.get('x-prime-conflict')).toBe('overwritten');
   });
 
+  it('LWW: an up-to-date baseVersion is not a conflict', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const created = await createTask(app, s.cookie, spaceId);
+    const version = created.body.version as number;
+    const res = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${created.id}`, { title: 'fresh edit', baseVersion: version });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-prime-conflict')).toBeNull();
+    // the returned version bumped once; the same request against the new
+    // version (i.e. baseVersion == pre-update version) is still not a conflict
+    const next = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${created.id}`, { title: 'edited again', baseVersion: version + 1 });
+    expect(next.status).toBe(200);
+    expect(next.headers.get('x-prime-conflict')).toBeNull();
+  });
+
+  it('scheduling a backlog task via PATCH moves it to scheduled and renders once', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { deadlineAt: Date.parse('2026-12-20T23:59:00Z') });
+    const patched = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      startAt: Date.parse('2026-12-16T17:00:00Z'),
+      endAt: Date.parse('2026-12-16T17:45:00Z'),
+    });
+    expect(patched.status).toBe(200);
+    const body = patched.body as { status: string; version: number };
+    expect(body.status).toBe('scheduled');
+    expect(body.version).toBeGreaterThan(1);
+    // the task must not render twice (scheduled query + deadline query)
+    const cal = await api(app, s.cookie, 'GET', '/api/v1/calendar?from=2026-12-16&to=2026-12-20');
+    const occurrences = (cal.body as { tasks: Array<{ id: string }> }).tasks.filter((t) => t.id === id);
+    expect(occurrences.length).toBe(1);
+  });
+
+  it('rejects endAt <= startAt on PATCH and clears times back to unscheduled', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    const start = Date.parse('2026-12-16T10:00:00Z');
+    const bad = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, { startAt: start, endAt: start });
+    expect(bad.status).toBe(422);
+    const scheduled = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/schedule`, {
+      startAt: start,
+      endAt: start + 3_600_000,
+    });
+    expect((scheduled.body as { status: string }).status).toBe('scheduled');
+    const cleared = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, { startAt: null, endAt: null });
+    expect((cleared.body as { status: string }).status).toBe('unscheduled');
+  });
+
+  it('completion time edits keep the reflection reason', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { estimateMin: 60 });
+    await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/complete`, {
+      finishedAt: Date.parse('2026-12-16T10:00:00Z'),
+      startedAt: Date.parse('2026-12-16T09:00:00Z'),
+      reflectionReason: 'underestimated',
+    });
+    const edited = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { finishedAt: Date.parse('2026-12-16T10:30:00Z') },
+    });
+    expect(edited.status).toBe(200);
+    const completion = (edited.body as { completion: { reflectionReason: string | null; finishedAt: number | null } }).completion;
+    expect(completion.reflectionReason).toBe('underestimated');
+    expect(completion.finishedAt).toBe(Date.parse('2026-12-16T10:30:00Z'));
+  });
+
   it('idempotency key replays a task create', async () => {
     await fresh();
     const s = await setupInstance(app);

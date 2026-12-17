@@ -37,7 +37,7 @@ export function ParseChips({ parsed, spaces, tz }: ParseChipsProps) {
 
       {parsed.title && <Chip className="qa-chip-title">{parsed.title}</Chip>}
 
-      {datetimeTok && <DateTimeChip token={datetimeTok} tz={tz} />}
+      {datetimeTok && <DateTimeChip token={datetimeTok} tz={tz} kind={parsed.kind} />}
 
       {durationTok && (
         <Chip>
@@ -69,10 +69,19 @@ export function ParseChips({ parsed, spaces, tz }: ParseChipsProps) {
   );
 }
 
-function DateTimeChip({ token, tz }: { token: QuickAddToken; tz: string }) {
+function DateTimeChip({ token, tz, kind }: { token: QuickAddToken; tz: string; kind: QuickAddResult['kind'] }) {
   const { t } = useTranslation('quickadd');
   const value = token.value as { start: number; end?: number; date: string; allDay?: boolean };
   if (value.allDay) {
+    if (kind === 'task') {
+      // A bare date in a task becomes a deadline, not a schedule — flag it.
+      return (
+        <Chip className="chip--deadline">
+          <Icon name="flag" />
+          {t('dueChip', { day: formatDayLabel(value.date) })}
+        </Chip>
+      );
+    }
     return (
       <Chip>
         <Icon name="clock" />

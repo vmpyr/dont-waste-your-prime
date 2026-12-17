@@ -2,6 +2,7 @@ import type { BlockInstanceDTO, CalendarResponse, LocalDate, UpcomingDayDTO, Upc
 import { addDays, dayStartInstant, expandBlocks, logicalDayOf, toLocal } from '@prime/core';
 import type { TimeEntryDomain } from '../../repos/activity.ts';
 import type { EventOverrideDomain } from '../../repos/events.ts';
+import type { TaskDomain } from '../../repos/tasks.ts';
 import type { ServiceCtx } from '../context.ts';
 import { eventInstances } from '../events/instances.ts';
 import { ensureMaterializedThrough } from '../routines/materialize.ts';
@@ -25,7 +26,14 @@ export async function getCalendar(ctx: ServiceCtx, from: LocalDate, to: LocalDat
     ctx.repos.blocks.list(),
     ctx.repos.timeEntries.listByRange(fromT, toT),
   ]);
-  const tasks = [...scheduled, ...deadlineTasks.filter((t) => t.routineId == null && t.status === 'unscheduled')];
+  // A task with a start AND a deadline in range can match both queries —
+  // de-duplicate by id so it renders once.
+  const tasksById = new Map<string, TaskDomain>();
+  for (const t of scheduled) tasksById.set(t.id, t);
+  for (const t of deadlineTasks) {
+    if (t.routineId == null && t.status === 'unscheduled' && !tasksById.has(t.id)) tasksById.set(t.id, t);
+  }
+  const tasks = [...tasksById.values()];
 
   const running = await ctx.repos.timeEntries.runningTimer();
   const runningTimers = new Map<string, TimeEntryDomain>();

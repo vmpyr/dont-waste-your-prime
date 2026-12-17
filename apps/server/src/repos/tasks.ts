@@ -142,7 +142,7 @@ export interface TasksRepo {
     now: number,
   ): Promise<number>;
   /** Same filter as deleteFutureOccurrences but soft-deletes (scope deletes). */
-  softDeleteFuture(routineId: string, fromDate: string, fromPeriodKey: string): Promise<number>;
+  softDeleteFuture(routineId: string, fromDate: string, fromPeriodKey: string, now: number): Promise<number>;
   /** Propagate non-schedule field changes to future non-detached occurrences. */
   updateFutureOccurrences(
     routineId: string,
@@ -464,14 +464,14 @@ export function tasksRepo(ctx: ScopedCtx): TasksRepo {
       }
       return ids.length;
     },
-    softDeleteFuture: async (routineId, fromDate, fromPeriodKey) => {
+    softDeleteFuture: async (routineId, fromDate, fromPeriodKey, now) => {
       const ids = await futureOccurrenceIds(
         db,
         userId,
         routineId,
         fromDate,
         fromPeriodKey,
-        Number.MAX_SAFE_INTEGER,
+        now,
       );
       if (ids.length > 0) {
         await db

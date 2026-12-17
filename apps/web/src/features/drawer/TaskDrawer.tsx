@@ -5,12 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   listRoutines,
+  newId,
   type LocalDate,
   type LocalTime,
   type Priority,
   type ReminderRule,
   type SpaceDTO,
   type TaskDTO,
+  type TaskDraft,
   type TaskDetailDTO,
   type TimeZone,
 } from '@prime/contracts';
@@ -19,7 +21,7 @@ import { formatDayLabel, formatDuration, formatRange, formatTime } from '@prime/
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { useAction } from '../../api/actions.ts';
-import { unscheduleTaskAction } from '../../api/optimistic/tasks.ts';
+import { scheduleTaskAction, unscheduleTaskAction } from '../../api/optimistic/tasks.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Icon } from '../../icons/sprite.tsx';
@@ -56,10 +58,19 @@ import { TimeLog } from './TimeLog.tsx';
 import { ActivityTimeline } from './ActivityTimeline.tsx';
 import { SpaceSelect } from './bits.tsx';
 import { openRoutineDrawer, openScopeDialog } from './entries.ts';
+import { useDrawerFeature } from './state.ts';
+import { createTaskAction } from '../quickadd/actions.ts';
 
 type TabId = 'details' | 'notes' | 'timeLog' | 'activity';
 
-export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab?: string; onClose?: () => void }) {
+export type TaskDrawerProps = { id: string; initialTab?: string; onClose?: () => void };
+
+export function TaskDrawer(props: TaskDrawerProps) {
+  if (props.id === 'new') return <NewTaskDrawer onClose={props.onClose} />;
+  return <TaskDrawerContent {...props} />;
+}
+
+function TaskDrawerContent({ id, initialTab, onClose }: TaskDrawerProps) {
   const close = onClose ?? (() => useUi.getState().closeDrawer());
   const { t } = useTranslation('drawer');
   const { data: detail, isLoading } = useTaskDetail(id);
@@ -101,6 +112,7 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const patch = useAction(patchTaskAction);
+  const schedule = useAction(scheduleTaskAction);
   const unschedule = useAction(unscheduleTaskAction);
   const autosave = useDebouncedAutosave(!!task, (body) => {
     patch.run({ params: { id }, body: { baseVersion: task?.version ?? 0, ...body } });
@@ -130,20 +142,24 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
         itemLabel: occurrenceLabel(task, tz),
         variant: 'edit',
         onApply: (scope) => {
-          if (scope === 'this') {
-            patch.run({ params: { id: task.id }, query: { scope: 'this' }, body: { baseVersion: task.version, startAt, endAt } });
-          } else {
-            if (task.routineId) openRoutineDrawer(task.routineId);
-            useToasts.getState().show({ variant: 'default', message: t('toast.openedRoutine'), duration: 6000 });
-          }
+          // The server applies this/following/all to the occurrence here.
+          patch.run({
+            params: { id: task.id },
+            query: { scope },
+            body: { baseVersion: task.version, startAt, endAt },
+          });
         },
       });
-    } else {
+    } else if (task.routineId != null) {
+      // flexible-routine occurrence — detach via a scope=this PATCH
       patch.run({
         params: { id: task.id },
-        ...(task.routineId != null ? { query: { scope: 'this' } } : {}),
+        query: { scope: 'this' },
         body: { baseVersion: task.version, startAt, endAt },
       });
+    } else {
+      // the schedule transition keeps status/detached state consistent
+      schedule.run({ params: { id: task.id }, body: { baseVersion: task.version, startAt, endAt } });
     }
   };
 
@@ -272,9 +288,166 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
         />
       )}
       {tab === 'timeLog' && (
-        <TimeLog taskId={task.id} entries={detail?.timeEntries ?? []} tz={tz} now={now} />
+        <TimeLog taskId={task.id} entries={detail?.timeEntries ?? []} tz={tz} now={now} defaultDate={task.startAt != null ? localDate(task.startAt, tz) : undefined} />
       )}
       {tab === 'activity' && <ActivityTimeline activity={detail?.activity ?? []} tz={tz} now={now} />}
+    </Drawer>
+  );
+}
+
+// ---- new-task editor ('new' mode; quick-add "Open full editor") --------
+
+function NewTaskDrawer({ onClose }: { onClose?: () => void }) {
+  const { t } = useTranslation('drawer');
+  const close = onClose ?? (() => useUi.getState().closeDrawer());
+  const draft = useDrawerFeature((s) => s.newTaskDraft);
+  const { data: spaces = [] } = useSpaces();
+  const { data: me } = useMe();
+  const create = useAction(createTaskAction);
+  const tz: TimeZone = me?.settings.timezone ?? 'UTC';
+
+  const initialStart = draft?.startAt ?? null;
+  const initialEnd = draft?.endAt ?? null;
+  const draftDeadline = draft?.deadlineAt ?? null;
+  const draftSpaceId = draft?.spaceId ?? '';
+  const draftEstimate = draft?.estimateMin ?? 60;
+  const draftPriority = draft?.priority ?? 3;
+
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [date, setDate] = useState<LocalDate>(() => (initialStart != null ? localDate(initialStart, tz) : todayIn(tz)));
+  const [start, setStart] = useState<LocalTime>(() => (initialStart != null ? localTime(initialStart, tz) : '09:00'));
+  const [end, setEnd] = useState<LocalTime>(() => (initialEnd != null ? localTime(initialEnd, tz) : '10:00'));
+  const [hasSchedule, setHasSchedule] = useState(initialStart != null);
+  const [estimateMin, setEstimateMin] = useState(draftEstimate);
+  const [deadlineAt, setDeadlineAt] = useState<number | null>(draftDeadline);
+  const [addingDeadline, setAddingDeadline] = useState(false);
+  const [notesMd, setNotesMd] = useState('');
+  const [spaceId, setSpaceId] = useState(draftSpaceId);
+  const [projectId, setProjectId] = useState<string | null>(draft?.projectId ?? null);
+
+  const canCreate = title.trim().length > 0;
+
+  const handleCreate = (): void => {
+    const body: TaskDraft & { id: string } = {
+      id: newId(),
+      spaceId,
+      title: title.trim() || t('header.titlePlaceholder'),
+      estimateMin,
+      priority: draftPriority,
+    };
+    if (projectId) body.projectId = projectId;
+    if (hasSchedule) {
+      const startAt = toInstant(date, start, tz);
+      let endAt = toInstant(date, end, tz);
+      if (endAt <= startAt) endAt = startAt + 30 * 60000;
+      body.startAt = startAt;
+      body.endAt = endAt;
+    }
+    if (deadlineAt != null) {
+      body.deadlineAt = deadlineAt;
+      body.deadlineAllDay = true;
+    }
+    if (notesMd.trim()) body.notesMd = notesMd;
+    create.run({ body });
+    close();
+  };
+
+  return (
+    <Drawer
+      open
+      onClose={close}
+      header={
+        <div className="dr-header">
+          <div className="dr-header__row">
+            <span className="dr-new-check" aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            <input
+              className="drawer__title dr-title"
+              value={title}
+              placeholder={t('header.titlePlaceholder')}
+              aria-label={t('header.taskIconLabel')}
+              onChange={(e) => setTitle(e.target.value)}
+              /* eslint-disable-next-line jsx-a11y/no-autofocus -- new-item drawer focuses the title */
+              autoFocus
+            />
+            <div className="dr-actions">
+              <IconButton icon="x" size="sm" label={t('common.close')} onClick={close} />
+            </div>
+          </div>
+          <div className="dr-status">
+            <span>{t('header.newTask')}</span>
+          </div>
+        </div>
+      }
+    >
+      <div className="dr-prop">
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.space')}</span>
+          <span className="dr-prop__value">
+            <SpaceSelect spaces={spaces} spaceId={spaceId} projectId={projectId} onChange={(sid, pid) => { setSpaceId(sid); setProjectId(pid); }} />
+          </span>
+        </div>
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.when')}</span>
+          <span className="dr-prop__value">
+            <Button variant="secondary" size="sm" onClick={() => setHasSchedule((v) => !v)}>
+              {hasSchedule ? t('details.change') : t('details.schedule')}
+            </Button>
+            {hasSchedule && (
+              <span className="dr-inline">
+                <DateInput value={date} onChange={setDate} />
+                <TimeInput value={start} onChange={setStart} style={{ width: 64 }} />
+                <span className="text-3">–</span>
+                <TimeInput value={end} onChange={setEnd} style={{ width: 64 }} />
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.estimate')}</span>
+          <span className="dr-prop__value">
+            <DurationInput className="input" style={{ width: 64, textAlign: 'right' }} value={estimateMin} onChange={setEstimateMin} />
+          </span>
+        </div>
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.deadline')}</span>
+          <span className="dr-prop__value">
+            {deadlineAt != null ? (
+              <>
+                <span className="chip chip--deadline">
+                  <Icon name="flag" />
+                  {formatDayLabel(localDate(deadlineAt, tz))}
+                </span>
+                <IconButton icon="x" size="sm" label={t('details.clearDeadline')} onClick={() => setDeadlineAt(null)} />
+              </>
+            ) : addingDeadline ? (
+              <DateInput
+                value={null}
+                onChange={(d) => {
+                  setDeadlineAt(deadlineInstant(d, tz));
+                  setAddingDeadline(false);
+                }}
+              />
+            ) : (
+              <>
+                <span className="text-3">{t('common.none')}</span>
+                <Button variant="secondary" size="sm" onClick={() => setAddingDeadline(true)}>
+                  {t('details.addDeadline')}
+                </Button>
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="dr-sep" />
+      <MarkdownEditor value={notesMd} onChange={setNotesMd} placeholder={t('notes.placeholder')} />
+      <div className="dr-footer">
+        <div style={{ flex: 1 }} />
+        <Button variant="primary" disabled={!canCreate} onClick={handleCreate}>
+          {t('common.create')}
+        </Button>
+      </div>
     </Drawer>
   );
 }
@@ -345,12 +518,16 @@ function TaskHeader({
           onChange={(e) => onTitleChange(e.target.value)}
         />
         <div className="dr-actions">
-          {task.timerRunning ? (
-            <IconButton icon="square" size="sm" label={t('header.stopTimer')} onClick={() => timerStop.run({ params: {}, body: { notDone: true } })} />
-          ) : (
-            <IconButton icon="play" size="sm" label={t('header.startTimer')} onClick={() => timerStart.run({ params: {}, body: { taskId: task.id } })} />
+          {task.status !== 'done' && task.status !== 'skipped' && (
+            <>
+              {task.timerRunning ? (
+                <IconButton icon="square" size="sm" label={t('header.stopTimer')} onClick={() => timerStop.run({ params: {}, body: { notDone: true } })} />
+              ) : (
+                <IconButton icon="play" size="sm" label={t('header.startTimer')} onClick={() => timerStart.run({ params: {}, body: { taskId: task.id } })} />
+              )}
+              <IconButton icon="sparkles" size="sm" label={t('header.suggest')} onClick={() => void openSuggestGuarded(task.id)} />
+            </>
           )}
-          <IconButton icon="sparkles" size="sm" label={t('header.suggest')} onClick={() => void openSuggestGuarded(task.id)} />
           <Popover
             open={menuOpen}
             onOpenChange={setMenuOpen}
@@ -497,6 +674,7 @@ function DetailsTab({
   onSchedule: (startAt: number, endAt: number) => void;
 }) {
   const { t } = useTranslation('drawer');
+  const [addDeadline, setAddDeadline] = useState(false);
   return (
     <div>
       {task.completion != null && <CompletionCard task={task} tz={tz} now={now} />}
@@ -520,21 +698,37 @@ function DetailsTab({
         <div className="dr-prop__row">
           <span className="dr-prop__label">{t('details.deadline')}</span>
           <span className="dr-prop__value">
-            {draft.deadlineAt != null && (
-              <span className="chip chip--deadline">
-                <Icon name="flag" />
-                {formatDayLabel(deadlineDate(draft.deadlineAt, tz))}
-              </span>
-            )}
-            <DateInput
-              value={draft.deadlineAt != null ? deadlineDate(draft.deadlineAt, tz) : null}
-              onChange={(date) => {
-                setters.setDeadlineAt(deadlineInstant(date, tz));
-                setters.setDeadlineAllDay(true);
-              }}
-            />
-            {draft.deadlineAt != null && (
-              <IconButton icon="x" size="sm" label={t('details.clearDeadline')} onClick={() => setters.setDeadlineAt(null)} />
+            {draft.deadlineAt != null ? (
+              <>
+                <span className="chip chip--deadline">
+                  <Icon name="flag" />
+                  {formatDayLabel(deadlineDate(draft.deadlineAt, tz))}
+                </span>
+                <DateInput
+                  value={deadlineDate(draft.deadlineAt, tz)}
+                  onChange={(date) => {
+                    setters.setDeadlineAt(deadlineInstant(date, tz));
+                    setters.setDeadlineAllDay(true);
+                  }}
+                />
+                <IconButton icon="x" size="sm" label={t('details.clearDeadline')} onClick={() => setters.setDeadlineAt(null)} />
+              </>
+            ) : addDeadline ? (
+              <DateInput
+                value={null}
+                onChange={(date) => {
+                  setters.setDeadlineAt(deadlineInstant(date, tz));
+                  setters.setDeadlineAllDay(true);
+                  setAddDeadline(false);
+                }}
+              />
+            ) : (
+              <>
+                <span className="text-3">{t('common.none')}</span>
+                <Button variant="secondary" size="sm" onClick={() => setAddDeadline(true)}>
+                  {t('details.addDeadline')}
+                </Button>
+              </>
             )}
           </span>
         </div>
