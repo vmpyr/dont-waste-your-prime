@@ -64,6 +64,8 @@
   },
   "outbox": {
     "conflict": "Your offline change replaced a newer edit",
-    "deleted": "Item was deleted on another device"
+    "deleted": "Item was deleted on another device",
+    "lostChanges_one": "1 unsynced change was discarded",
+    "lostChanges_other": "{{count}} unsynced changes were discarded"
   }
 }

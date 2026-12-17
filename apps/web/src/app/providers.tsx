@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { MeResponse } from '@prime/contracts';
 import { IconSprite } from '../icons/sprite.tsx';
 import { queryClient } from './queryClient.ts';
+import { createAuthSync } from './authSync.ts';
 import { removePersistedCache, setupPersistence } from '../api/persist.ts';
-import { startOutbox } from '../api/outbox.ts';
+import { dropOutbox, setOutboxUser, startOutbox } from '../api/outbox.ts';
 import { startSse } from '../api/sse.ts';
 // Registers the shared task mutation actions (optimistic patches) at boot.
 import '../api/optimistic/tasks.ts';
@@ -46,7 +47,6 @@ registerNotifications();
  * Persistence is keyed by user id once `/auth/me` resolves, and cleared on logout.
  */
 export function Providers({ children }: { children: ReactNode }) {
-  const lastUserId = useRef<string | undefined>(undefined);
   const breakpoint = useBreakpoint();
 
   // SW update notification: the service worker posts `PRIME_UPDATE` when a
@@ -69,26 +69,40 @@ export function Providers({ children }: { children: ReactNode }) {
 
   // Key/cache persistence to the signed-in user; clear on logout or user change.
   useEffect(() => {
-    const resync = (meData: MeResponse | null | undefined) => {
-      const uid = meData?.user.id;
-      if (uid === lastUserId.current) return;
-      lastUserId.current = uid;
-      if (uid) {
-        void setupPersistence(queryClient, uid);
-      } else {
-        queryClient.clear();
-        void removePersistedCache();
-      }
-    };
+    const sync = createAuthSync(
+      {
+        setupPersistence: (client, uid) => setupPersistence(client, uid),
+        removePersistedCache,
+        dropOutbox,
+        setOutboxUser,
+        clearQueries: () => queryClient.clear(),
+        notifyLost: (count) =>
+          useToasts.getState().show({
+            variant: 'warning',
+            message: i18n.t('outbox.lostChanges', { count }),
+            duration: 8000,
+          }),
+      },
+      queryClient,
+    );
 
-    resync(queryClient.getQueryData<MeResponse | null>(['me']));
+    // Only signal once `/auth/me` has resolved — a pre-resolution `undefined`
+    // would be read as "session lost" and wipe the cache mid-boot.
+    const meData = queryClient.getQueryData<MeResponse | null>(['me']);
+    if (meData !== undefined) sync.handle(meData?.user.id);
 
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event.query.queryKey[0] === 'me') {
-        resync(event.query.state.data as MeResponse | null | undefined);
+      if (event.query.queryKey[0] === 'me' && event.query.state.status !== 'pending') {
+        sync.handle((event.query.state.data as MeResponse | null | undefined)?.user.id);
       }
     });
-    return unsubscribe;
+    // Catch a resolution that landed between the snapshot and the subscription.
+    const resolved = queryClient.getQueryData<MeResponse | null>(['me']);
+    if (resolved !== undefined && resolved !== meData) sync.handle(resolved?.user.id);
+    return () => {
+      unsubscribe();
+      sync.dispose();
+    };
   }, []);
 
   // Live sync via SSE — only while a session exists (unauthenticated streams 401).

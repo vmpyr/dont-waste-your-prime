@@ -198,7 +198,7 @@ export function AppShell() {
                 { id: 'reports', icon: 'bar-chart', label: t('shell.menu.reports'), onSelect: () => navigate({ to: '/reports' }) },
                 { id: 'shortcuts', icon: 'keyboard', label: t('shell.menu.shortcuts'), onSelect: () => openShortcuts() },
                 ...(instance
-                  ? ([{ id: 'source', icon: 'code' as const, label: t('shell.menu.source'), onSelect: () => window.open(instance.sourceUrl, '_blank') }] as MenuItem[])
+                  ? ([{ id: 'source', icon: 'code' as const, label: t('shell.menu.source'), onSelect: () => window.open(instance.sourceUrl, '_blank', 'noopener,noreferrer') }] as MenuItem[])
                   : []),
                 { id: 'signout', icon: 'log-out', label: t('shell.menu.signout'), danger: true, onSelect: () => void signOut() },
               ]}

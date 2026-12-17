@@ -5,10 +5,12 @@ import { api as clientApi } from './client.ts';
 import { getDB, OUTBOX_STORE, resetDBForTests } from './db.ts';
 import {
   backoffFor,
+  dropOutbox,
   enqueue,
   flushOnce,
   isDropStatus,
   registerCallbacks,
+  setOutboxUser,
   startOutbox,
   type OutboxItem,
 } from './outbox.ts';
@@ -16,7 +18,8 @@ import {
 vi.mock('./client.ts', () => ({ api: vi.fn(), getClientId: () => 'tab-1' }));
 
 const apiMock = vi.mocked(clientApi);
-const item = (mutationId: string): OutboxItem => ({
+const item = (mutationId: string, userId = 'u-1'): OutboxItem => ({
+  userId,
   mutationId,
   path: '/tasks/:id',
   method: 'PATCH',
@@ -29,6 +32,7 @@ const item = (mutationId: string): OutboxItem => ({
 beforeEach(async () => {
   await resetDBForTests();
   apiMock.mockReset();
+  setOutboxUser('u-1');
   // Force offline so `enqueue` doesn't auto-flush; tests drive flushOnce directly.
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
   // fake-indexeddb persists across tests, so clear the store each time.
@@ -37,6 +41,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  setOutboxUser(null);
   vi.restoreAllMocks();
 });
 
@@ -148,5 +153,52 @@ describe('outbox sender', () => {
     expect(apiMock).toHaveBeenCalled();
     expect(await db.count(OUTBOX_STORE)).toBe(0);
     stop();
+  });
+
+  it('stamps the current user on enqueue and only replays that user’s items', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    setOutboxUser('u-2');
+    await enqueue(item('m-a', 'u-2'));
+    setOutboxUser('u-1');
+    await enqueue(item('m-b', 'u-1'));
+    // A third item for another user parks as-is.
+    setOutboxUser('u-3');
+    await enqueue(item('m-c', 'u-3'));
+
+    // Flushing as u-1 sends only u-1's write.
+    setOutboxUser('u-1');
+    await flushOnce();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(await db.get(OUTBOX_STORE, 'm-b')).toBeUndefined(); // sent + removed
+    expect(await db.get(OUTBOX_STORE, 'm-a')).toBeTruthy(); // parked
+    expect(await db.get(OUTBOX_STORE, 'm-c')).toBeTruthy(); // parked
+  });
+
+  it('does not flush while nobody is signed in', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    setOutboxUser(null);
+    await enqueue(item('m-d'));
+    await flushOnce();
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(await db.count(OUTBOX_STORE)).toBe(1);
+  });
+
+  it('drops one user’s items and reports how many were discarded', async () => {
+    const db = await getDB();
+    await db.put(OUTBOX_STORE, item('m-1', 'u-1'));
+    await db.put(OUTBOX_STORE, item('m-2', 'u-1'));
+    await db.put(OUTBOX_STORE, item('m-3', 'u-2'));
+
+    const dropped = await dropOutbox('u-1');
+    expect(dropped).toBe(2);
+    expect(await db.get(OUTBOX_STORE, 'm-1')).toBeUndefined();
+    expect(await db.get(OUTBOX_STORE, 'm-3')).toBeTruthy();
+
+    // userId null clears everything.
+    const all = await dropOutbox(null);
+    expect(all).toBe(1);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
   });
 });

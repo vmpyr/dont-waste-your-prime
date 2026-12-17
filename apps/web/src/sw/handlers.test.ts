@@ -7,6 +7,7 @@ import {
   openOrFocus,
   parsePushPayload,
   pushNotificationOptions,
+  sameOriginUrl,
   urlWithComplete,
   type ClientsLike,
   type PushPayload,
@@ -83,6 +84,25 @@ describe('urlWithComplete', () => {
 
   it('appends complete=1 to an existing query', () => {
     expect(urlWithComplete('/calendar?date=2026-12-16')).toBe('/calendar?date=2026-12-16&complete=1');
+  });
+});
+
+describe('sameOriginUrl', () => {
+  it('passes relative paths through unchanged', () => {
+    expect(sameOriginUrl('/calendar?item=task:1', 'https://app.example')).toBe('/calendar?item=task:1');
+    expect(sameOriginUrl('/', 'https://app.example')).toBe('/');
+  });
+
+  it('allows absolute URLs matching the worker origin', () => {
+    expect(sameOriginUrl('https://app.example/calendar?item=task:1', 'https://app.example')).toBe(
+      'https://app.example/calendar?item=task:1',
+    );
+  });
+
+  it('falls back to / for cross-origin, javascript: and garbage', () => {
+    expect(sameOriginUrl('https://evil.example/phish', 'https://app.example')).toBe('/');
+    expect(sameOriginUrl('javascript:alert(1)', 'https://app.example')).toBe('/');
+    expect(sameOriginUrl('', 'https://app.example')).toBe('/');
   });
 });
 
@@ -179,6 +199,13 @@ describe('handleNotificationClickEvent', () => {
     const d = deps();
     await handleNotificationClickEvent({ action: undefined, data: payload, close: d.close }, d.deps);
     expect(d.opened).toEqual(['/calendar?date=2026-12-16']);
+  });
+
+  it('never opens a cross-origin url — falls back to /', async () => {
+    const d = deps();
+    const evil = { ...payload, url: 'https://evil.example/phish?steal=1' };
+    await handleNotificationClickEvent({ action: undefined, data: evil, close: d.close }, d.deps);
+    expect(d.opened).toEqual(['/']);
   });
 
   it('ignores invalid data', async () => {

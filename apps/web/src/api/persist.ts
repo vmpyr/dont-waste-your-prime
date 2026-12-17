@@ -56,9 +56,12 @@ function isWhitelisted(key: readonly unknown[]): boolean {
   return PERSISTED_ROOTS.includes(key[0] as (typeof PERSISTED_ROOTS)[number]);
 }
 
-/** Attach persistence to a QueryClient with a buster tied to the user id. */
-export function setupPersistence(queryClient: QueryClient, userId?: string): Promise<void> {
-  return persistQueryClient({
+/**
+ * Attach persistence to a QueryClient with a buster tied to the user id.
+ * Resolves with the unsubscribe so a user switch can tear the old watch down.
+ */
+export async function setupPersistence(queryClient: QueryClient, userId?: string): Promise<() => void> {
+  const [unsubscribe, restorePromise] = persistQueryClient({
     queryClient,
     persister: createIdbPersister(),
     maxAge: PERSIST_MAX_AGE,
@@ -66,7 +69,9 @@ export function setupPersistence(queryClient: QueryClient, userId?: string): Pro
     dehydrateOptions: {
       shouldDehydrateQuery: (query) => query.state.status === 'success' && isWhitelisted(query.queryKey),
     },
-  })[1];
+  });
+  await restorePromise;
+  return unsubscribe;
 }
 
 /** Remove the persisted query cache (on logout / user change). */

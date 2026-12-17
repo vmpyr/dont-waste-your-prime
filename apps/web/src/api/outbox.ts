@@ -7,6 +7,8 @@ import { api } from './client.ts';
 import { useToasts } from '../state/toasts.ts';
 
 export interface OutboxItem {
+  /** Owner of the queued write — the sender only replays the current user's items. */
+  userId?: string;
   mutationId: string;
   path: string;
   method: string;
@@ -43,16 +45,24 @@ export const useOutbox = create<OutboxState>((set) => ({
   setPending: (pendingCount) => set({ pendingCount }),
 }));
 
+/** The signed-in user (set by auth sync); null stops the sender entirely. */
+let currentUserId: string | null = null;
+export function setOutboxUser(userId: string | null): void {
+  currentUserId = userId;
+}
+
 async function refreshPending(): Promise<void> {
   const db = await getDB();
-  const count = await db.count(OUTBOX_STORE);
-  useOutbox.getState().setPending(count);
+  const items = (await db.getAll(OUTBOX_STORE)) as OutboxItem[];
+  const mine = currentUserId == null ? items : items.filter((i) => i.userId === currentUserId);
+  useOutbox.getState().setPending(mine.length);
 }
 
 /** Add an item and trigger a flush when online. */
 export async function enqueue(item: OutboxItem): Promise<void> {
+  const stamped: OutboxItem = { ...item, userId: currentUserId ?? undefined };
   const db = await getDB();
-  await db.put(OUTBOX_STORE, item);
+  await db.put(OUTBOX_STORE, stamped);
   await refreshPending();
   if (navigator.onLine) void flushOnce();
 }
@@ -97,9 +107,12 @@ export async function sendItem(item: OutboxItem): Promise<'ok' | 'retry' | 'drop
 
 /** One flush pass over the FIFO queue (mutation ids are UUIDv7 = time-ordered). */
 export async function flushOnce(): Promise<void> {
+  if (currentUserId == null) return; // nobody signed in — the queue stays parked
   const db = await getDB();
   const items = (await db.getAll(OUTBOX_STORE)) as OutboxItem[];
   for (const item of items) {
+    // Only replay the current user's writes; other users' items stay parked.
+    if (item.userId !== currentUserId) continue;
     let outcome: 'ok' | 'retry' | 'drop';
     try {
       outcome = await sendItem(item);
@@ -159,7 +172,25 @@ export function startOutbox(onlineCheck: () => boolean): () => void {
   };
 }
 
+/**
+ * Remove one user's queued items (or the whole queue when `userId` is null).
+ * Returns how many unsent changes were discarded — the caller decides whether
+ * to warn. Used on logout, session loss and user switches.
+ */
+export async function dropOutbox(userId?: string | null): Promise<number> {
+  const db = await getDB();
+  const items = (await db.getAll(OUTBOX_STORE)) as OutboxItem[];
+  const doomed = items.filter((i) => userId == null || i.userId === userId);
+  for (const item of doomed) {
+    await db.delete(OUTBOX_STORE, item.mutationId);
+    unregisterCallbacks(item.mutationId);
+  }
+  await refreshPending();
+  return doomed.length;
+}
+
 async function runSender(onlineCheck: () => boolean): Promise<void> {
+  if (currentUserId == null) return;
   const db = await getDB();
   const pending = await db.count(OUTBOX_STORE);
   if (pending === 0) return;

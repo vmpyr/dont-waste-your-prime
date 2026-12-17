@@ -80,7 +80,7 @@ export default function MoreScreen() {
       onClick: () => useNotificationsUi.getState().setOpen(true),
     },
     ...(instance?.sourceUrl
-      ? [{ icon: 'code' as const, title: t('more.source'), hint: t('more.sourceHint'), onClick: () => window.open(instance.sourceUrl as string, '_blank') }]
+      ? [{ icon: 'code' as const, title: t('more.source'), hint: t('more.sourceHint'), onClick: () => window.open(instance.sourceUrl as string, '_blank', 'noopener,noreferrer') }]
       : []),
     { icon: 'log-out', title: t('more.signout'), danger: true, onClick: () => void signOut() },
   ];

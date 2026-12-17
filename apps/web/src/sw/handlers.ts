@@ -100,6 +100,22 @@ export interface ClientsLike {
   openWindow(url: string): Promise<WindowClientLike | null>;
 }
 
+/**
+ * Only same-origin URLs may be opened from a notification click (payload URLs
+ * are server-built but defense in depth): relative paths pass through,
+ * absolute http(s) URLs must match the worker origin, anything else falls back
+ * to `/` (a misconfigured PRIME_PUBLIC_URL or a compromised sender must never
+ * turn a click into an open-redirect/phishing vector).
+ */
+export function sameOriginUrl(url: string, origin: string): string {
+  if (url.startsWith('/')) return url;
+  try {
+    return new URL(url).origin === origin ? url : '/';
+  } catch {
+    return '/';
+  }
+}
+
 /** Open or focus a window for the URL (same-origin windows get focused). */
 export async function openOrFocus(url: string, clients: ClientsLike): Promise<void> {
   const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -140,8 +156,11 @@ export async function handleNotificationClickEvent(event: NotificationClickLike,
   const payload = payloadFromEventData(event.data);
   if (!payload) return;
 
+  const origin = typeof location !== 'undefined' ? location.origin : '';
+  const url = sameOriginUrl(payload.url, origin);
+
   if (event.action === 'done') {
-    await openOrFocus(urlWithComplete(payload.url), deps.clients);
+    await openOrFocus(urlWithComplete(url), deps.clients);
     return;
   }
   if (event.action === 'snooze') {
@@ -149,5 +168,5 @@ export async function handleNotificationClickEvent(event: NotificationClickLike,
     if (token) await deps.postNotifyAction(token);
     return;
   }
-  await openOrFocus(payload.url, deps.clients);
+  await openOrFocus(url, deps.clients);
 }

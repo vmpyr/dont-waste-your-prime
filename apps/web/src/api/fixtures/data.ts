@@ -380,7 +380,7 @@ export const eventInstances: CalendarResponse['eventInstances'] = [
   },
   {
     key: 'ev-birthday', eventId: 'ev-birthday', spaceId: 'sp-birthdays', projectId: null,
-    title: "Alex's birthday", notesMd: '', allDay: true, floating: true, busy: false,
+    title: 'Alex', notesMd: '', allDay: true, floating: true, busy: false,
     startAt: at('2026-12-18', '00:00'), endAt: at('2026-12-18', '00:00'),
     startDate: '2026-12-18', endDate: '2026-12-18', recurring: false,
     sinceLabel: 'Alex turns 30', remindersMode: 'inherit', reminders: [], version: 1,
