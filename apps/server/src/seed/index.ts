@@ -161,6 +161,11 @@ export async function runSampleSeed(deps: Deps, opts: { now?: string }): Promise
   await generateReport(mayaCtx, '2026-12-14');
 
   await repos({ db: deps.db, userId: samId }).settings.update(DEFAULT_SETTINGS);
+
+  // Mark the instance as set up so the web app skips the /setup first-run flow.
+  await sys.instanceKv.set('setup_done', '1');
+  await sys.instanceKv.set('instance_name', 'Prime @ home');
+  await sys.instanceKv.set('registration_mode', 'invite');
 }
 
 /** All of Maya's spaces/projects/routines/tasks/events/blocks + past reports. */
