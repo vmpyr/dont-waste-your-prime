@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { Providers } from './app/providers.tsx';
 import { router } from './app/router.tsx';
 import { applyStoredTheme } from './app/theme.ts';
+import './fonts/fonts.css';
 import './styles/tokens.css';
 import './styles/components.css';
 import './styles/app.css';
