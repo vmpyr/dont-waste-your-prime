@@ -54,7 +54,7 @@ async function localHttpServer(): Promise<LocalServer> {
 
 describe('channels CRUD + encryption', () => {
   it('creates, lists, patches, tests, deletes; config is encrypted at rest and redacted', async () => {
-    t = await createTestApp();
+    t = await createTestApp({ notifyAllowPrivate: true });
     const s = await setupInstance(t.app);
     const cookie = s.cookie;
     const local = await localHttpServer();
@@ -136,7 +136,7 @@ describe('channels CRUD + encryption', () => {
   });
 
   it('webpush channels upsert by endpoint and redact to deviceName', async () => {
-    t = await createTestApp();
+    t = await createTestApp({ notifyAllowPrivate: true });
     const s = await setupInstance(t.app);
     const cookie = s.cookie;
     const body = {

@@ -26,7 +26,7 @@ export async function remindersDispatch(
   deps: Deps,
   transports?: Record<ChannelKind, ChannelTransport>,
 ): Promise<void> {
-  const tr = transports ?? makeTransports({ db: deps.db, keys: deps.keys, publicUrl: deps.config.publicUrl });
+  const tr = transports ?? makeTransports({ db: deps.db, keys: deps.keys, publicUrl: deps.config.publicUrl, notifyAllowPrivate: deps.config.notifyAllowPrivate });
   const now = deps.clock.now();
   const due = await systemRepos(deps.db).dueReminders(now, 100);
   if (due.length === 0) return;

@@ -2,15 +2,34 @@ import type { DerivedKeys } from '../../crypto/secret.ts';
 import type { ChannelDomain } from '../../repos/reminders.ts';
 import { decryptChannelConfig } from './config.ts';
 import type { ChannelTransport, DeliveryResult, OutboundMessage } from './deliver.ts';
+import { safeFetch, SafeFetchError, type LookupFn } from './ssrf.ts';
 
 interface GotifyConfig {
   url?: string;
   token?: string;
 }
 
-/** POST /message?token=…; Gotify has no action buttons, click opens the app. */
-export function gotifyTransport(env: { keys: DerivedKeys; publicUrl: string; fetchFn?: typeof fetch }): ChannelTransport {
-  const doFetch = env.fetchFn ?? globalThis.fetch;
+/** Guarded-fetch failures map to generic codes; never raw URLs or messages. */
+function deliveryError(err: unknown): string {
+  if (err instanceof SafeFetchError) {
+    return err.reason === 'unsupported' ? 'invalid_url' : 'blocked';
+  }
+  return 'network_error';
+}
+
+/**
+ * POST /message with the token as the `X-Gotify-Key` header (never in the
+ * URL). The server URL goes through the SSRF guard (DNS + address checks,
+ * no redirects, timeout); failures are reported as generic codes.
+ */
+export function gotifyTransport(env: {
+  keys: DerivedKeys;
+  publicUrl: string;
+  fetchFn?: typeof fetch;
+  lookupFn?: LookupFn;
+  allowPrivate?: boolean;
+  timeoutMs?: number;
+}): ChannelTransport {
   return {
     kind: 'gotify',
     async send(channel: ChannelDomain, message: OutboundMessage): Promise<DeliveryResult> {
@@ -19,19 +38,31 @@ export function gotifyTransport(env: { keys: DerivedKeys; publicUrl: string; fet
       const token = config.token;
       if (!base || !token) return { ok: false, error: 'missing url or token' };
       try {
-        const res = await doFetch(`${base}/message?token=${encodeURIComponent(token)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: message.title,
-            message: message.body,
-            priority: 5,
-            extras: { 'client::notification': { click: { url: message.url } } },
-          }),
-        });
-        return res.ok ? { ok: true } : { ok: false, error: `gotify responded ${res.status}` };
+        const res = await safeFetch(
+          `${base}/message`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Gotify-Key': token,
+            },
+            body: JSON.stringify({
+              title: message.title,
+              message: message.body,
+              priority: 5,
+              extras: { 'client::notification': { click: { url: message.url } } },
+            }),
+          },
+          {
+            allowPrivate: env.allowPrivate,
+            timeoutMs: env.timeoutMs,
+            fetchFn: env.fetchFn,
+            lookupFn: env.lookupFn,
+          },
+        );
+        return res.ok ? { ok: true } : { ok: false, error: 'network_error' };
       } catch (err) {
-        return { ok: false, error: (err as Error).message ?? 'gotify request failed' };
+        return { ok: false, error: deliveryError(err) };
       }
     },
   };

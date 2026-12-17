@@ -13,8 +13,9 @@ import {
 } from '@prime/contracts';
 import { aesDecrypt, aesEncrypt } from '../../crypto/aesgcm.ts';
 import type { DerivedKeys } from '../../crypto/secret.ts';
-import { issueActionToken } from '../../services/notify/actions.ts';
+import { issueActionToken, reserveChannelTest } from '../../services/notify/actions.ts';
 import { makeTransports, type OutboundMessage } from '../../services/notify/deliver.ts';
+import { checkPushEndpoint } from '../../services/notify/webpush.ts';
 import type { ChannelDomain, ChannelPatch } from '../../repos/reminders.ts';
 import type { Deps } from '../../services/context.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
@@ -25,10 +26,37 @@ function decryptChannel(channel: ChannelDomain, keys: DerivedKeys): Record<strin
 
 const hasToken = (value: unknown): boolean => typeof value === 'string' && value !== '';
 
-/** DTO view — secrets replaced by `hasToken`. */
+/** DTO view — secrets replaced by `hasToken`; unreadable configs flagged. */
 function redactChannel(channel: ChannelDomain, keys: DerivedKeys): ChannelDTO {
-  const cfg = decryptChannel(channel, keys);
-  const base = {
+  const base = channelBase(channel);
+  let cfg: Record<string, unknown>;
+  try {
+    cfg = decryptChannel(channel, keys);
+  } catch {
+    return { ...base, config: configForKind(channel.kind), configError: true };
+  }
+  switch (channel.kind) {
+    case 'webpush':
+      return {
+        ...base,
+        config: { deviceName: typeof cfg.deviceName === 'string' ? cfg.deviceName : '' },
+      };
+    case 'ntfy':
+      return {
+        ...base,
+        config: {
+          server: String(cfg.server ?? ''),
+          topic: String(cfg.topic ?? ''),
+          hasToken: hasToken(cfg.token),
+        },
+      };
+    case 'gotify':
+      return { ...base, config: { url: String(cfg.url ?? ''), hasToken: hasToken(cfg.token) } };
+  }
+}
+
+function channelBase(channel: ChannelDomain) {
+  return {
     id: channel.id,
     kind: channel.kind,
     name: channel.name,
@@ -39,13 +67,16 @@ function redactChannel(channel: ChannelDomain, keys: DerivedKeys): ChannelDTO {
     updatedAt: channel.updatedAt,
     version: channel.version,
   };
-  switch (channel.kind) {
+}
+
+function configForKind(kind: ChannelDomain['kind']): ChannelDTO['config'] {
+  switch (kind) {
     case 'webpush':
-      return { ...base, config: { deviceName: typeof cfg.deviceName === 'string' ? cfg.deviceName : '' } };
+      return { deviceName: '' };
     case 'ntfy':
-      return { ...base, config: { server: String(cfg.server ?? ''), topic: String(cfg.topic ?? ''), hasToken: hasToken(cfg.token) } };
+      return { server: '', topic: '', hasToken: false };
     case 'gotify':
-      return { ...base, config: { url: String(cfg.url ?? ''), hasToken: hasToken(cfg.token) } };
+      return { url: '', hasToken: false };
   }
 }
 
@@ -70,7 +101,8 @@ function mergeChannelConfig(
     };
   }
   const p = patch as { url?: string; token?: string };
-  if ('server' in p || 'topic' in p) throw new ApiError('validation', 'Config shape does not match channel kind');
+  if ('server' in p || 'topic' in p)
+    throw new ApiError('validation', 'Config shape does not match channel kind');
   if (!('url' in p) && !('token' in p)) return null;
   return { url: p.url ?? existing.url ?? '', ...tokenPatch(p.token, existing.token) };
 }
@@ -82,8 +114,13 @@ function tokenPatch(next: string | undefined, prev: unknown): { token?: string }
 }
 
 /** LWW — a stale baseVersion surfaces `X-Prime-Conflict: overwritten`. */
-function lww(baseVersion: number | undefined, row: { version: number }, dto: ChannelDTO): ChannelDTO & { conflict?: true } {
-  if (baseVersion !== undefined && baseVersion < row.version) return { ...dto, conflict: true as const };
+function lww(
+  baseVersion: number | undefined,
+  row: { version: number },
+  dto: ChannelDTO,
+): ChannelDTO & { conflict?: true } {
+  if (baseVersion !== undefined && baseVersion < row.version)
+    return { ...dto, conflict: true as const };
   return dto;
 }
 
@@ -147,9 +184,21 @@ export function registerChannels(api: Hono, deps: Deps): void {
     deps,
     testChannelEp,
     async (ctx, _c, input) => {
+      const throttle = await reserveChannelTest(deps, ctx.userId);
+      if (!throttle.allowed) {
+        throw new ApiError('rate_limited', 'Too many test requests', {
+          retryAfter: throttle.retryAfterSec,
+        });
+      }
       const channel = await ctx.repos.notificationChannels.find(input.params.id);
       if (!channel) throw new ApiError('not_found', 'Channel not found');
-      const transports = makeTransports({ db: deps.db, keys: deps.keys, publicUrl: deps.config.publicUrl });
+      const transports = makeTransports({
+        db: deps.db,
+        keys: deps.keys,
+        publicUrl: deps.config.publicUrl,
+        vapidSubject: deps.config.vapidSubject,
+        notifyAllowPrivate: deps.config.notifyAllowPrivate,
+      });
       const now = ctx.clock.now();
       const nid = newId();
       const message: OutboundMessage = {
@@ -178,6 +227,17 @@ export function registerChannels(api: Hono, deps: Deps): void {
     createWebPushChannelEp,
     async (ctx, _c, input) => {
       const { subscription, deviceName } = input.body;
+      // Only https endpoints that resolve to public hosts may be stored; the
+      // same guard runs again before every send.
+      const endpointCheck = await checkPushEndpoint(subscription.endpoint, {
+        allowPrivate: deps.config.notifyAllowPrivate,
+      });
+      if (endpointCheck === 'invalid_url') {
+        throw new ApiError('validation', 'Push endpoint must be an https URL');
+      }
+      if (endpointCheck === 'blocked') {
+        throw new ApiError('validation', 'Push endpoint must not be a private address');
+      }
       // Re-registering the same endpoint updates the channel instead of duplicating it.
       const channels = await ctx.repos.notificationChannels.list();
       for (const channel of channels) {

@@ -2,6 +2,7 @@ import type { DerivedKeys } from '../../crypto/secret.ts';
 import type { ChannelDomain } from '../../repos/reminders.ts';
 import { decryptChannelConfig } from './config.ts';
 import type { ChannelTransport, DeliveryResult, OutboundMessage } from './deliver.ts';
+import { safeFetch, SafeFetchError, type LookupFn } from './ssrf.ts';
 
 interface NtfyConfig {
   server?: string;
@@ -9,9 +10,27 @@ interface NtfyConfig {
   token?: string;
 }
 
-/** JSON publish with a click URL + view/http actions (incl. Start timer). */
-export function ntfyTransport(env: { keys: DerivedKeys; publicUrl: string; fetchFn?: typeof fetch }): ChannelTransport {
-  const doFetch = env.fetchFn ?? globalThis.fetch;
+/** Guarded-fetch failures map to generic codes; never raw URLs or messages. */
+function deliveryError(err: unknown): string {
+  if (err instanceof SafeFetchError) {
+    return err.reason === 'unsupported' ? 'invalid_url' : 'blocked';
+  }
+  return 'network_error';
+}
+
+/**
+ * JSON publish with a click URL + view/http actions (incl. Start timer).
+ * The server URL goes through the SSRF guard (DNS + address checks, no
+ * redirects, timeout); failures are reported as generic codes.
+ */
+export function ntfyTransport(env: {
+  keys: DerivedKeys;
+  publicUrl: string;
+  fetchFn?: typeof fetch;
+  lookupFn?: LookupFn;
+  allowPrivate?: boolean;
+  timeoutMs?: number;
+}): ChannelTransport {
   return {
     kind: 'ntfy',
     async send(channel: ChannelDomain, message: OutboundMessage): Promise<DeliveryResult> {
@@ -39,20 +58,29 @@ export function ntfyTransport(env: { keys: DerivedKeys; publicUrl: string; fetch
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (config.token) headers.Authorization = `Bearer ${config.token}`;
       try {
-        const res = await doFetch(`${server}/${encodeURIComponent(topic)}`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            topic,
-            title: message.title,
-            message: message.body,
-            click: message.url,
-            actions,
-          }),
-        });
-        return res.ok ? { ok: true } : { ok: false, error: `ntfy responded ${res.status}` };
+        const res = await safeFetch(
+          `${server}/${encodeURIComponent(topic)}`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              topic,
+              title: message.title,
+              message: message.body,
+              click: message.url,
+              actions,
+            }),
+          },
+          {
+            allowPrivate: env.allowPrivate,
+            timeoutMs: env.timeoutMs,
+            fetchFn: env.fetchFn,
+            lookupFn: env.lookupFn,
+          },
+        );
+        return res.ok ? { ok: true } : { ok: false, error: 'network_error' };
       } catch (err) {
-        return { ok: false, error: (err as Error).message ?? 'ntfy request failed' };
+        return { ok: false, error: deliveryError(err) };
       }
     },
   };
