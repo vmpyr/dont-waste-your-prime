@@ -72,7 +72,7 @@ export function transition(task: TaskLike, action: TransitionAction, ctx: Transi
       const startedAt = payload.startedAt ?? task.actualStartAt;
       const duration =
         payload.durationMin ??
-        (startedAt != null ? Math.round((payload.finishedAt - startedAt) / 60000) : undefined);
+        (startedAt != null ? Math.max(0, Math.round((payload.finishedAt - startedAt) / 60000)) : undefined);
       const patch: Partial<TaskLike> = {
         status: 'done',
         statusBeforeClose: from,

@@ -24,16 +24,17 @@ export function defaultFinishedAt(task: CompletionTaskLike, now: EpochMs, s: Com
   return now;
 }
 
-/** First timer entry, else scheduled start, else estimate before finishedAt. */
+/** First timer entry, else scheduled start (unless in the future),
+ * else estimate before finishedAt. */
 export function defaultStartedAt(task: CompletionTaskLike, timerEntries: TimeEntryLike[], finishedAt: EpochMs): EpochMs {
   const first = timerEntries.find((e) => e.startAt != null);
   if (first) return first.startAt;
-  if (task.startAt != null) return task.startAt;
+  if (task.startAt != null && task.startAt <= finishedAt) return task.startAt;
   return finishedAt - task.estimateMin * 60000;
 }
 
 export function durationMin(finishedAt: EpochMs, startedAt: EpochMs): number {
-  return Math.round((finishedAt - startedAt) / 60000);
+  return Math.max(0, Math.round((finishedAt - startedAt) / 60000));
 }
 
 export function plannedMin(task: CompletionTaskLike): number {

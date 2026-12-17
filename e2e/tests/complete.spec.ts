@@ -1,6 +1,6 @@
 // Completing a task: completion popover with a note, the
 // instant-done path with an Undo toast, and verifying the server state.
-import { calendarGrid, expect, listTasks, mustFindTask, test, type Json } from '../fixtures/base.ts';
+import { apiGet, calendarGrid, expect, listTasks, mustFindTask, test, type Json } from '../fixtures/base.ts';
 
 /** Find a task by exact title + startAt (history rows share titles). */
 async function taskByStart(request: import('@playwright/test').APIRequestContext, title: string, startAt: string): Promise<Json | undefined> {
@@ -68,4 +68,30 @@ test('instant done via the shortcut, then undo restores the task', async ({ page
       timeout: 10_000,
     })
     .toBe('scheduled');
+});
+
+test('completing a future-scheduled task never stores a negative duration', async ({ page, request }) => {
+  // "Gym — legs" is scheduled Thu 18:00 — after the frozen "now" (Wed 15:12),
+  // so completing it early must not invert finishedAt/startedAt.
+  await page.goto('/calendar?view=week&date=2026-12-14');
+  await expect(calendarGrid(page)).toBeVisible({ timeout: 10_000 });
+  const task = await mustFindTask(request, 'Gym — legs');
+  await page.goto(`/calendar?view=week&date=2026-12-14&item=task:${task.id}&complete=1`);
+  const popover = page.locator('[data-testid="completion-body"]');
+  await expect(popover).toBeVisible({ timeout: 10_000 });
+  await popover.locator('.cp-textarea--focus').fill('done ahead of schedule');
+  await page.keyboard.press('Enter');
+  await expect(popover).toBeHidden();
+
+  await expect
+    .poll(async () => (await mustFindTask(request, 'Gym — legs')).status, {
+      timeout: 10_000,
+    })
+    .toBe('done');
+  const after = await mustFindTask(request, 'Gym — legs');
+  expect(after.completion.durationMin).toBeGreaterThanOrEqual(0);
+  expect(after.completion.startedAt).toBeLessThanOrEqual(after.completion.finishedAt);
+  // The calendar response stays valid after the early completion.
+  const cal = await apiGet(request, '/api/v1/calendar?from=2026-12-14&to=2026-12-20');
+  expect((cal as { tasks: unknown[] }).tasks).toBeTruthy();
 });

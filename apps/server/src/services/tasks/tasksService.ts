@@ -155,6 +155,9 @@ async function editCompletion(ctx: ServiceCtx, task: TaskDomain, c: CompletionEd
     if (c.startedAt !== undefined || c.finishedAt !== undefined) {
       const startedAt = c.startedAt ?? task.actualStartAt;
       const finishedAt = c.finishedAt ?? task.finishedAt;
+      if (startedAt != null && finishedAt != null && finishedAt < startedAt) {
+        throw new ApiError('validation', 'finishedAt must not be before startedAt', {});
+      }
       storage.actualStartAt = startedAt;
       storage.finishedAt = finishedAt;
       if (startedAt != null && finishedAt != null) {
@@ -252,6 +255,9 @@ export async function completeTask(
   },
   baseVersion: number | undefined,
 ): Promise<Mut<TaskDTO>> {
+  if (body.finishedAt < body.startedAt) {
+    throw new ApiError('validation', 'finishedAt must not be before startedAt', {});
+  }
   const task = await loadTaskOr404(ctx, id);
   const payload = {
     finishedAt: body.finishedAt,

@@ -37,10 +37,23 @@ describe('completion defaults', () => {
     expect(defaultStartedAt({ startAt: null, endAt: null, estimateMin: 60 }, [], finished)).toBe(finished - 60 * 60000);
   });
 
+  it('defaultStartedAt falls back to the estimate when the scheduled start is in the future', () => {
+    const finished = toInstant('2026-12-16', '12:00', ber);
+    const future = toInstant('2026-12-16', '18:00', ber);
+    // A future scheduled start would put finishedAt < startedAt (negative duration).
+    expect(defaultStartedAt({ startAt: future, endAt: future + 3600000, estimateMin: 60 }, [], finished)).toBe(finished - 60 * 60000);
+  });
+
   it('durationMin rounds to minutes', () => {
     const a = toInstant('2026-12-16', '10:00', ber);
     const b = toInstant('2026-12-16', '11:30', ber);
     expect(durationMin(b, a)).toBe(90);
+  });
+
+  it('durationMin clamps to zero', () => {
+    const a = toInstant('2026-12-16', '11:30', ber);
+    const b = toInstant('2026-12-16', '10:00', ber);
+    expect(durationMin(b, a)).toBe(0);
   });
 
   it('plannedMin uses end-start when scheduled else estimate', () => {

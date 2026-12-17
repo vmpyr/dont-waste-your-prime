@@ -122,6 +122,19 @@ describe('transition — side effects', () => {
     }
   });
 
+  it('complete clamps a negative duration to zero', () => {
+    const finished = toInstant('2026-12-16', '10:00', ber);
+    const afterFinish = toInstant('2026-12-16', '11:00', ber);
+    const res = transition(
+      task({ status: 'scheduled', startAt: afterFinish, endAt: afterFinish + 3600000, estimateMin: 60 }),
+      { type: 'complete', payload: { finishedAt: finished, startedAt: afterFinish } },
+      ctx,
+    );
+    if (res.ok) {
+      expect(res.patch.actualDurationMin).toBe(0);
+    }
+  });
+
   it('skip records reason and statusBeforeClose', () => {
     const res = transition(task({ status: 'in_progress' }), { type: 'skip', reason: 'deprioritized', text: 'later' }, ctx);
     if (res.ok) {

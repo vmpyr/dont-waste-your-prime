@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import { newId } from '@prime/contracts';
 import { createTestApp, setupInstance, type TestApp } from '../app.ts';
 import { api, createSpace, createTask, registerUser } from './helpers.ts';
+import { repos } from '../../src/repos/index.ts';
 
 let app: Hono;
 let t: TestApp;
@@ -185,6 +186,65 @@ describe('tasks', () => {
     const completion = (edited.body as { completion: { reflectionReason: string | null; reflectionText: string } }).completion;
     expect(completion.reflectionReason).toBe('deprioritized');
     expect(completion.reflectionText).toBe('moved down');
+  });
+
+  it('validates finishedAt >= startedAt on complete and completion edits', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId, { estimateMin: 60 });
+    const start = Date.parse('2026-12-16T10:00:00Z');
+
+    // finishedAt before startedAt is a validation error, not a stored negative duration.
+    const inverted = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/complete`, {
+      finishedAt: start - 60_000,
+      startedAt: start,
+    });
+    expect(inverted.status).toBe(422);
+
+    // A valid completion (even completing early) records a non-negative duration.
+    const ok = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/complete`, {
+      finishedAt: start,
+      startedAt: start - 30 * 60_000,
+    });
+    expect(ok.status).toBe(200);
+    expect((ok.body as { completion: { durationMin: number } }).completion.durationMin).toBe(30);
+
+    // The calendar response stays valid (this was a 500 before the fix).
+    const cal = await api(app, s.cookie, 'GET', '/api/v1/calendar?from=2026-12-15&to=2026-12-18');
+    expect(cal.status).toBe(200);
+
+    // Completion edits with inverted times are rejected too.
+    const edit = await api(app, s.cookie, 'PATCH', `/api/v1/tasks/${id}`, {
+      completion: { startedAt: start, finishedAt: start - 60_000 },
+    });
+    expect(edit.status).toBe(422);
+  });
+
+  it('clamps a bad stored duration to zero in responses (migration-free repair)', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    // Simulate a pre-existing bad row: done task whose startedAt lands after
+    // its finishedAt (would have stored a negative duration).
+    await repos({ db: t.db.db, userId: s.adminId }).tasks.insert({
+      spaceId,
+      title: 'Bad duration row',
+      estimateMin: 30,
+      status: 'done',
+      startAt: Date.parse('2026-12-16T09:00:00Z'),
+      endAt: Date.parse('2026-12-16T10:00:00Z'),
+      actualStartAt: Date.parse('2026-12-16T11:00:00Z'),
+      finishedAt: Date.parse('2026-12-16T10:30:00Z'),
+      actualDurationMin: -30,
+    });
+    const cal = await api(app, s.cookie, 'GET', '/api/v1/calendar?from=2026-12-15&to=2026-12-18');
+    expect(cal.status).toBe(200);
+    const row = (cal.body as { tasks: Array<{ title: string; completion: { durationMin: number } | null }> }).tasks.find(
+      (x) => x.title === 'Bad duration row',
+    );
+    expect(row).toBeTruthy();
+    expect(row?.completion?.durationMin).toBe(0);
   });
 
   it('rejects completion edits with 409/422 in invalid states', async () => {

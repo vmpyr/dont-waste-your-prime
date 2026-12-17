@@ -60,9 +60,11 @@ export function completionOf(t: TaskDomain, s: UserSettings): TaskCompletion | n
   if (t.status !== 'done' && t.status !== 'skipped') return null;
   const planned =
     t.startAt != null && t.endAt != null ? Math.round((t.endAt - t.startAt) / 60000) : t.estimateMin;
-  const duration =
+  const duration = Math.max(
+    0,
     t.actualDurationMin ??
-    (t.actualStartAt != null && t.finishedAt != null ? Math.round((t.finishedAt - t.actualStartAt) / 60000) : 0);
+      (t.actualStartAt != null && t.finishedAt != null ? Math.round((t.finishedAt - t.actualStartAt) / 60000) : 0),
+  );
   const kind =
     t.status === 'done'
       ? reflectionKindFor(duration, planned, {
