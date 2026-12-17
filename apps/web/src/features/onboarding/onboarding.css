@@ -494,3 +494,4 @@
   .ob-stepper__btn { width: 40px; height: 40px; }
   .ob-stepper__value { height: 40px; width: 88px; font-size: 16px; }
 }
+.ob-chk__label { display: flex; flex-direction: column; gap: 6px; cursor: pointer; }

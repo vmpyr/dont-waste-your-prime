@@ -1,6 +1,6 @@
-// Step 3 · Starter spaces: Birthdays + Personal calendars and an optional
-// Goal with name, project tags and a weekly target stepper.
-import { useState } from 'react';
+// Starter spaces: Birthdays and Personal calendars plus an optional goal with
+// projects and a weekly target. Every option can be toggled off.
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../ui/index.ts';
 
@@ -23,6 +23,7 @@ export const PROJECT_COLORS = ['orange', 'teal', 'pink'] as const;
 export function StepSpaces({ value, onChange }: StepSpacesProps) {
   const { t } = useTranslation('onboarding');
   const [projectInput, setProjectInput] = useState('');
+  const goalId = useId();
   const set = (patch: Partial<StepSpacesValue>): void => onChange({ ...value, ...patch });
 
   const addProject = (): void => {
@@ -61,25 +62,33 @@ export function StepSpaces({ value, onChange }: StepSpacesProps) {
       <div className="ob-chk">
         <input
           className="ob-chk__input"
+          id={goalId}
           type="checkbox"
           checked={value.goal}
           onChange={(e) => set({ goal: e.target.checked })}
         />
         <div className="ob-chk__box">
-          <div className="ob-chk__head">
-            <span className="ob-chk__check" />
-            <span className="ob-chk__swatch c-indigo">
-              <Icon name="target" />
+          <label className="ob-chk__label" htmlFor={goalId}>
+            <span className="ob-chk__head">
+              <span className="ob-chk__check" />
+              <span className="ob-chk__swatch c-indigo">
+                <Icon name="target" />
+              </span>
+              <span className="ob-chk__name">{value.goalName.trim() || t('step.spaces.goal')}</span>
+              <span className="ob-chk__type">{t('step.spaces.goalType')}</span>
             </span>
-            <span className="ob-chk__name">{t('step.spaces.goal')}</span>
-            <span className="ob-chk__type">{t('step.spaces.goalType')}</span>
-          </div>
-          <span className="ob-chk__desc">{t('step.spaces.goalDesc')}</span>
+            <span className="ob-chk__desc">{t('step.spaces.goalDesc')}</span>
+          </label>
           {value.goal && (
             <div className="ob-chk__fields">
               <div className="field">
                 <label className="field__label">{t('step.spaces.name')}</label>
-                <input className="input" value={value.goalName} onChange={(e) => set({ goalName: e.target.value })} />
+                <input
+                  className="input"
+                  value={value.goalName}
+                  placeholder={t('step.spaces.goalPlaceholder')}
+                  onChange={(e) => set({ goalName: e.target.value })}
+                />
               </div>
               <div className="field">
                 <label className="field__label">{t('step.spaces.projects')}</label>
@@ -161,20 +170,21 @@ function SpaceCheck({
   type: string;
   desc: string;
 }) {
+  const id = useId();
   return (
     <div className="ob-chk">
-      <input className="ob-chk__input" type="checkbox" checked={checked} onChange={onToggle} />
-      <div className="ob-chk__box">
-        <div className="ob-chk__head">
+      <input className="ob-chk__input" id={id} type="checkbox" checked={checked} onChange={onToggle} />
+      <label className="ob-chk__box ob-chk__label" htmlFor={id}>
+        <span className="ob-chk__head">
           <span className="ob-chk__check" />
           <span className={`ob-chk__swatch c-${color}`}>
             <Icon name={icon} />
           </span>
           <span className="ob-chk__name">{name}</span>
           <span className="ob-chk__type">{type}</span>
-        </div>
+        </span>
         <span className="ob-chk__desc">{desc}</span>
-      </div>
+      </label>
     </div>
   );
 }

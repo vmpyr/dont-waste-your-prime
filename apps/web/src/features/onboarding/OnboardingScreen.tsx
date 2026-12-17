@@ -241,10 +241,10 @@ function initialDraft(): Draft {
     spaces: {
       birthdays: true,
       personal: true,
-      goal: true,
-      goalName: 'Competitive Exam',
+      goal: false,
+      goalName: '',
       projects: [],
-      weeklyTargetMin: 20 * 60,
+      weeklyTargetMin: 5 * 60,
     },
     reminders: { ntfy: null, gotify: null },
     importDraft: { fileName: null, fileId: null, count: null, target: '' },
