@@ -43,17 +43,8 @@ test('completes a task offline and syncs after reconnect', async ({ page, reques
   expect(sync?.status).not.toBe('done');
 
   await page.context().setOffline(false);
-  // APP BUG WORKAROUND (reported): the outbox sender only re-runs when a new
-  // mutation is enqueued while online; a reconnect alone does not wake it.
-  // Nudge it with a second quick-add (keyboard: the pointer is intercepted by
-  // the still-mounted completion surface), then the queued completion flushes.
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('n');
-  const nudge = page.locator('.qa-modal');
-  await expect(nudge).toBeVisible({ timeout: 10_000 });
-  await nudge.locator('input.qa-input').fill('Reconnect errand');
-  await nudge.locator('button:has-text("Add")').click();
-  await expect(nudge).toBeHidden();
+  // Reconnecting wakes the outbox sender; the queued completion flushes on its
+  // own (no nudge needed).
 
   // Outbox flushes the whole FIFO queue; poll until the server reflects it.
   await expect

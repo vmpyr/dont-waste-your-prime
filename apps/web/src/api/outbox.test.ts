@@ -9,6 +9,7 @@ import {
   flushOnce,
   isDropStatus,
   registerCallbacks,
+  startOutbox,
   type OutboxItem,
 } from './outbox.ts';
 
@@ -106,5 +107,46 @@ describe('outbox sender', () => {
     expect(onSuccess).toHaveBeenCalled();
     const db = await getDB();
     expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('flushes pending items when the browser reconnects (online event)', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    await db.put(OUTBOX_STORE, item('m-6'));
+
+    // Idle while offline (the initial sender pass must not flush).
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    const stop = startOutbox(() => navigator.onLine);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(apiMock).not.toHaveBeenCalled();
+
+    // Reconnecting fires `online`; the sender wakes and flushes the queue.
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(apiMock).toHaveBeenCalled();
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+    stop();
+  });
+
+  it('wakes the sender on visibilitychange/focus', async () => {
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    await db.put(OUTBOX_STORE, item('m-7'));
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    const stop = startOutbox(() => navigator.onLine);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(apiMock).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(apiMock).toHaveBeenCalled();
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+    stop();
   });
 });

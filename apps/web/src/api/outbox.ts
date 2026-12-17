@@ -135,9 +135,28 @@ export async function flushOnce(): Promise<void> {
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Start the backoff-driven sender. Call once from providers. */
-export function startOutbox(onlineCheck: () => boolean): void {
+/**
+ * Start the sender. Returns a cleanup that removes the reconnect listeners.
+ * Besides the initial pass, the queue is kicked on `online` and when the tab
+ * becomes visible/focused again — the sender alone sleeps while idle.
+ */
+export function startOutbox(onlineCheck: () => boolean): () => void {
   void runSender(onlineCheck);
+  const kick = () => {
+    if (navigator.onLine) scheduleRetry(onlineCheck, 0);
+  };
+  window.addEventListener('online', kick);
+  document.addEventListener('visibilitychange', kick);
+  window.addEventListener('focus', kick);
+  return () => {
+    window.removeEventListener('online', kick);
+    document.removeEventListener('visibilitychange', kick);
+    window.removeEventListener('focus', kick);
+    if (flushTimer) {
+      window.clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
 }
 
 async function runSender(onlineCheck: () => boolean): Promise<void> {

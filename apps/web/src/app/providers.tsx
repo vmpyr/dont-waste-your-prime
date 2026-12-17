@@ -117,10 +117,8 @@ export function Providers({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Outbox FIFO sender.
-  useEffect(() => {
-    startOutbox(() => navigator.onLine);
-  }, []);
+  // Outbox FIFO sender (reconnect listeners are cleaned up on unmount).
+  useEffect(() => startOutbox(() => navigator.onLine), []);
 
   // Global keyboard map.
   useKeymap(['global']);
