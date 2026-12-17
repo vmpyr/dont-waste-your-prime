@@ -3,16 +3,17 @@ import type { TaskDomain } from '../repos/tasks.ts';
 
 /**
  * LWW mutation result: the fresh entity plus whether the client's baseVersion
- * was older than the stored version. Routes turn `conflict` into the
- * `X-Prime-Conflict: overwritten` header via registerEndpoint.
+ * was older than the version the row had BEFORE this mutation wrote it.
+ * Routes turn `conflict` into the `X-Prime-Conflict: overwritten` header via
+ * registerEndpoint.
  */
 export interface Mut<T> {
   data: T;
   conflict: boolean;
 }
 
-export function lww<T>(baseVersion: number | undefined, currentVersion: number, data: T): Mut<T> {
-  return { data, conflict: baseVersion != null && baseVersion < currentVersion };
+export function lww<T>(baseVersion: number | undefined, versionBefore: number, data: T): Mut<T> {
+  return { data, conflict: baseVersion != null && baseVersion < versionBefore };
 }
 
 /** The occupied interval of a task, if any, for reports-stale bookkeeping. */

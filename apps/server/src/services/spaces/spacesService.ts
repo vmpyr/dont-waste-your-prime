@@ -54,7 +54,7 @@ export async function createSpace(
   await assertOwnedRefs(ctx, { channels: channelsFromReminders(body.defaultReminders) });
   const space = await ctx.repos.spaces.insert({ ...body, id: body.id });
   const projects = await ctx.repos.spaces.projects().list(space.id);
-  return lww(baseVersion, space.version, spaceToDto(space, projects));
+  return lww(baseVersion, 0, spaceToDto(space, projects));
 }
 
 export async function patchSpace(
@@ -67,21 +67,21 @@ export async function patchSpace(
   await assertOwnedRefs(ctx, { channels: channelsFromReminders(patch.defaultReminders) });
   const updated = (await ctx.repos.spaces.update(id, patch)) ?? space;
   const projects = await ctx.repos.spaces.projects().list(id);
-  return lww(baseVersion, updated.version, spaceToDto(updated, projects));
+  return lww(baseVersion, space.version, spaceToDto(updated, projects));
 }
 
 export async function archiveSpace(ctx: ServiceCtx, id: string, baseVersion: number | undefined): Promise<Mut<SpaceDTO>> {
   const space = await loadSpaceOr404(ctx, id);
   const updated = (await ctx.repos.spaces.update(id, { archivedAt: ctx.clock.now() })) ?? space;
   const projects = await ctx.repos.spaces.projects().list(id);
-  return lww(baseVersion, updated.version, spaceToDto(updated, projects));
+  return lww(baseVersion, space.version, spaceToDto(updated, projects));
 }
 
 export async function restoreSpace(ctx: ServiceCtx, id: string, baseVersion: number | undefined): Promise<Mut<SpaceDTO>> {
   const space = await loadSpaceOr404(ctx, id);
   const updated = (await ctx.repos.spaces.update(id, { archivedAt: null })) ?? space;
   const projects = await ctx.repos.spaces.projects().list(id);
-  return lww(baseVersion, updated.version, spaceToDto(updated, projects));
+  return lww(baseVersion, space.version, spaceToDto(updated, projects));
 }
 
 export async function deleteSpace(ctx: ServiceCtx, id: string): Promise<{ ok: true }> {
@@ -121,7 +121,7 @@ export async function createProject(
   }
   await assertOwnedRefs(ctx, { channels: channelsFromReminders(body.defaultReminders) });
   const project = await ctx.repos.spaces.projects().insert({ ...body, id: body.id });
-  return lww(baseVersion, project.version, projectToDto(project));
+  return lww(baseVersion, 0, projectToDto(project));
 }
 
 export async function patchProject(
@@ -133,7 +133,7 @@ export async function patchProject(
   const project = await loadProjectOr404(ctx, id);
   await assertOwnedRefs(ctx, { channels: channelsFromReminders(patch.defaultReminders) });
   const updated = (await ctx.repos.spaces.projects().update(id, patch)) ?? project;
-  return lww(baseVersion, updated.version, projectToDto(updated));
+  return lww(baseVersion, project.version, projectToDto(updated));
 }
 
 export async function deleteProject(ctx: ServiceCtx, id: string): Promise<{ ok: true }> {
@@ -150,7 +150,7 @@ export async function rotateSpaceIcsToken(
   const space = await loadSpaceOr404(ctx, spaceId);
   const token = randomToken(32);
   await ctx.repos.spaces.update(spaceId, { icsToken: token });
-  return lww(baseVersion, space.version + 1, { icsToken: token });
+  return lww(baseVersion, space.version, { icsToken: token });
 }
 
 // ---- weekly targets ----

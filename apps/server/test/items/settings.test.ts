@@ -50,6 +50,29 @@ describe('settings', () => {
     expect(res.headers.get('x-prime-conflict')).toBe('overwritten');
   });
 
+  it('explicit weekStart/hour12 mirror into resolvedLocale for server consumers', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const res = await api(app, s.cookie, 'PATCH', '/api/v1/settings', { weekStart: 7, hour12: true });
+    expect(res.status).toBe(200);
+    const body = res.body as { weekStart: number; hour12: boolean; resolvedLocale: { weekStart: number; hour12: boolean } };
+    expect(body.weekStart).toBe(7);
+    expect(body.hour12).toBe(true);
+    expect(body.resolvedLocale.weekStart).toBe(7);
+    expect(body.resolvedLocale.hour12).toBe(true);
+  });
+
+  it('auto (null) weekStart keeps the resolved locale untouched', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    await api(app, s.cookie, 'PATCH', '/api/v1/settings', { resolvedLocale: { weekStart: 5, hour12: false } });
+    const res = await api(app, s.cookie, 'PATCH', '/api/v1/settings', { weekStart: null });
+    expect(res.status).toBe(200);
+    const body = res.body as { weekStart: number | null; resolvedLocale: { weekStart: number } };
+    expect(body.weekStart).toBeNull();
+    expect(body.resolvedLocale.weekStart).toBe(5);
+  });
+
   it('timezone change rematerializes future routine occurrences', async () => {
     await fresh();
     const s = await setupInstance(app);

@@ -19,6 +19,9 @@ export async function patchSettings(
   const prev: UserSettings = meta?.settings ?? UserSettingsSchema.parse({});
   const currentVersion = meta?.version ?? 0;
   const next: UserSettings = UserSettingsSchema.parse({ ...prev, ...patch });
+  // Explicit locale choices drive server-side week computations too.
+  if (patch.weekStart != null) next.resolvedLocale.weekStart = patch.weekStart;
+  if (patch.hour12 != null) next.resolvedLocale.hour12 = patch.hour12;
 
   let rematerialized: string[] = [];
   await ctx.db.transaction().execute(async (trx) => {
@@ -34,7 +37,7 @@ export async function patchSettings(
   for (const id of rematerialized) {
     await itemHooks.onItemChanged(ctx, { ref: { kind: 'task', id }, oldIntervals: [], newIntervals: [] });
   }
-  return lww(baseVersion, currentVersion + 1, next);
+  return lww(baseVersion, currentVersion, next);
 }
 
 export async function rotateIcsAllToken(ctx: ServiceCtx, baseVersion: number | undefined): Promise<Mut<{ icsToken: string }>> {
@@ -44,5 +47,5 @@ export async function rotateIcsAllToken(ctx: ServiceCtx, baseVersion: number | u
   const next: UserSettings = UserSettingsSchema.parse({ ...prev, icsAllToken: token });
   await ctx.repos.settings.update(next);
   await itemHooks.onSettingsChanged(ctx, { prev, next });
-  return lww(baseVersion, (meta?.version ?? 0) + 1, { icsToken: token });
+  return lww(baseVersion, meta?.version ?? 0, { icsToken: token });
 }
