@@ -43,6 +43,7 @@ describe('setup flow', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Prime-Client': 'web' },
       body: JSON.stringify({
+        setupToken: 'prime-test-setup',
         instanceName: 'My Instance',
         registrationMode: 'open',
         admin: { name: 'Admin', email: 'admin@example.com', password: 'password12345' },
@@ -72,6 +73,7 @@ describe('setup flow', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Prime-Client': 'web' },
       body: JSON.stringify({
+        setupToken: 'prime-test-setup',
         instanceName: 'Second',
         registrationMode: 'invite',
         admin: { name: 'A', email: 'a@example.com', password: 'password12345' },

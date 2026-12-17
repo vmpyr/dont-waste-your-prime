@@ -16,6 +16,11 @@ import { registerEndpoint } from '../registerEndpoint.ts';
 import * as admin from '../../services/admin/adminService.ts';
 
 export function registerAdmin(api: Hono, deps: Deps): void {
+  // Boot cleanup: drop legacy plaintext invite tokens from instance_kv.
+  admin.purgeInviteTokenKv(deps).catch((err: unknown) => {
+    deps.logger.error({ err }, 'invite token kv cleanup failed');
+  });
+
   registerEndpoint(api, deps, listUsersEp, async () => admin.listUsers(deps));
 
   registerEndpoint(api, deps, patchUserEp, async (_ctx, _c, input) =>

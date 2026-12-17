@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, OkResponseSchema } from '../endpoint.ts';
 import { baseVersionField } from './shared.ts';
-import { IdSchema, LocalDateSchema } from '../primitives.ts';
+import { DtoTitleSchema, IdSchema, LocalDateSchema, TitleSchema } from '../primitives.ts';
 import { TokenScopeSchema } from '../enums.ts';
 import { ApiTokenDTOSchema } from '../dto/notification.ts';
 import { ExportDataSchema } from '../dto/export.ts';
@@ -10,14 +10,14 @@ import { ExportDataSchema } from '../dto/export.ts';
 export const getIcsFeed = defineEndpoint({
   method: 'GET',
   path: '/ics/:token.ics',
-  params: z.object({ token: z.string() }),
+  params: z.object({ token: z.string().max(200) }),
   response: z.string(),
   scope: 'public',
   description: 'VCALENDAR text; outside the /api/v1 prefix.',
 });
 
 const IcsSampleEventSchema = z.object({
-  title: z.string(),
+  title: DtoTitleSchema,
   allDay: z.boolean(),
   floating: z.boolean(),
   startDate: LocalDateSchema.nullable(),
@@ -31,9 +31,9 @@ export const importIcsPreview = defineEndpoint({
   body: z.any(),
   multipart: true,
   response: z.object({
-    fileId: z.string(),
-    count: z.number().int().min(0),
-    sample: z.array(IcsSampleEventSchema),
+    fileId: z.string().max(200),
+    count: z.number().int().min(0).max(5000),
+    sample: z.array(IcsSampleEventSchema).max(3),
   }),
   scope: 'rw',
 });
@@ -41,8 +41,8 @@ export const importIcsPreview = defineEndpoint({
 export const importIcs = defineEndpoint({
   method: 'POST',
   path: '/import/ics',
-  body: z.object({ ...baseVersionField, fileId: z.string(), spaceId: IdSchema }),
-  response: z.object({ imported: z.number().int().min(0) }),
+  body: z.object({ ...baseVersionField, fileId: z.string().max(200), spaceId: IdSchema }),
+  response: z.object({ imported: z.number().int().min(0).max(20_000) }),
   scope: 'rw',
 });
 
@@ -56,9 +56,10 @@ export const listTokens = defineEndpoint({
 export const createToken = defineEndpoint({
   method: 'POST',
   path: '/tokens',
-  body: z.object({ ...baseVersionField, name: z.string().min(1), scope: TokenScopeSchema }),
-  response: z.object({ token: z.string() }),
+  body: z.object({ ...baseVersionField, name: TitleSchema, scope: TokenScopeSchema }),
+  response: z.object({ token: z.string().max(500) }),
   scope: 'rw',
+  sensitive: true,
   description: 'Full token shown once; later reads only expose the prefix.',
 });
 
@@ -117,7 +118,7 @@ export const importJson = defineEndpoint({
 export const deleteAccount = defineEndpoint({
   method: 'DELETE',
   path: '/account',
-  body: z.object({ ...baseVersionField, email: z.string() }),
+  body: z.object({ ...baseVersionField, email: TitleSchema }),
   response: OkResponseSchema,
   scope: 'rw',
   description: 'Confirms email; status becomes pending_deletion.',

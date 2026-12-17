@@ -6,7 +6,7 @@ import { registerEndpoint } from '../registerEndpoint.ts';
 
 export function registerAccount(api: Hono, deps: Deps): void {
   registerEndpoint(api, deps, deleteAccountEp, async (ctx, _c, input) => {
-    await requestDeletion(ctx, input.body.email);
+    await requestDeletion(ctx, input.body.email, deps.backend);
     return { ok: true as const };
   });
 }

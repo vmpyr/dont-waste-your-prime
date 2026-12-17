@@ -16,6 +16,7 @@ import {
 import type { Deps } from '../../services/context.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
 import { clientIp } from '../middleware/auth.ts';
+import { ensureSetupToken } from '../../services/auth/setupToken.ts';
 import * as auth from '../../services/auth/authService.ts';
 
 const SESSION_COOKIE = 'prime_session';
@@ -36,8 +37,13 @@ function clearSessionCookie(c: Context): void {
 }
 
 export function registerAuth(api: Hono, deps: Deps): void {
+  // Boot-time provisioning: log/register the setup code while setup is pending.
+  ensureSetupToken(deps).catch((err: unknown) => {
+    deps.logger.error({ err }, 'setup token provisioning failed');
+  });
+
   registerEndpoint(api, deps, setupEp, async (_ctx, c, input) => {
-    const result = await auth.setup(deps, input.body, c.req.header('user-agent'));
+    const result = await auth.setup(deps, clientIp(c), input.body, c.req.header('user-agent'));
     setSessionCookie(c, deps, result.token);
     return result.me;
   });

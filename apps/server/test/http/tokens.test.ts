@@ -75,11 +75,12 @@ describe('PAT path restrictions', () => {
     expect(res.status).toBe(403);
   });
 
-  it('an invalid PAT is rejected', async () => {
+  it('an invalid PAT is ignored on public endpoints', async () => {
     await fresh();
     const res = await app.request('/api/v1/instance', {
       headers: { Authorization: 'Bearer prime_pat_doesnotexist' },
     });
-    expect(res.status).toBe(401);
+    // Public scope: unknown credentials are treated as absent, not errors.
+    expect(res.status).toBe(200);
   });
 });

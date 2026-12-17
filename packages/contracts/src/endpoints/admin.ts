@@ -47,6 +47,7 @@ export const createResetLink = defineEndpoint({
   params: z.object({ id: IdSchema }),
   response: z.object({ url: z.string(), expiresAt: EpochMsSchema }),
   scope: 'admin',
+  sensitive: true,
 });
 
 export const listInvites = defineEndpoint({
@@ -62,6 +63,7 @@ export const createInvite = defineEndpoint({
   body: z.object({ ...baseVersionField, expiresIn: z.enum(['24h', '7d', 'never']) }),
   response: z.object({ url: z.string() }),
   scope: 'admin',
+  sensitive: true,
 });
 
 export const deleteInvite = defineEndpoint({

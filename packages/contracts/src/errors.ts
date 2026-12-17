@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   'setup_required',
   'registration_closed',
   'token_invalid',
+  'unsupported_media_type',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -28,6 +29,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   setup_required: 409,
   registration_closed: 403,
   token_invalid: 410,
+  unsupported_media_type: 415,
   internal: 500,
 };
 

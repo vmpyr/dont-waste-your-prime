@@ -112,12 +112,12 @@ describe('invite accept', () => {
     await fresh();
     const s = await setupInstance(app);
     const { token } = await createInvite(s.cookie);
-    // list invites and delete the one matching our token
+    // list invites and delete the matching one (list rows carry the id, not the URL)
     const list = (await (
       await app.request('/api/v1/admin/invites', { headers: cookieHeaders(s.cookie) })
-    ).json()) as { id: string; url: string }[];
-    const match = list.find((i) => i.url.endsWith(token));
-    expect(match).toBeTruthy();
+    ).json()) as { id: string }[];
+    expect(list.length).toBe(1);
+    const match = list[0];
     if (!match) throw new Error('revoked invite not found in list');
     const del = await app.request(`/api/v1/admin/invites/${match.id}`, {
       method: 'DELETE',

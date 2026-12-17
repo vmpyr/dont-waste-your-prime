@@ -149,7 +149,7 @@ describe('admin users', () => {
 });
 
 describe('admin invites', () => {
-  it('creates, lists, and deletes invites', async () => {
+  it('creates (URL shown once), lists status without the URL, and deletes', async () => {
     await fresh();
     const s = await setupInstance(app);
     const create = await adminReq(s.cookie, '/api/v1/admin/invites', {
@@ -161,15 +161,14 @@ describe('admin invites', () => {
     expect(url).toMatch(/\/invite\//);
 
     const list = await adminReq(s.cookie, '/api/v1/admin/invites');
-    const invites = (await list.json()) as { url: string; usedAt: unknown }[];
-    expect(invites.some((i) => i.url === url)).toBe(true);
+    const invites = (await list.json()) as { id: string; url: string | null; usedAt: unknown }[];
+    // The raw URL is only returned once, at creation — the list never exposes it.
+    expect(invites.length).toBe(1);
+    expect(invites[0]?.url).toBeNull();
 
-    const listAll = (await (
-      await adminReq(s.cookie, '/api/v1/admin/invites')
-    ).json()) as { id: string; url: string }[];
-    const match = listAll.find((i) => i.url === url);
-    if (!match) throw new Error('created invite not found in list');
-    const del = await adminReq(s.cookie, `/api/v1/admin/invites/${match.id}`, { method: 'DELETE' });
+    const id = invites[0]?.id;
+    if (!id) throw new Error('created invite not found in list');
+    const del = await adminReq(s.cookie, `/api/v1/admin/invites/${id}`, { method: 'DELETE' });
     expect(del.status).toBe(200);
   });
 });

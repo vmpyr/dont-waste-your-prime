@@ -1,7 +1,6 @@
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Role, UserStatus } from '@prime/contracts';
-import { ApiError } from '@prime/contracts';
 import { sha256Hex, PAT_PREFIX } from '../../crypto/tokens.ts';
 import { systemRepos } from '../../repos/index.ts';
 import type { Deps } from '../../services/context.ts';
@@ -47,6 +46,11 @@ async function resolveCookie(deps: Deps, c: Context): Promise<Principal | null> 
   }
   const user = await sys.users.findById(session.userId);
   if (!user) return null;
+  // Non-active accounts are unauthenticated: their sessions are dead on arrival.
+  if (user.status !== 'active') {
+    await sys.sessions.deleteById(session.id);
+    return null;
+  }
   if (now - session.lastSeenAt >= SLIDE_INTERVAL_MS) {
     await sys.sessions.updateLastSeen(session.id, now);
     await systemStore(deps.db).session.extendExpiry(session.id, now + SLIDING_TTL_MS);
@@ -68,11 +72,11 @@ async function resolvePat(deps: Deps, c: Context): Promise<Principal | null> {
   if (!token || !token.startsWith(PAT_PREFIX)) return null;
   const sys = systemRepos(deps.db);
   const rec = await sys.apiTokens.findByTokenHash(sha256Hex(token));
-  if (!rec || rec.revokedAt != null) {
-    throw new ApiError('unauthenticated', 'Invalid or revoked token');
-  }
+  // Unknown/revoked tokens are treated as absent — on public endpoints they are
+  // ignored entirely, and authenticated endpoints fail with "Authentication required".
+  if (!rec || rec.revokedAt != null) return null;
   const user = await sys.users.findById(rec.userId);
-  if (!user) return null;
+  if (!user || user.status !== 'active') return null;
   await sys.apiTokens.touchLastUsed(rec.id, deps.clock.now());
   return {
     method: 'pat',

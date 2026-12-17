@@ -31,7 +31,12 @@ export type EndpointHandler<D extends EndpointDefinition> = (
 ) => Promise<HandlerResult<D>>;
 
 /** Path prefixes PATs may never access. */
-const PAT_BLOCKED_PREFIXES = ['/admin', '/auth', '/tokens', '/stream'];
+const PAT_BLOCKED_PREFIXES = ['/admin', '/auth', '/tokens', '/stream', '/account'];
+
+/** Public POST route authenticated by an HMAC query token, not a session. */
+const NO_CSRF = ['/notify/action'];
+
+const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json\b/i;
 
 /**
  * Register one contract endpoint on the API sub-app: validates input, enforces
@@ -53,14 +58,17 @@ export function registerEndpoint<D extends EndpointDefinition>(
       enforceAuth(endpoint, auth, c);
 
       // Idempotency: authenticated writes carrying a client mutation id.
+      // `sensitive` endpoints (token/one-time-URL responses) never persist and
+      // never replay; keys are bound to method+path so a key can't cross over.
       const idemKey = c.req.header('idempotency-key');
       const principal = auth.principal;
       const idempotent =
         endpoint.idempotent &&
+        !endpoint.sensitive &&
         endpoint.method !== 'GET' &&
         principal != null &&
         idemKey != null
-          ? { userId: principal.userId, key: idemKey }
+          ? { userId: principal.userId, key: `${endpoint.method}#${endpoint.path}@${idemKey}` }
           : null;
       if (idempotent) {
         const prior = await systemStore(deps.db).idempotency.get(idempotent.userId, idempotent.key);
@@ -146,6 +154,13 @@ async function parseInput<D extends EndpointDefinition>(
 }
 
 async function awaitJson(c: Context): Promise<unknown> {
+  // JSON endpoints only accept JSON bodies; anything else (text/plain forms,
+  // urlencoded) gets 415 — a cross-site form can't produce application/json
+  // without tripping CORS preflight.
+  const ct = c.req.header('content-type') ?? '';
+  if (!JSON_CONTENT_TYPE.test(ct)) {
+    throw new ApiError('unsupported_media_type', 'Content-Type must be application/json');
+  }
   // Read via the underlying Request (c.req.text() is unreliable across envs).
   let raw = '';
   try {
@@ -171,6 +186,24 @@ function enforceAuth<D extends EndpointDefinition>(
   auth: ResolvedAuth,
   c: Context,
 ): void {
+  /**
+   * CSRF: every non-GET API request (public included) except `/notify/action`
+   * must carry `X-Prime-Client: web`, a Bearer token, or a JSON content type.
+   * Cookie-authenticated requests are stricter: only the explicit header works
+   * (the cookie is exactly what a cross-site browser would send).
+   */
+  if (endpoint.method !== 'GET' && !NO_CSRF.includes(endpoint.path)) {
+    const hasClient = c.req.header('x-prime-client') === 'web';
+    const satisfied = auth.viaCookie
+      ? hasClient
+      : hasClient ||
+        /^Bearer\s+/i.test(c.req.header('authorization') ?? '') ||
+        JSON_CONTENT_TYPE.test(c.req.header('content-type') ?? '');
+    if (!satisfied) {
+      throw new ApiError('forbidden', 'Missing X-Prime-Client: web');
+    }
+  }
+
   if (endpoint.auth === 'none') return;
   const p = auth.principal;
   if (!p) throw new ApiError('unauthenticated', 'Authentication required');
@@ -191,11 +224,6 @@ function enforceAuth<D extends EndpointDefinition>(
 
   if (endpoint.scope === 'admin' && p.role !== 'admin') {
     throw new ApiError('forbidden', 'Admin role required');
-  }
-
-  // CSRF: cookie-authenticated non-GET must carry X-Prime-Client: web.
-  if (auth.viaCookie && endpoint.method !== 'GET' && c.req.header('x-prime-client') !== 'web') {
-    throw new ApiError('forbidden', 'Missing X-Prime-Client: web');
   }
 }
 

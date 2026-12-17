@@ -30,17 +30,18 @@ function testConfig(): Config {
     trustProxy: false,
     logLevel: 'silent',
     sourceUrl: SOURCE_URL,
+    notifyAllowPrivate: false,
     PRIME_PORT: 0,
   };
 }
 
 /** Boot a full app over a fresh test database (sqlite or DB=postgres). */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp(overrides: Partial<Config> = {}): Promise<TestApp> {
   const db = await createTestDb();
   const clock = settableClock();
   const logger: Logger = pino({ level: 'silent' });
   const keys = ensureSecretKey({ dataDir: testConfig().dataDir });
-  const config = testConfig();
+  const config = { ...testConfig(), ...overrides };
   const deps: Deps = {
     config,
     db: db.db,
@@ -119,7 +120,7 @@ export async function setupInstance(app: Hono): Promise<SetupResult> {
   const res = await app.request('/api/v1/setup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Prime-Client': 'web' },
-    body: JSON.stringify(SETUP_BODY),
+    body: JSON.stringify({ ...SETUP_BODY, setupToken: 'prime-test-setup' }),
   });
   if (res.status !== 200) {
     throw new Error(`setup failed: ${res.status} ${await res.text()}`);

@@ -9,8 +9,14 @@ export function clientIp(c: Context): string {
   const trustProxy = c.get('trustProxy') === true;
   if (trustProxy) {
     const fwd = c.req.header('x-forwarded-for');
-    const first = fwd?.split(',')[0]?.trim();
-    if (first) return first;
+    // The trusted proxy appends the real client IP to the right; earlier
+    // entries are attacker-controlled spoofing.
+    const parts = fwd
+      ?.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts?.at(-1);
+    if (rightmost) return rightmost;
   }
   try {
     const info = getConnInfo(c);

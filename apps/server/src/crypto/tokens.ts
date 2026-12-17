@@ -36,12 +36,12 @@ export interface Pat {
   token: string;
   /** sha256 of the full token — the only stored form. */
   tokenHash: string;
-  /** First 8 chars of the token, for display. */
+  /** Fixed prefix + first 8 chars of the random part, for display. */
   prefix: string;
 }
 
 export function generatePat(): Pat {
   const secret = base32Encode(randomBytes(32));
   const token = `${PAT_PREFIX}${secret}`;
-  return { token, tokenHash: sha256Hex(token), prefix: token.slice(0, 8) };
+  return { token, tokenHash: sha256Hex(token), prefix: `${PAT_PREFIX}${secret.slice(0, 8)}` };
 }

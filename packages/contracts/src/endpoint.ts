@@ -22,6 +22,9 @@ export interface EndpointDefinition {
   idempotent?: boolean;
   // Body is multipart/form-data (body described as z.any()).
   multipart?: boolean;
+  // Responses contain secrets (tokens, one-time URLs) — idempotency is skipped
+  // so the plaintext secret is never persisted in applied_mutations.
+  sensitive?: boolean;
   description?: string;
 }
 

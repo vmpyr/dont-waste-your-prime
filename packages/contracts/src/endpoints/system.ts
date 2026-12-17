@@ -6,7 +6,9 @@ import { InstanceDTOSchema } from '../dto/instance.ts';
 import { RegistrationModeSchema } from '../enums.ts';
 import { PaletteColorSchema } from '../primitives.ts';
 
-const password = z.string().min(10);
+const password = z.string().min(10).max(1024);
+// Trimmed, lowercased, shape-checked on every auth input.
+const email = z.string().trim().toLowerCase().email().max(254);
 
 export const getInstance = defineEndpoint({
   method: 'GET',
@@ -20,19 +22,21 @@ export const setup = defineEndpoint({
   path: '/setup',
   body: z.object({
     ...baseVersionField,
-    admin: z.object({ name: z.string().min(1), email: z.string(), password }),
+    setupToken: z.string().min(1),
+    admin: z.object({ name: z.string().min(1).max(100), email, password }),
     instanceName: z.string().min(1),
     registrationMode: RegistrationModeSchema,
   }),
   response: MeResponseSchema,
   scope: 'public',
-  description: 'First-run admin + instance creation; 409 if already set up.',
+  sensitive: true,
+  description: 'First-run admin + instance creation; requires the one-time setup code; 409 if already set up.',
 });
 
 export const login = defineEndpoint({
   method: 'POST',
   path: '/auth/login',
-  body: z.object({ ...baseVersionField, email: z.string(), password: z.string() }),
+  body: z.object({ ...baseVersionField, email, password: z.string().max(1024) }),
   response: MeResponseSchema,
   scope: 'public',
 });
@@ -67,7 +71,7 @@ export const patchMe = defineEndpoint({
 export const register = defineEndpoint({
   method: 'POST',
   path: '/auth/register',
-  body: z.object({ ...baseVersionField, name: z.string().min(1), email: z.string(), password }),
+  body: z.object({ ...baseVersionField, name: z.string().min(1).max(100), email, password }),
   response: MeResponseSchema,
   scope: 'public',
   description: 'Open registration mode only.',
@@ -85,7 +89,7 @@ export const acceptInvite = defineEndpoint({
   method: 'POST',
   path: '/auth/invite/:token',
   params: z.object({ token: z.string() }),
-  body: z.object({ ...baseVersionField, name: z.string().min(1), email: z.string(), password }),
+  body: z.object({ ...baseVersionField, name: z.string().min(1).max(100), email, password }),
   response: MeResponseSchema,
   scope: 'public',
 });
@@ -110,8 +114,8 @@ export const resetPassword = defineEndpoint({
 export const changePassword = defineEndpoint({
   method: 'POST',
   path: '/auth/password',
-  body: z.object({ ...baseVersionField, current: z.string(), next: password }),
+  body: z.object({ ...baseVersionField, current: z.string().max(1024), next: password }),
   response: OkResponseSchema,
   scope: 'rw',
-  description: 'Revokes all other sessions.',
+  description: 'Revokes all other sessions and PATs.',
 });

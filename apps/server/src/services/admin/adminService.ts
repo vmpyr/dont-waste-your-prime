@@ -1,4 +1,5 @@
 import { ApiError, newId, type AdminInstanceDTO, type AdminUserDTO, type RegistrationMode } from '@prime/contracts';
+import { sql } from 'kysely';
 import { sha256Hex, randomToken } from '../../crypto/tokens.ts';
 import { VERSION } from '../../config.ts';
 import { systemRepos } from '../../repos/index.ts';
@@ -11,6 +12,10 @@ const INVITE_TTL: Record<'24h' | '7d' | 'never', number | null> = {
   '7d': 7 * 24 * 60 * 60 * 1000,
   never: null,
 };
+const INVITE_TOKEN_KV_PREFIX = 'invite_token:';
+
+/** Arbitrary fixed key so concurrent pg transactions serialize admin changes. */
+const ADMIN_LOCK_ID = 7_242_021;
 
 function adminUserDto(u: UserDomain): AdminUserDTO {
   return {
@@ -26,16 +31,15 @@ function adminUserDto(u: UserDomain): AdminUserDTO {
   };
 }
 
-/** Count of currently active admins. */
-async function activeAdminCount(deps: Deps): Promise<number> {
-  const users = await systemRepos(deps.db).users.list();
-  return users.filter((u) => u.role === 'admin' && u.status === 'active').length;
-}
+/**
+ * Count-then-mutate admin operations are serialized so the last-active-admin
+ * invariant holds under concurrency: advisory xact lock on Postgres, SQLite's
+ * single-writer transactions cover it already.
+ */
 
-/** Block removing the last active admin. */
-async function assertNotLastAdmin(deps: Deps, target: UserDomain): Promise<void> {
-  if (target.role !== 'admin' || target.status !== 'active') return;
-  if ((await activeAdminCount(deps)) <= 1) {
+/** Last admin may not lose their admin role, status, or account. */
+function assertNotLastAdmin(count: number): void {
+  if (count <= 1) {
     throw new ApiError('conflict', 'Cannot remove the last active admin');
   }
 }
@@ -50,33 +54,52 @@ export async function patchUser(
   id: string,
   patch: { status?: 'active' | 'disabled' | 'pending_deletion'; role?: 'admin' | 'user' },
 ): Promise<AdminUserDTO> {
-  const sys = systemRepos(deps.db);
-  const user = await sys.users.findById(id);
-  if (!user) throw new ApiError('not_found', 'User not found');
+  return deps.db.transaction().execute(async (trx) => {
+    const sys = systemRepos(trx);
+    if (deps.backend === 'postgres') {
+      await sql`select pg_advisory_xact_lock(${ADMIN_LOCK_ID})`.execute(trx);
+    }
+    const user = await sys.users.findById(id);
+    if (!user) throw new ApiError('not_found', 'User not found');
 
-  const removingAdmin =
-    user.role === 'admin' &&
-    (patch.status === 'disabled' ||
-      patch.status === 'pending_deletion' ||
-      patch.role === 'user');
-  if (removingAdmin) await assertNotLastAdmin(deps, user);
+    const removingAdmin =
+      user.role === 'admin' &&
+      (patch.status === 'disabled' ||
+        patch.status === 'pending_deletion' ||
+        patch.role === 'user');
+    if (removingAdmin) {
+      assertNotLastAdmin(await sys.users.countActiveAdmins());
+    }
 
-  const updated = await sys.users.update(id, {
-    ...(patch.status !== undefined ? { status: patch.status } : {}),
-    ...(patch.role !== undefined ? { role: patch.role } : {}),
+    const updated = await sys.users.update(id, {
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.status === 'pending_deletion' ? { deletionRequestedAt: deps.clock.now() } : {}),
+      ...(patch.role !== undefined ? { role: patch.role } : {}),
+    });
+    if (!updated) throw new ApiError('not_found', 'User not found');
+
+    // Locking a user out (disabled/pending_deletion) kills their sessions and PATs.
+    if (updated.status !== 'active') {
+      await sys.sessions.deleteByUser(id);
+      await sys.apiTokens.revokeByUser(id);
+    }
+    return adminUserDto(updated);
   });
-  if (!updated) throw new ApiError('not_found', 'User not found');
-  return adminUserDto(updated);
 }
 
 export async function deleteUser(deps: Deps, id: string): Promise<void> {
-  const sys = systemRepos(deps.db);
-  const user = await sys.users.findById(id);
-  if (!user) throw new ApiError('not_found', 'User not found');
-  if (user.role === 'admin' && user.status === 'active') {
-    await assertNotLastAdmin(deps, user);
-  }
-  await sys.users.hardDelete(id);
+  await deps.db.transaction().execute(async (trx) => {
+    const sys = systemRepos(trx);
+    if (deps.backend === 'postgres') {
+      await sql`select pg_advisory_xact_lock(${ADMIN_LOCK_ID})`.execute(trx);
+    }
+    const user = await sys.users.findById(id);
+    if (!user) throw new ApiError('not_found', 'User not found');
+    if (user.role === 'admin' && user.status === 'active') {
+      assertNotLastAdmin(await sys.users.countActiveAdmins());
+    }
+    await sys.users.hardDelete(id);
+  });
 }
 
 export async function restoreUser(deps: Deps, id: string): Promise<AdminUserDTO> {
@@ -98,25 +121,30 @@ export async function createResetLink(
   deps: Deps,
   id: string,
 ): Promise<{ url: string; expiresAt: number }> {
-  const sys = systemRepos(deps.db);
-  const user = await sys.users.findById(id);
-  if (!user) throw new ApiError('not_found', 'User not found');
-  const token = randomToken(32);
-  await sys.passwordResets.insert({
-    id: newId(),
-    userId: user.id,
-    tokenHash: sha256Hex(token),
-    expiresAt: deps.clock.now() + RESET_TTL_MS,
+  return deps.db.transaction().execute(async (trx) => {
+    const sys = systemRepos(trx);
+    const user = await sys.users.findById(id);
+    if (!user) throw new ApiError('not_found', 'User not found');
+    const now = deps.clock.now();
+    // A fresh link invalidates every earlier unused one for the same user.
+    await sys.passwordResets.invalidateForUser(user.id, now);
+    const token = randomToken(32);
+    await sys.passwordResets.insert({
+      id: newId(),
+      userId: user.id,
+      tokenHash: sha256Hex(token),
+      expiresAt: now + RESET_TTL_MS,
+    });
+    return {
+      url: `${deps.config.publicUrl}/reset/${token}`,
+      expiresAt: now + RESET_TTL_MS,
+    };
   });
-  return {
-    url: `${deps.config.publicUrl}/reset/${token}`,
-    expiresAt: deps.clock.now() + RESET_TTL_MS,
-  };
 }
 
 export interface InviteRow {
   id: string;
-  url: string;
+  url: string | null;
   createdAt: number;
   expiresAt: number | null;
   usedAt: number | null;
@@ -124,27 +152,19 @@ export interface InviteRow {
   usedBy: string | null;
 }
 
-const INVITE_TOKEN_KV = (id: string) => `invite_token:${id}`;
-
 export async function listInvites(deps: Deps): Promise<InviteRow[]> {
-  const sys = systemRepos(deps.db);
-  const invites = await sys.invites.list();
-  const rows: InviteRow[] = [];
-  for (const i of invites) {
-    // The raw token isn't stored on the invite row (only its sha256); keep it
-    // in instance_kv so the admin list can reconstruct a working accept URL.
-    const raw = await sys.instanceKv.get(INVITE_TOKEN_KV(i.id));
-    rows.push({
-      id: i.id,
-      url: `${deps.config.publicUrl}/invite/${raw ?? ''}`,
-      createdAt: i.createdAt,
-      expiresAt: i.expiresAt,
-      usedAt: i.usedAt,
-      revokedAt: i.revokedAt,
-      usedBy: i.usedBy,
-    });
-  }
-  return rows;
+  const invites = await systemRepos(deps.db).invites.list();
+  // The raw token is never stored — the accept URL is shown exactly once, at
+  // creation. The list exposes status and expiry only.
+  return invites.map((i) => ({
+    id: i.id,
+    url: null,
+    createdAt: i.createdAt,
+    expiresAt: i.expiresAt,
+    usedAt: i.usedAt,
+    revokedAt: i.revokedAt,
+    usedBy: i.usedBy,
+  }));
 }
 
 export async function createInvite(deps: Deps, expiresIn: '24h' | '7d' | 'never', adminId: string): Promise<{ url: string }> {
@@ -152,20 +172,22 @@ export async function createInvite(deps: Deps, expiresIn: '24h' | '7d' | 'never'
   const token = randomToken(32);
   const ttl = INVITE_TTL[expiresIn];
   const expiresAt = ttl != null ? deps.clock.now() + ttl : null;
-  const invite = await sys.invites.insert({
+  await sys.invites.insert({
     id: newId(),
     tokenHash: sha256Hex(token),
     createdBy: adminId,
     ...(expiresAt != null ? { expiresAt } : {}),
   });
-  await sys.instanceKv.set(INVITE_TOKEN_KV(invite.id), token);
   return { url: `${deps.config.publicUrl}/invite/${token}` };
 }
 
 export async function deleteInvite(deps: Deps, id: string): Promise<void> {
-  const sys = systemRepos(deps.db);
-  await sys.invites.delete(id);
-  await sys.instanceKv.delete(INVITE_TOKEN_KV(id));
+  await systemRepos(deps.db).invites.delete(id);
+}
+
+/** Startup cleanup: drop legacy plaintext `invite_token:*` kv entries. */
+export async function purgeInviteTokenKv(deps: Deps): Promise<void> {
+  await systemRepos(deps.db).instanceKv.deleteByPrefix(INVITE_TOKEN_KV_PREFIX);
 }
 
 export async function getInstanceAdmin(

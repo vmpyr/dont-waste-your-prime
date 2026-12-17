@@ -51,7 +51,8 @@ describe('PAT lifecycle', () => {
     const rows = listed.body as Array<{ id: string; name: string; prefix: string; scope: string }>;
     expect(rows).toHaveLength(1);
     expect(rows[0]?.name).toBe('ci');
-    expect(rows[0]?.prefix).toBe(token.slice(0, 8));
+    // Prefix = fixed label + first 8 chars of the random part (distinguishable).
+    expect(rows[0]?.prefix).toBe(token.slice(0, 18));
     expect(JSON.stringify(listed.body).includes(token.slice(8))).toBe(false);
 
     const id = rows[0]?.id ?? '';
