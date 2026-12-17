@@ -25,6 +25,7 @@ import { Gutter } from './Gutter.tsx';
 import { NowLine } from './NowLine.tsx';
 import { useCreateSelection } from '../create/useCreateSelection.ts';
 import { InlineCreatePopover, type AnchorRect } from '../create/InlineCreatePopover.tsx';
+import { dropColumns } from './columns.ts';
 
 interface CreateTarget {
   date: LocalDate;
@@ -66,19 +67,19 @@ export function TimeGrid({
 }: Props) {
   const { t } = useTranslation('calendar');
   const bodyRef = useRef<HTMLDivElement>(null);
-  const colRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [createTarget, setCreateTarget] = useState<CreateTarget | null>(null);
 
   const firstDay = days[0];
   const axisStartH = firstDay?.axisStartH ?? 7;
   const axisEndH = firstDay?.axisEndH ?? 17;
 
-  // Register the grid geometry with the drag controller.
+  // Register the grid geometry with the drag controller. The day columns live
+  // inside `display: contents` wrappers (no box), so resolve the real columns.
   useEffect(() => {
     if (days.length === 0) return;
     const ref: GridRef = {
       bodyEl: bodyRef.current,
-      columns: days.map((d) => ({ date: d.date, el: colRefs.current[d.date] ?? null })),
+      columns: dropColumns(bodyRef.current, days.map((d) => d.date)),
       axisStartH,
       hourPx: ctx.hourPx,
       tz: ctx.tz,
@@ -232,14 +233,7 @@ export function TimeGrid({
           />
         </div>
         {days.map((day) => (
-          <div
-            key={day.date}
-            data-col-date={day.date}
-            ref={(el) => {
-              colRefs.current[day.date] = el;
-            }}
-            style={{ display: 'contents' }}
-          >
+          <div key={day.date} data-col-date={day.date} style={{ display: 'contents' }}>
             <DayColumn
               day={day}
               ctx={ctx}

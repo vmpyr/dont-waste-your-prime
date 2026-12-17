@@ -1,5 +1,6 @@
 // Week view: 7 day columns with gutter, night strip, all-day lane.
 import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { LocalDate, SpaceDTO } from '@prime/contracts';
 import { addDays } from '@prime/core';
 import { useCalendarNow } from '../now.ts';
@@ -12,7 +13,7 @@ import {
   type DayModel,
 } from '../data.ts';
 import { TimeGrid } from '../grid/TimeGrid.tsx';
-import { Skeleton } from '../../../ui/index.ts';
+import { Button, EmptyState, Kbd, Skeleton } from '../../../ui/index.ts';
 
 export interface ViewCommonProps {
   date: LocalDate;
@@ -31,6 +32,7 @@ export function WeekView({
   spaces,
   defaultSpaceId,
 }: ViewCommonProps) {
+  const { t } = useTranslation('calendar');
   const weekStart = useResolvedWeekStart();
   const dates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStartDate(date, weekStart), i)),
@@ -49,21 +51,50 @@ export function WeekView({
     return <CalSkeleton />;
   }
 
+  // First-run week: nothing on the grid → a centered card with the three paths.
+  const isEmpty =
+    query.status === 'success' && days.every((d) => d.blocks.length === 0);
+
   return (
-    <TimeGrid
-      days={days}
-      ctx={ctx}
-      nightExpanded={nightExpanded}
-      onToggleNight={toggleNight}
-      stripVisible={stripVisible}
-      now={now}
-      elapsedByTask={elapsedByTask}
-      onOpenItem={onOpenItem}
-      onDayClick={onDayClick}
-      overlayLayer={overlayLayer}
-      spaces={spaces}
-      defaultSpaceId={defaultSpaceId}
-    />
+    <div style={{ position: 'relative', height: '100%', minWidth: 0 }}>
+      <TimeGrid
+        days={days}
+        ctx={ctx}
+        nightExpanded={nightExpanded}
+        onToggleNight={toggleNight}
+        stripVisible={stripVisible}
+        now={now}
+        elapsedByTask={elapsedByTask}
+        onOpenItem={onOpenItem}
+        onDayClick={onDayClick}
+        overlayLayer={overlayLayer}
+        spaces={spaces}
+        defaultSpaceId={defaultSpaceId}
+      />
+      {isEmpty && (
+        <div className="cal-empty-wrap">
+          <div className="card">
+            <EmptyState
+              icon="calendar"
+              title={t('empty.title')}
+              hint={
+                <>
+                  {t('empty.hint1')} · {t('empty.hint2')} · {t('empty.hint3')}
+                </>
+              }
+              action={
+                <span className="dr-inline">
+                  <Button variant="primary" size="sm" onClick={() => useUi.getState().setQuickAddOpen(true)}>
+                    {t('empty.action')}
+                  </Button>
+                  <Kbd>N</Kbd>
+                </span>
+              }
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

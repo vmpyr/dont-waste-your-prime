@@ -474,3 +474,11 @@
   flex-direction: column;
   gap: 12px;
 }
+
+/* Empty-week overlay (first run): centered card over the dimmed grid. */
+.cal-empty-wrap {
+  position: absolute; inset: 0; z-index: 8;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.cal-empty-wrap .card { width: 380px; pointer-events: auto; }

@@ -106,7 +106,8 @@
     "title": "Your week is a blank page",
     "hint1": "Press N to add",
     "hint2": "Drag from Unscheduled",
-    "hint3": "Plan week"
+    "hint3": "Plan week",
+    "action": "Add task"
   },
   "drag": {
     "moved": "Moved {{title}} to {{day}} {{time}}",
