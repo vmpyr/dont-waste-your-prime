@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import {
   FloatingPortal,
   autoUpdate,
+  flip,
   offset,
+  shift,
   useDismiss,
   useFloating,
   useFocus,
@@ -10,25 +12,28 @@ import {
   useInteractions,
 } from '@floating-ui/react';
 import type { Placement } from '@floating-ui/react';
+import './tooltip.css';
 
 export interface TooltipProps {
   label: ReactNode;
   children: ReactNode;
   placement?: Placement;
+  /** Open delay in ms (default 500). */
+  delay?: number;
 }
 
-/** Tooltip on hover/focus with 500ms delay. */
-export function Tooltip({ label, children, placement = 'top' }: TooltipProps) {
+/** Tooltip on hover/focus with 500ms default delay; flips/shifts to stay on-screen. */
+export function Tooltip({ label, children, placement = 'top', delay = 500 }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const { refs, floatingStyles, context } = useFloating({
     open,
     onOpenChange: setOpen,
     placement,
-    middleware: [offset(6)],
+    middleware: [offset(6), flip(), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   });
   const hover = useHover(context, {
-    delay: { open: 500, close: 100 },
+    delay: { open: delay, close: 100 },
     move: false,
   });
   const focus = useFocus(context);
@@ -46,7 +51,7 @@ export function Tooltip({ label, children, placement = 'top' }: TooltipProps) {
             // eslint-disable-next-line react-hooks/refs
             ref={refs.setFloating}
             style={floatingStyles}
-            className="tip"
+            className="ui-tooltip"
             role="tooltip"
             {...getFloatingProps()}
           >

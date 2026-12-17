@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import './toast.css';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../icons/sprite.tsx';
@@ -11,19 +10,11 @@ const ICONS: Record<ToastVariant, IconName> = {
   danger: 'alert-circle',
 };
 
-/** Renders the toast stack; auto-dismisses per toast duration. */
+/** Renders the toast stack; auto-dismiss timers live in `state/toasts.ts`. */
 export function ToastHost() {
   const { t } = useTranslation();
   const toasts = useToasts((s) => s.toasts);
   const dismiss = useToasts((s) => s.dismiss);
-
-  useEffect(() => {
-    const timers = toasts.map((toast) => {
-      if (toast.duration === 0) return undefined;
-      return setTimeout(() => dismiss(toast.id), toast.duration);
-    });
-    return () => timers.forEach((id) => id && clearTimeout(id));
-  }, [toasts, dismiss]);
 
   return (
     <div className="toast-stack" aria-live="polite">
@@ -35,11 +26,20 @@ export function ToastHost() {
           <span className="toast__msg">{t(toast.message, { defaultValue: toast.message })}</span>
           <span className="toast__actions">
             {toast.actions?.map((action) => (
-              <button key={action.label} className="toast__btn" onClick={action.onClick}>
+              <button
+                key={action.label}
+                type="button"
+                className="toast__btn"
+                onClick={() => {
+                  action.onClick();
+                  dismiss(toast.id);
+                }}
+              >
                 {action.label}
               </button>
             ))}
             <button
+              type="button"
               className="toast__btn toast__close"
               aria-label="Dismiss"
               onClick={() => dismiss(toast.id)}

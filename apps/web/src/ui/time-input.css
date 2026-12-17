@@ -1,0 +1,85 @@
+/* Hybrid time combobox: typeable HH:MM input with a quarter-hour dropdown. */
+.ti-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 82px;
+}
+
+.ti-input {
+  width: 100% !important;
+  padding-right: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ti-toggle {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  padding: 0;
+  border-radius: var(--r-xs);
+}
+
+.ti-toggle:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.ti-toggle .i {
+  width: 12px;
+  height: 12px;
+}
+
+.ti-menu {
+  z-index: 120;
+  width: 104px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-2);
+}
+
+.ti-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ti-opt:hover,
+.ti-opt.is-active {
+  background: var(--surface-2);
+}
+
+.ti-opt.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ti-opt .i {
+  width: 12px;
+  height: 12px;
+}

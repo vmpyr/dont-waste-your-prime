@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { FloatingPortal, autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react';
 import { Menu, type MenuItem } from './Menu.tsx';
 
@@ -18,6 +18,52 @@ export function ContextMenu({ items, children }: ContextMenuProps) {
     middleware: [offset(4), flip(), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   });
+
+  // Close on outside click, right-click elsewhere, Escape, scroll or blur.
+  useEffect(() => {
+    if (!open) return;
+    const closeMenu = () => setOpen(false);
+    const onPointerDown = (e: PointerEvent) => {
+      if (refs.floating.current && !refs.floating.current.contains(e.target as Node)) {
+        closeMenu();
+      }
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      if (refs.floating.current && !refs.floating.current.contains(e.target as Node)) {
+        closeMenu();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMenu();
+      }
+    };
+    const onScroll = (e: Event) => {
+      if (
+        refs.floating.current &&
+        e.target instanceof Node &&
+        refs.floating.current.contains(e.target)
+      ) {
+        return;
+      }
+      closeMenu();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('contextmenu', onContextMenu, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('resize', closeMenu);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('contextmenu', onContextMenu, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', closeMenu);
+      window.removeEventListener('resize', closeMenu);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, refs]);
 
   return (
     <>

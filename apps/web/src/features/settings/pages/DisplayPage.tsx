@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { BoundarySettings, DayBoundary, Granularity, NightRender, ViewKind } from '@prime/contracts';
 import { useSettings } from '../../../hooks/useQueries.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
-import { Icon, Switch } from '../../../ui/index.ts';
+import { Icon, Switch, TimeInput } from '../../../ui/index.ts';
 import { DayRing } from '../../onboarding/DayRing.tsx';
 import { Row, SaveStatus, Section } from '../controls.tsx';
 import { useSettingsPatch } from '../useSettingsPatch.ts';
@@ -74,9 +74,9 @@ export function DisplayPage() {
               <div className="st-perday__row" key={d}>
                 <span className="st-perday__day">{t(`weekdays.${DAY_KEYS[d - 1]}`)}</span>
                 <span className="st-perday__sep">{t('display.starts')}</span>
-                <input className="input input--time" value={b.start} onChange={(e) => setDay(d, { ...b, start: e.target.value })} disabled={!online} />
+                <TimeInput value={b.start} onChange={(start) => setDay(d, { ...b, start })} disabled={!online} />
                 <span className="st-perday__sep">{t('display.ends')}</span>
-                <input className="input input--time" value={b.end} onChange={(e) => setDay(d, { ...b, end: e.target.value })} disabled={!online} />
+                <TimeInput value={b.end} onChange={(end) => setDay(d, { ...b, end })} disabled={!online} />
               </div>
             );
           })}

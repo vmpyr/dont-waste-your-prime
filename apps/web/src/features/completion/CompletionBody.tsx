@@ -25,6 +25,7 @@ import {
   Select,
   SpaceChip,
   Textarea,
+  TimeInput,
 } from '../../ui/index.ts';
 import { useAction } from '../../api/actions.ts';
 import { completeTaskAction, skipTaskAction, reopenTaskAction } from '../../api/optimistic/tasks.ts';
@@ -530,7 +531,7 @@ function TemplateFieldRow({
 }
 
 function TimeInputField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Input className="input--time" value={value} onChange={(e) => onChange(e.target.value)} />;
+  return <TimeInput value={value} onChange={onChange} />;
 }
 
 // Kept for the component-level contract (unused export guard for lint).

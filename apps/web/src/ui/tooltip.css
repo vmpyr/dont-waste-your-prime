@@ -1,0 +1,21 @@
+/* Floating UI tooltip portal styling (matches the design system's tooltip
+   look without touching styles/*.css). */
+.ui-tooltip {
+  z-index: 120;
+  pointer-events: none;
+  background: #1c1917;
+  color: #f5f5f4;
+  font-size: var(--fs-11);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-2);
+}
+
+[data-theme='dark'] .ui-tooltip {
+  background: #f5f5f4;
+  color: #1c1917;
+}

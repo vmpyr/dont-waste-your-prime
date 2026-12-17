@@ -3,6 +3,7 @@ import type { LocalDate } from '@prime/contracts';
 import { formatDayLabel } from '@prime/core/format';
 import { Popover } from './Popover.tsx';
 import { Icon } from '../icons/sprite.tsx';
+import './date-input.css';
 
 function parse(date: LocalDate): Temporal.PlainDate {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -35,9 +36,16 @@ export function DateInput({ value, onChange, weekStart = 1 }: DateInputProps) {
   const weekdays = WEEKDAY_NAMES.map((_, i) => WEEKDAY_NAMES[(i + weekStart - 1) % 7]);
 
   const trigger = (
-    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen((o) => !o)}>
-      <Icon name="calendar" />
-      {value ? formatDayLabel(value) : formatDayLabel(today.toString() as LocalDate)}
+    <button
+      type="button"
+      className={['di-trigger', open && 'is-open'].filter(Boolean).join(' ')}
+      onClick={() => setOpen((o) => !o)}
+    >
+      <Icon name="calendar" className="i di-trigger__icon" />
+      <span className="di-trigger__label">
+        {value ? formatDayLabel(value) : formatDayLabel(today.toString() as LocalDate)}
+      </span>
+      <Icon name="chevron-down" className="i di-trigger__chev" />
     </button>
   );
 
@@ -54,10 +62,10 @@ export function DateInput({ value, onChange, weekStart = 1 }: DateInputProps) {
               {months[month.month - 1]} {month.year}
             </span>
             <span className="mini-month__nav">
-              <button aria-label="Previous month" onClick={() => setMonth(month.subtract({ months: 1 }))}>
+              <button type="button" aria-label="Previous month" onClick={() => setMonth(month.subtract({ months: 1 }))}>
                 <Icon name="chevron-left" />
               </button>
-              <button aria-label="Next month" onClick={() => setMonth(month.add({ months: 1 }))}>
+              <button type="button" aria-label="Next month" onClick={() => setMonth(month.add({ months: 1 }))}>
                 <Icon name="chevron-right" />
               </button>
             </span>

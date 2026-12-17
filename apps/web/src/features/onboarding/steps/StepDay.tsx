@@ -1,7 +1,7 @@
 // Step 2 · Your day: 24h boundary bar + per-weekday table + night display.
 import { useTranslation } from 'react-i18next';
 import type { BoundarySettings, DayBoundary, NightRender } from '@prime/contracts';
-import { Switch } from '../../../ui/index.ts';
+import { Switch, TimeInput } from '../../../ui/index.ts';
 import { DayRing } from '../DayRing.tsx';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -99,11 +99,11 @@ export function StepDay({ value, onChange }: StepDayProps) {
                 <span className="ob-perday__grow" />
                 <span className="ob-perday__inp">
                   <span className="ob-perday__lbl">{t('step.day.starts')}</span>
-                  <input className="input input--time" value={b.start} aria-invalid={bad || undefined} onChange={(e) => setDay(d, { ...b, start: e.target.value })} />
+                  <TimeInput value={b.start} aria-invalid={bad || undefined} onChange={(start) => setDay(d, { ...b, start })} />
                 </span>
                 <span className="ob-perday__inp">
                   <span className="ob-perday__lbl">{t('step.day.ends')}</span>
-                  <input className="input input--time" value={b.end} aria-invalid={bad || undefined} onChange={(e) => setDay(d, { ...b, end: e.target.value })} />
+                  <TimeInput value={b.end} aria-invalid={bad || undefined} onChange={(end) => setDay(d, { ...b, end })} />
                 </span>
               </div>
             );

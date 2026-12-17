@@ -7,7 +7,7 @@ import { ApiError, createBlock, deleteBlock, listBlocks, newId, patchBlock, type
 import { api } from '../../../api/client.ts';
 import { queryKeys } from '../../../api/queryKeys.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
-import { Button, Dialog, Icon, IconButton, Input } from '../../../ui/index.ts';
+import { Button, Dialog, Icon, IconButton, Input, TimeInput } from '../../../ui/index.ts';
 import { Row, SaveStatus, Section } from '../controls.tsx';
 import '../settings.css';
 
@@ -187,11 +187,11 @@ export function BlocksPage() {
                     </div>
                     <div className="field">
                       <label className="field__label">{t('blocks.start')}</label>
-                      <Input type="text" className="input--time" value={form.start} onChange={(e) => setForm((f) => ({ ...f, start: e.target.value }))} />
+                      <TimeInput value={form.start} onChange={(start) => setForm((f) => ({ ...f, start }))} />
                     </div>
                     <div className="field">
                       <label className="field__label">{t('blocks.end')}</label>
-                      <Input type="text" className="input--time" value={form.end} onChange={(e) => setForm((f) => ({ ...f, end: e.target.value }))} />
+                      <TimeInput value={form.end} onChange={(end) => setForm((f) => ({ ...f, end }))} />
                     </div>
                   </div>
                   {error && (
