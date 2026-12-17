@@ -9,6 +9,7 @@ import {
   pushNotificationOptions,
   urlWithComplete,
   type ClientsLike,
+  type PushPayload,
   type WindowClientLike,
 } from './handlers.ts';
 
@@ -43,14 +44,14 @@ describe('parsePushPayload', () => {
 
 describe('pushNotificationOptions', () => {
   it('uses the nid as the tag and stores the payload in data', () => {
-    const { title, options } = pushNotificationOptions(parsePushPayload(payload) as never);
+    const { title, options } = pushNotificationOptions(parsePushPayload(payload) as PushPayload);
     expect(title).toBe(payload.title);
     expect(options.tag).toBe('nid-1');
     expect(options.data).toEqual(payload);
   });
 
   it('maps actions to the notification action shape', () => {
-    const { options } = pushNotificationOptions(parsePushPayload(payload) as never);
+    const { options } = pushNotificationOptions(parsePushPayload(payload) as PushPayload);
     expect(options.actions).toEqual([
       { action: 'done', title: 'Mark done' },
       { action: 'snooze', title: 'Snooze 10m' },
