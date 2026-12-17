@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import type { LocalDate, TimeZone, Weekday } from '@prime/contracts';
 import { toInstant } from '@prime/core';
 import { DateInput, Dialog, TimeInput } from '../../../ui/index.ts';
-import { useMutationAction } from '../../../api/actions.ts';
+import { useAction } from '../../../api/actions.ts';
+import { scheduleTaskAction } from '../../../api/optimistic/tasks.ts';
+import { calendarMoveEventAction } from '../actions.ts';
 import type { DragItemInfo } from './controller.ts';
 import { occurrenceDateOf } from './occurrence.ts';
 
@@ -23,22 +25,22 @@ export function MoveToDialog({ open, onOpenChange, item, tz, weekStart, defaultD
   // Remounted per open (CalendarScreen keys it) so initial state is fresh.
   const [date, setDate] = useState<LocalDate>(() => (item ? initialDate(item, tz) : defaultDate));
   const [time, setTime] = useState<string>(() => (item ? initialTime(item, tz) : '09:00'));
-  const schedule = useMutationAction('scheduleTask');
-  const moveEvent = useMutationAction('calendarMoveEvent');
+  const schedule = useAction(scheduleTaskAction);
+  const moveEvent = useAction(calendarMoveEventAction);
 
   function apply(): void {
     if (!item) return;
     const from = toInstant(date, time, tz);
     const to = from + item.durationMin * 60000;
     if (item.type === 'task') {
-      schedule.run({ params: { id: item.id }, body: { startAt: from, endAt: to } } as never);
+      schedule.run({ params: { id: item.id }, body: { startAt: from, endAt: to } });
     } else {
       const occurrence = occurrenceDateOf(item.occurrenceKey);
       moveEvent.run({
         params: { id: item.taskId ?? item.id },
         body: { startAt: from, endAt: to },
         query: occurrence ? { occurrence, scope: 'this' } : { scope: 'this' },
-      } as never);
+      });
     }
     onOpenChange(false);
   }

@@ -25,8 +25,15 @@ import { compilePreset } from '@prime/core/recurrence';
 import { formatDayLabel } from '@prime/core/format';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
+import {
+  createRoutineAction,
+  patchRoutineAction,
+  archiveRoutineAction,
+  unarchiveRoutineAction,
+  deleteRoutineAction,
+} from './actions.ts';
 import { useOnline } from '../../hooks/useOnline.ts';
 import { Icon } from '../../icons/sprite.tsx';
 import {
@@ -160,11 +167,11 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew]);
 
-  const patch = useMutationAction('patchRoutine');
-  const create = useMutationAction('createRoutine');
-  const archive = useMutationAction('archiveRoutine');
-  const unarchive = useMutationAction('unarchiveRoutine');
-  const deleteRoutine = useMutationAction('deleteRoutine');
+  const patch = useAction(patchRoutineAction);
+  const create = useAction(createRoutineAction);
+  const archive = useAction(archiveRoutineAction);
+  const unarchive = useAction(unarchiveRoutineAction);
+  const deleteRoutine = useAction(deleteRoutineAction);
   const toasts = useToasts.getState();
 
   const scheduleLocked = !online;
@@ -189,10 +196,10 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
       body.schedule = [{ effectiveFrom: todayIn(), mode: 'flexible', rule: flexRule }];
     }
     if (isNew) {
-      create.run({ body: { baseVersion: 0, id: newId(), ...body } } as never);
+      create.run({ body: { baseVersion: 0, id: newId(), ...body } });
       close();
     } else {
-      patch.run({ params: { id }, body: { baseVersion: routine?.version ?? 0, ...body } } as never);
+      patch.run({ params: { id }, body: { baseVersion: routine?.version ?? 0, ...body } });
       setSaveNotice(true);
     }
   }
@@ -223,7 +230,7 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
             {routine?.archivedAt != null && <span className="badge badge--archived">{t('status.archived', { date: '' })}</span>}
             <div className="dr-actions">
               {routine?.archivedAt != null && (
-                <Button variant="secondary" size="sm" onClick={() => unarchive.run({ params: { id }, body: {} } as never)}>
+                <Button variant="secondary" size="sm" onClick={() => unarchive.run({ params: { id }, body: {} })}>
                   {t('common.restore')}
                 </Button>
               )}
@@ -260,7 +267,7 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
                   variant="secondary"
                   size="sm"
                   onClick={() => {
-                    archive.run({ params: { id }, body: {} } as never);
+                    archive.run({ params: { id }, body: {} });
                     toasts.show({ variant: 'default', message: t('toast.routineArchived'), duration: 6000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });
                   }}
                 >
@@ -361,7 +368,7 @@ export function RoutineDrawer({ id, initialTab, onClose }: { id: string; initial
                 variant="danger"
                 onClick={() => {
                   const snapshot = routine;
-                  deleteRoutine.run({ params: { id }, snapshot } as never);
+                  deleteRoutine.run({ params: { id }, snapshot });
                   setConfirmDelete(false);
                   close();
                   toasts.show({ variant: 'default', message: t('toast.routineDeleted'), duration: 8000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });

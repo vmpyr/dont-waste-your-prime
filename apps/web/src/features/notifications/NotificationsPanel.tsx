@@ -17,6 +17,7 @@ import { useMe } from '../../hooks/useQueries.ts';
 import { EmptyState, Icon, IconButton, Popover } from '../../ui/index.ts';
 import { runAction } from '../completion/runAction.ts';
 import { openCompletion } from '../completion/store.ts';
+import { startTimerAction } from '../timer/actions.ts';
 
 const PAGE_SIZE = 30;
 
@@ -165,9 +166,9 @@ function NotificationRow({ n, tz }: { n: NotificationDTO; tz: string }) {
   };
 
   const startTimer = () => {
-    if (!isTask) return;
+    if (!isTask || n.itemId == null) return;
     readMutation.mutate();
-    runAction('startTimerAction', { body: { taskId: n.itemId } });
+    runAction(startTimerAction, { body: { taskId: n.itemId } });
   };
 
   const onSnoozePick = (value: string) => {

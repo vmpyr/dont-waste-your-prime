@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { FloatingPortal } from '@floating-ui/react';
 import { Menu } from '../../ui/index.ts';
 import { api } from '../../api/client.ts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
 import { useSelection, type Selection } from '../../state/selection.ts';
@@ -17,7 +17,7 @@ import { useToasts } from '../../state/toasts.ts';
 import { duplicateTask, startTimer } from '@prime/contracts';
 import './calendar.css';
 import './commands.ts';
-import './actions.ts';
+import { calendarDeleteTaskAction, calendarDeleteEventAction } from './actions.ts';
 import { useResolvedWeekStart } from './data.ts';
 import { WeekView } from './views/WeekView.tsx';
 import { DayView } from './views/DayView.tsx';
@@ -31,6 +31,7 @@ import { blockMenuItems, useCalendarMenu, type BlockActions, type MenuItemInfo }
 import { getCalendarKeyActions, setCalendarKeyActions } from './keys.ts';
 import { getOverlayLayer } from './overlaySlot.ts';
 import { openCompletion, openSkip } from '../completion/index.ts';
+import { openSuggest } from '../suggest/index.ts';
 
 type ViewKind = 'day' | 'week' | 'month' | 'agenda';
 const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
@@ -70,8 +71,8 @@ export default function CalendarScreen() {
   const weekStart = useResolvedWeekStart();
   const defaultSpaceId = settings?.lastUsedSpaceId ?? spaces?.find((s) => s.visible)?.id ?? '';
 
-  const delTaskAction = useMutationAction('calendarDeleteTask');
-  const delEventAction = useMutationAction('calendarDeleteEvent');
+  const delTaskAction = useAction(calendarDeleteTaskAction);
+  const delEventAction = useAction(calendarDeleteEventAction);
 
   const overlay = getOverlayLayer();
 
@@ -209,13 +210,13 @@ export default function CalendarScreen() {
     if (!found) return;
     useSelection.getState().clear();
     if (kind === 'task') {
-      delTaskAction.run({ params: { id } } as never);
+      delTaskAction.run({ params: { id } });
     } else {
       const occurrence = occurrenceOf(found.key ?? '');
       if (occurrence) {
-        delEventAction.run({ params: { id: found.eventId ?? id }, query: { occurrence } } as never);
+        delEventAction.run({ params: { id: found.eventId ?? id }, query: { occurrence } });
       } else {
-        delEventAction.run({ params: { id: found.eventId ?? id } } as never);
+        delEventAction.run({ params: { id: found.eventId ?? id } });
       }
     }
     useToasts
@@ -369,8 +370,8 @@ interface ContextMenuHostProps {
 function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps) {
   const { t } = useTranslation('calendar');
   const menu = useCalendarMenu((s) => s.menu);
-  const delTaskAction = useMutationAction('calendarDeleteTask');
-  const delEventAction = useMutationAction('calendarDeleteEvent');
+  const delTaskAction = useAction(calendarDeleteTaskAction);
+  const delEventAction = useAction(calendarDeleteEventAction);
 
   if (!menu) return null;
   const info = menu.item;
@@ -406,8 +407,11 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
       close();
     },
     suggest: () => {
-      // owns the suggest popover; open the item drawer meanwhile.
-      onAction(info.type, info.id);
+      if (info.type === 'task') {
+        openSuggest(info.id, null);
+      } else {
+        onAction(info.type, info.id);
+      }
       close();
     },
     moveTo: () => {
@@ -432,14 +436,14 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
     },
     del: () => {
       if (info.type === 'task') {
-        delTaskAction.run({ params: { id: info.id } } as never);
+        delTaskAction.run({ params: { id: info.id } });
       } else {
         const evId = info.eventId ?? info.id;
         const occurrence = info.occurrenceKey ? occurrenceOf(info.occurrenceKey) : null;
         delEventAction.run(
-          (occurrence
+          occurrence
             ? { params: { id: evId }, query: { occurrence } }
-            : { params: { id: evId } }) as never,
+            : { params: { id: evId } },
         );
       }
       useToasts

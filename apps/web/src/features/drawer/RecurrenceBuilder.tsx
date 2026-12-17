@@ -75,7 +75,7 @@ export function RecurrenceBuilder({ value, onChange, startsOn, disabled = false 
                   setMenuOpen(false);
                 }}
               >
-                {presetLabel(p, startsOn, (k, o) => String(t(k, o as never)))}
+                {presetLabel(p, startsOn, (k, o) => String(t(k, o as Record<string, unknown>)))}
               </button>
             ))}
             <div className="menu__sep" />

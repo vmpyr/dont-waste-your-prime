@@ -1,8 +1,8 @@
-// Quick-add create actions ( offline-capable): optimistic prepend for tasks,
+// Quick-add create actions (offline-capable): optimistic prepend for tasks,
 // invalidation for events/routines (server DTOs differ from drafts).
 import type { QueryClient } from '@tanstack/react-query';
 import { createEvent, createRoutine, createTask, type TaskDTO } from '@prime/contracts';
-import { defineAction } from '../../api/actions.ts';
+import { defineAction, type ActionHandle } from '../../api/actions.ts';
 
 function optimizeTaskCreate(queryClient: QueryClient, input: unknown): void {
   const body = (input as { body: TaskDTO }).body;
@@ -11,20 +11,20 @@ function optimizeTaskCreate(queryClient: QueryClient, input: unknown): void {
   if (list) queryClient.setQueryData(['tasks', 'unscheduled'], [body, ...list]);
 }
 
-defineAction({
+export const createTaskAction: ActionHandle<typeof createTask> = defineAction({
   name: 'createTaskAction',
   endpoint: createTask,
   optimistic: optimizeTaskCreate,
   invalidate: ['tasks', 'calendar', 'upcoming', 'spaces', 'routines'],
 });
 
-defineAction({
+export const createEventAction: ActionHandle<typeof createEvent> = defineAction({
   name: 'createEventAction',
   endpoint: createEvent,
   invalidate: ['event', 'calendar', 'upcoming', 'spaces'],
 });
 
-defineAction({
+export const createRoutineAction: ActionHandle<typeof createRoutine> = defineAction({
   name: 'createRoutineAction',
   endpoint: createRoutine,
   invalidate: ['routines', 'calendar', 'tasks', 'spaces'],

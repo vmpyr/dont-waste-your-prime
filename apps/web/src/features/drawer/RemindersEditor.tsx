@@ -69,8 +69,8 @@ export function ReminderRulesEditor({
         {rules.map((rule) => (
           <div key={rule.id} className="dr-rule">
             <div className="dr-rule__body">
-              <span className="dr-rule__main">{ruleSummary(rule, (k, o) => String(t(k, o as never)))}</span>
-              <span className="dr-rule__sub">{ruleSub(rule, (k, o) => String(t(k, o as never)))}</span>
+              <span className="dr-rule__main">{ruleSummary(rule, (k, o) => String(t(k, o as Record<string, unknown>)))}</span>
+              <span className="dr-rule__sub">{ruleSub(rule, (k, o) => String(t(k, o as Record<string, unknown>)))}</span>
             </div>
             <IconButton
               icon="trash"
@@ -218,7 +218,7 @@ export function RemindersEditor({
   const { t } = useTranslation('drawer');
   const summary =
     inheritRules.length > 0
-      ? inheritRules.map((r) => ruleSummary(r, (k, o) => String(t(k, o as never)))).join(' + ')
+      ? inheritRules.map((r) => ruleSummary(r, (k, o) => String(t(k, o as Record<string, unknown>)))).join(' + ')
       : inheritEmptyLabel;
 
   return (

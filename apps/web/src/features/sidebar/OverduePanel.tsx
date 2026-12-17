@@ -4,7 +4,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SpaceDTO, TaskDTO } from '@prime/contracts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
+import { unscheduleTaskAction } from '../../api/optimistic/tasks.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { EmptyState, Icon, PriorityFlag, Tooltip } from '../../ui/index.ts';
@@ -109,7 +110,7 @@ function OverdueRow({
 }) {
   const { t } = useTranslation('sidebar');
   const { color } = colorsFor(spaces, task.spaceId, task.projectId);
-  const unschedule = useMutationAction('unscheduleTask');
+  const unschedule = useAction(unscheduleTaskAction);
   const group = classifyOverdue(task);
 
   const meta = (() => {
@@ -143,7 +144,7 @@ function OverdueRow({
     actions.push({
       icon: 'inbox',
       label: t('overdue.backToUnscheduled'),
-      run: () => unschedule.run({ params: { id: task.id } } as never),
+      run: () => unschedule.run({ params: { id: task.id } }),
     });
   }
   actions.push({

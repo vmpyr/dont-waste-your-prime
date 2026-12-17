@@ -14,6 +14,7 @@ import { toDragItem } from '../drag/item.ts';
 import { CalendarBlock, type BlockCallbacks } from '../block/CalendarBlock.tsx';
 import { ActualBar } from '../block/ActualBar.tsx';
 import { StackChip } from '../block/StackChip.tsx';
+import { BlockSwipe } from '../../mobile/gestures/BlockSwipe.tsx';
 import { useCalendarMenu } from '../menu.ts';
 import { useGridSelection } from '../create/selection.ts';
 import { minutesToTime } from '../drag/snapping.ts';
@@ -226,15 +227,28 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
     block.item.type === 'task' ? (elapsedByTask.get(block.item.id) ?? undefined) : undefined;
 
   return (
-    <CalendarBlock
-      block={block}
-      tz={ctx.tz}
-      hour12={ctx.hour12}
-      selected={selected}
-      dragging={dragging}
-      elapsedMin={elapsedMin}
-      callbacks={callbacks}
-    />
+    <BlockSwipe
+      type={block.item.type}
+      id={block.item.id}
+      style={
+        {
+          '--start': block.startH,
+          '--dur': Math.max(block.durH, 0.25),
+          '--lane': block.lane,
+          '--lanes': block.lanes,
+        } as CSSProperties
+      }
+    >
+      <CalendarBlock
+        block={block}
+        tz={ctx.tz}
+        hour12={ctx.hour12}
+        selected={selected}
+        dragging={dragging}
+        elapsedMin={elapsedMin}
+        callbacks={callbacks}
+      />
+    </BlockSwipe>
   );
 }
 

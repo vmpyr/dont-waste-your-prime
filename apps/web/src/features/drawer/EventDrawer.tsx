@@ -12,8 +12,9 @@ import type {
   TimeZone,
 } from '@prime/contracts';
 import { formatDayLabel, formatRange, ordinal } from '@prime/core/format';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
+import { patchEventAction, deleteEventAction } from './actions.ts';
 import { Icon } from '../../icons/sprite.tsx';
 import {
   Button,
@@ -94,10 +95,10 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
   }, [event, me?.settings.timezone]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const patch = useMutationAction('patchEvent');
+  const patch = useAction(patchEventAction);
   const isOccurrence = !!(event?.recurrence && occurrence);
   const autosave = useDebouncedAutosave(!!event && !isOccurrence, (body) => {
-    patch.run({ params: { id }, body: { baseVersion: event?.version ?? 0, ...body } } as never);
+    patch.run({ params: { id }, body: { baseVersion: event?.version ?? 0, ...body } });
   });
 
   const tz: TimeZone = me?.settings.timezone ?? 'UTC';
@@ -166,9 +167,9 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
         params: { id },
         query: occurrence ? { scope, occurrence } : { scope },
         body: pruneBody(body),
-      } as never);
+      });
     } else {
-      patch.run({ params: { id }, body: pruneBody(body) } as never);
+      patch.run({ params: { id }, body: pruneBody(body) });
     }
   }
 
@@ -341,7 +342,7 @@ function EventHeader({
   onClose: () => void;
 }) {
   const { t } = useTranslation('drawer');
-  const deleteEvent = useMutationAction('deleteEvent');
+  const deleteEvent = useAction(deleteEventAction);
   const [menuOpen, setMenuOpen] = useState(false);
   const toasts = useToasts.getState();
 
@@ -354,9 +355,9 @@ function EventHeader({
         variant: 'delete',
         onApply: (scope) => {
           if (scope === 'all') {
-            deleteEvent.run({ params: { id: event.id } } as never);
+            deleteEvent.run({ params: { id: event.id } });
           } else {
-            deleteEvent.run({ params: { id: event.id }, query: { scope, occurrence } } as never);
+            deleteEvent.run({ params: { id: event.id }, query: { scope, occurrence } });
           }
           toasts.show({ variant: 'default', message: t('toast.eventDeleted'), duration: 8000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });
           onClose();
@@ -364,7 +365,7 @@ function EventHeader({
       });
       return;
     }
-    deleteEvent.run({ params: { id: event.id }, snapshot: event } as never);
+    deleteEvent.run({ params: { id: event.id }, snapshot: event });
     toasts.show({ variant: 'default', message: t('toast.eventDeleted'), duration: 8000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });
     onClose();
   }
@@ -392,7 +393,7 @@ function EventHeader({
         </div>
       </div>
       <div className="dr-status">
-        <span>{eventStatusLine(event, tz, (k, o) => String(t(k, o as never)))}</span>
+        <span>{eventStatusLine(event, tz, (k, o) => String(t(k, o as Record<string, unknown>)))}</span>
         <span className="dr-save">{saveStatus}</span>
       </div>
     </div>

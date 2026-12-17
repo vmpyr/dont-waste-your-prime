@@ -11,7 +11,9 @@ import {
 } from '@prime/contracts';
 import { reflectionChipSet, type ReflectionChipSet } from '@prime/core/domain';
 import { formatDuration, formatTime } from '@prime/core/format';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
+import { reopenTaskAction } from '../../api/optimistic/tasks.ts';
+import { patchTaskAction } from './actions.ts';
 import { Icon } from '../../icons/sprite.tsx';
 import { Button, Popover } from '../../ui/index.ts';
 
@@ -21,11 +23,10 @@ export interface CompletionCardProps {
   now: number;
 }
 
-export function CompletionCard({ task, tz, now }: CompletionCardProps) {
+export function CompletionCard({ task, tz }: CompletionCardProps) {
   const { t } = useTranslation('drawer');
-  const complete = useMutationAction('completeTask');
-  const skip = useMutationAction('skipTask');
-  const reopen = useMutationAction('reopenTask');
+  const patch = useAction(patchTaskAction);
+  const reopen = useAction(reopenTaskAction);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const completion = task.completion;
@@ -37,22 +38,19 @@ export function CompletionCard({ task, tz, now }: CompletionCardProps) {
   const chipSet = isSkipped ? null : reflectionChipSet(completion.durationMin, planned);
   const reasons = isSkipped ? SKIP_REASONS : chipSet ? chipSet.reasons : [];
 
+  // Reflection edits go through patchTask's completion field (the server
+  // validates reason unions and keeps startedAt/finishedAt as stored).
   const applyReason = (reason: string): void => {
-    if (isSkipped) {
-      skip.run({ params: { id: task.id }, body: { reason: reason as SkipReason, text: completion.reflectionText ?? undefined } } as never);
-    } else {
-      const finishedAt = completion.finishedAt ?? now;
-      const startedAt = completion.startedAt ?? task.startAt ?? finishedAt - completion.durationMin * 60000;
-      complete.run({
-        params: { id: task.id },
-        body: {
-          finishedAt,
-          startedAt,
-          reflectionReason: reason as ReflectionReason,
+    patch.run({
+      params: { id: task.id },
+      body: {
+        baseVersion: task.version,
+        completion: {
+          reflectionReason: reason as ReflectionReason | SkipReason,
           reflectionText: completion.reflectionText ?? undefined,
         },
-      } as never);
-    }
+      },
+    });
     setPickerOpen(false);
   }
 
@@ -105,7 +103,7 @@ export function CompletionCard({ task, tz, now }: CompletionCardProps) {
       </div>
       {Math.abs(deviation) > 0.001 && !isSkipped && (
         <div className="dr-comp__foot">
-          <Button variant="ghost" size="sm" onClick={() => reopen.run({ params: { id: task.id }, body: {} } as never)}>
+          <Button variant="ghost" size="sm" onClick={() => reopen.run({ params: { id: task.id }, body: {} })}>
             <Icon name="undo" />
             {t('completion.undoCompletion')}
           </Button>

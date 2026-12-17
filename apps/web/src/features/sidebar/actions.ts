@@ -8,7 +8,7 @@ import {
   type ProjectDTO,
   type SpaceDTO,
 } from '@prime/contracts';
-import { defineAction } from '../../api/actions.ts';
+import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { queryClient } from '../../app/queryClient.ts';
 import { runAction } from '../completion/runAction.ts';
@@ -24,7 +24,7 @@ function setSpaces(qc: QueryClient, updater: (list: SpaceDTO[]) => SpaceDTO[]): 
 }
 
 /** Flip the eye toggle in the spaces cache, optimistically. */
-defineAction({
+export const toggleSpaceVisibilityAction: ActionHandle<typeof patchSpace> = defineAction({
   name: 'toggleSpaceVisibility',
   endpoint: patchSpace,
   optimistic: (qc, input) => {
@@ -44,7 +44,7 @@ defineAction({
 });
 
 /** Project eye toggle inside the spaces tree. */
-defineAction({
+export const toggleProjectVisibilityAction: ActionHandle<typeof patchProject> = defineAction({
   name: 'toggleProjectVisibility',
   endpoint: patchProject,
   optimistic: (qc, input) => {
@@ -74,7 +74,7 @@ defineAction({
 });
 
 /** Archive: remove the space from the visible list right away. */
-defineAction({
+export const archiveSpaceSidebarAction: ActionHandle<typeof archiveSpace> = defineAction({
   name: 'archiveSpaceSidebar',
   endpoint: archiveSpace,
   optimistic: (qc, input) => {
@@ -95,6 +95,6 @@ defineAction({
 export function toggleSpaceVisibilityById(id: string): void {
   const space = spacesCache(queryClient).find((s) => s.id === id);
   if (space) {
-    runAction('toggleSpaceVisibility', { params: { id }, body: { visible: !space.visible } });
+    runAction(toggleSpaceVisibilityAction, { params: { id }, body: { visible: !space.visible } });
   }
 }

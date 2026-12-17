@@ -101,7 +101,7 @@ function TemplateFieldControl({
       return (
         <ChipSelect
           multi
-          value={(Array.isArray(value) ? value : []) as never}
+          value={Array.isArray(value) ? value : []}
           onChange={(next) => onChange(next ?? [])}
           options={field.options.map((opt) => ({ value: opt, label: opt }))}
         />

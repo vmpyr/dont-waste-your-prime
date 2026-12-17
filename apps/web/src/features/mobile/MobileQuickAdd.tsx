@@ -3,7 +3,7 @@
 // highlight, parse chips and the token helper keys bar.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { newId, type EventDraft, type RoutineDraft, type TaskDraft, type Weekday } from '@prime/contracts';
+import { newId, type EventDraft, type RoutineDraft, type SpaceDTO, type TaskDraft, type Weekday } from '@prime/contracts';
 import { parseQuickAdd, type QuickAddResult } from '@prime/core/quickadd';
 import { toLocal } from '@prime/core/time';
 import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
@@ -13,6 +13,8 @@ import { useResolvedLocale } from '../../hooks/useResolvedLocale.ts';
 import { useUi } from '../../state/ui.ts';
 import { Button, Segmented, Sheet } from '../../ui/index.ts';
 import { runAction } from '../completion/runAction.ts';
+import { openTaskDrawer, openEventDrawer, openRoutineDrawer } from '../drawer/index.ts';
+import { createTaskAction, createEventAction, createRoutineAction } from '../quickadd/actions.ts';
 import { ParseChips, SpaceAutocomplete, TokenHighlighter, trailingHashToken, useQuickAdd } from '../quickadd/index.ts';
 import { slugify } from '../quickadd/slug.ts';
 
@@ -99,11 +101,11 @@ export function MobileQuickAdd() {
   const submit = (openEditor: boolean) => {
     if (!parsed || !kind || !draft) return;
     if (openEditor || needsRoutineEditor) {
-      void openItemEditor(kind, draft as never);
+      openItemEditor(kind, draft);
       setOpen(false);
       return;
     }
-    createItem(kind, draft as never);
+    createItem(kind, draft, spaces);
     setOpen(false);
   };
 
@@ -161,7 +163,7 @@ export function MobileQuickAdd() {
         </div>
         {parsed && (
           <ParseChips
-            parsed={kind === parsed.kind ? parsed : { ...parsed, kind: kind as Kind, draft: draft as never }}
+            parsed={kind === parsed.kind ? parsed : { ...parsed, kind: kind as Kind, draft: draft ?? parsed.draft }}
             spaces={spaces}
             tz={tz}
           />
@@ -196,25 +198,18 @@ function minimalDraft(kind: Kind, parsed: QuickAddResult, tz: string, today: str
   return { ...base, mode: 'fixed', schedule: [], estimateMin, priority } as RoutineDraft;
 }
 
-/** Open the full editor for an item (drawer feature; guarded dynamic import). */
-async function openItemEditor(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft): Promise<void> {
-  const DRAWER_MODULE = '../drawer/index.ts';
-  try {
-    const mod = (await import(/* @vite-ignore */ DRAWER_MODULE)) as Record<string, unknown>;
-    const openTask = mod.openTaskDrawer as ((id: string) => void) | undefined;
-    const openEvent = mod.openEventDrawer as ((key: string) => void) | undefined;
-    const openRoutine = mod.openRoutineDrawer as ((id: string, d?: RoutineDraft) => void) | undefined;
-    if (kind === 'routine' && openRoutine) openRoutine('new', draft as RoutineDraft);
-    else if (kind === 'event' && openEvent) openEvent('new');
-    else if (openTask) openTask('new');
-  } catch {
-    /* drawer feature not present yet — creation still works */
-  }
+/** Open the full editor for an item (drawer feature is present at boot). */
+function openItemEditor(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft): void {
+  if (kind === 'routine') openRoutineDrawer('new', draft as RoutineDraft);
+  else if (kind === 'event') openEventDrawer('new');
+  else openTaskDrawer('new');
 }
 
-function createItem(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft): void {
-  const body = { ...(draft as Record<string, unknown>), id: newId() };
-  if (kind === 'task') runAction('createTaskAction', { body });
-  else if (kind === 'event') runAction('createEventAction', { body });
-  else runAction('createRoutineAction', { body });
+function createItem(kind: Kind, draft: TaskDraft | EventDraft | RoutineDraft, spaces?: SpaceDTO[]): void {
+  // Fill the space when the parser had no #space token and no last-used space.
+  const spaceId = (draft as { spaceId?: string }).spaceId || spaces?.find((s) => s.visible && s.archivedAt == null)?.id || '';
+  const body = { ...(draft as Record<string, unknown>), id: newId(), spaceId };
+  if (kind === 'task') runAction(createTaskAction, { body });
+  else if (kind === 'event') runAction(createEventAction, { body });
+  else runAction(createRoutineAction, { body });
 }

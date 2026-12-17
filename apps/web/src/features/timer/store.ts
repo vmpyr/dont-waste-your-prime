@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { TaskDTO, TimerStateDTO } from '@prime/contracts';
 import { queryClient } from '../../app/queryClient.ts';
 import { runAction } from '../completion/runAction.ts';
+import { startTimerAction, stopTimerAction } from './actions.ts';
 
 export interface PendingStart {
   taskId: string;
@@ -38,7 +39,7 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     if (timer?.task && timer.entry) {
       set({ pendingStart: { taskId, title: title ?? resolveTitle(taskId) } });
     } else {
-      runAction('startTimerAction', { body: { taskId } });
+      runAction(startTimerAction, { body: { taskId } });
     }
   },
 
@@ -48,8 +49,8 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     const { pendingStart } = get();
     if (!pendingStart) return;
     // Stop the running one (time logged, stays in_progress), then start the new.
-    runAction('stopTimerAction', { body: { notDone: true } });
-    runAction('startTimerAction', { body: { taskId: pendingStart.taskId } });
+    runAction(stopTimerAction, { body: { notDone: true } });
+    runAction(startTimerAction, { body: { taskId: pendingStart.taskId } });
     set({ pendingStart: null });
   },
 }));

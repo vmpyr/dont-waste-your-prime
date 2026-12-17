@@ -1,5 +1,5 @@
 // Spaces: list with reorder + visibility, archived section, and the
-// space editor modal (guarded dynamic import of features/drawer).
+// space editor modal (features/drawer).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -17,6 +17,7 @@ import { queryKeys } from '../../../api/queryKeys.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
 import { useToasts } from '../../../state/toasts.ts';
 import { Button, Icon, IconButton, type IconName } from '../../../ui/index.ts';
+import { openSpaceModal } from '../../drawer/index.ts';
 import { Section } from '../controls.tsx';
 import '../settings.css';
 
@@ -77,16 +78,8 @@ export function SpacesPage() {
     void reorderMut.mutate(next.map((s) => s.id));
   };
 
-  async function openSpaceModal(spaceId?: string): Promise<void> {
-    try {
-      // Guarded dynamic import: the drawer feature registers openSpaceModal;
-      // until it lands, the toast explains why nothing opened.
-      const path = '../drawer/index.ts';
-      const mod = (await import(/* @vite-ignore */ path)) as { openSpaceModal?: (id?: string) => void };
-      mod.openSpaceModal?.(spaceId);
-    } catch {
-      useToasts.getState().show({ variant: 'warning', message: t('spaces.spaceModalMissing'), duration: 4000 });
-    }
+  function openSpaceEditor(spaceId?: string): void {
+    openSpaceModal(spaceId ?? 'new');
   }
 
   return (
@@ -94,7 +87,7 @@ export function SpacesPage() {
       <Section
         title={t('spaces.title')}
         status={
-          <Button variant="primary" size="sm" disabled={!online} onClick={() => void openSpaceModal()}>
+          <Button variant="primary" size="sm" disabled={!online} onClick={() => openSpaceEditor()}>
             {t('spaces.newSpace')}
           </Button>
         }
@@ -120,7 +113,7 @@ export function SpacesPage() {
               />
               <IconButton icon="chevron-up" size="sm" label={`${s.name} up`} onClick={() => move(i, -1)} />
               <IconButton icon="chevron-down" size="sm" label={`${s.name} down`} onClick={() => move(i, 1)} />
-              <IconButton icon="edit" size="sm" label={t('edit')} onClick={() => void openSpaceModal(s.id)} />
+              <IconButton icon="edit" size="sm" label={t('edit')} onClick={() => openSpaceEditor(s.id)} />
               <IconButton icon="archive" size="sm" label={t('spaces.open')} onClick={() => archiveMut.mutate(s.id)} />
             </span>
           </div>

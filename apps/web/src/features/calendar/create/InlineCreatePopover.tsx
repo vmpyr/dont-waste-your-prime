@@ -6,7 +6,8 @@ import { FloatingPortal } from '@floating-ui/react';
 import { formatDuration } from '@prime/core';
 import type { SpaceDTO, TimeZone } from '@prime/contracts';
 import { Icon, Segmented } from '../../../ui/index.ts';
-import { useMutationAction } from '../../../api/actions.ts';
+import { useAction } from '../../../api/actions.ts';
+import { calendarCreateTaskAction, calendarCreateEventAction } from '../actions.ts';
 import { minutesToTime } from '../drag/snapping.ts';
 import { useTranslation } from 'react-i18next';
 
@@ -42,8 +43,8 @@ export function InlineCreatePopover({
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<'task' | 'event'>('task');
   const [spaceId, setSpaceId] = useState(defaultSpaceId);
-  const createTask = useMutationAction('calendarCreateTask');
-  const createEvent = useMutationAction('calendarCreateEvent');
+  const createTask = useAction(calendarCreateTaskAction);
+  const createEvent = useAction(calendarCreateEventAction);
 
   const durationMin = Math.max(15, Math.round((toMin - fromMin) / 15) * 15);
   const visibleSpaces = (spaces ?? []).filter((s) => s.visible && s.archivedAt == null);
@@ -67,11 +68,11 @@ export function InlineCreatePopover({
           endAt,
           estimateMin: durationMin,
         },
-      } as never);
+      });
     } else {
       createEvent.run({
         body: { id, spaceId: resolvedSpaceId, title: trimmed, startAt, endAt, tz, busy: true },
-      } as never);
+      });
     }
     onClose();
   }

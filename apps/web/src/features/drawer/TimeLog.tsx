@@ -1,12 +1,13 @@
 // Time log tab: running + manual entries with inline add/edit/delete.
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import type { EpochMs, LocalDate, LocalTime, TimeEntryDTO, TimeZone } from '@prime/contracts';
 import { formatDayLabel, formatDuration, formatTime } from '@prime/core/format';
 import { Icon } from '../../icons/sprite.tsx';
 import { Button, DateInput, IconButton, TimeInput } from '../../ui/index.ts';
 import { useToasts } from '../../state/toasts.ts';
+import { createTimeEntryAction, patchTimeEntryAction, deleteTimeEntryAction } from './actions.ts';
 
 export interface TimeLogProps {
   taskId: string;
@@ -29,9 +30,9 @@ function toInstant(date: LocalDate, time: LocalTime, tz: TimeZone): EpochMs {
 
 export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
   const { t } = useTranslation('drawer');
-  const createEntry = useMutationAction('createTimeEntry');
-  const patchEntry = useMutationAction('patchTimeEntry');
-  const deleteEntry = useMutationAction('deleteTimeEntry');
+  const createEntry = useAction(createTimeEntryAction);
+  const patchEntry = useAction(patchTimeEntryAction);
+  const deleteEntry = useAction(deleteTimeEntryAction);
   const toasts = useToasts.getState();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
     const startAt = toInstant(draft.date, draft.start, tz);
     const endAt = toInstant(draft.date, draft.end, tz);
     if (endAt <= startAt) return;
-    createEntry.run({ params: { id: taskId }, body: { startAt, endAt } } as never);
+    createEntry.run({ params: { id: taskId }, body: { startAt, endAt } });
     setAdding(false);
   }
 
@@ -55,7 +56,7 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
     const startAt = toInstant(draft.date, draft.start, tz);
     const endAt = toInstant(draft.date, draft.end, tz);
     if (endAt <= startAt) return;
-    patchEntry.run({ params: { id: entry.id }, body: { startAt, endAt }, taskId } as never);
+    patchEntry.run({ params: { id: entry.id }, body: { startAt, endAt }, taskId });
     setEditingId(null);
   }
 
@@ -101,7 +102,7 @@ export function TimeLog({ taskId, entries, tz, now }: TimeLogProps) {
                 label={t('timeLog.deleteEntry')}
                 className="dr-tl__row-btn"
                 onClick={() => {
-                  deleteEntry.run({ params: { id: entry.id }, taskId, snapshot: entry } as never);
+                  deleteEntry.run({ params: { id: entry.id }, taskId, snapshot: entry });
                   toasts.show({ variant: 'default', message: t('toast.entryDeleted'), duration: 6000 });
                 }}
               />

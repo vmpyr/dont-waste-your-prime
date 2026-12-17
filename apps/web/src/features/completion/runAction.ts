@@ -1,13 +1,22 @@
 // Non-hook equivalent of useMutationAction for command/global handlers
 // (shortcuts, cross-feature triggers) that run outside a React component.
-import { newId } from '@prime/contracts';
-import { getAction, useActions } from '../../api/actions.ts';
+import { newId, type EndpointDefinition, type EndpointOutput } from '@prime/contracts';
+import {
+  getAction,
+  useActions,
+  type ActionHandle,
+  type ActionInput,
+} from '../../api/actions.ts';
 import { enqueue, registerCallbacks, type OutboxItem } from '../../api/outbox.ts';
 import { queryClient } from '../../app/queryClient.ts';
 import { useToasts } from '../../state/toasts.ts';
 import { useUndo } from '../../state/undo.ts';
 
-export function runAction(name: string, input: Record<string, unknown>): void {
+/** Typed run for a `defineAction` handle; the string form is kept for legacy callers. */
+export function runAction<E extends EndpointDefinition>(handle: ActionHandle<E>, input: ActionInput<E>): void;
+export function runAction(name: string, input: Record<string, unknown>): void;
+export function runAction(nameOrHandle: string | ActionHandle, input: Record<string, unknown>): void {
+  const name = typeof nameOrHandle === 'string' ? nameOrHandle : nameOrHandle.name;
   const def = getAction(name);
   if (!def) {
     throw new Error(`Unknown mutation action: ${name}`);
@@ -20,13 +29,13 @@ export function runAction(name: string, input: Record<string, unknown>): void {
   const mutationId = newId();
   useActions.setState((s) => ({ pending: { ...s.pending, [name]: (s.pending[name] ?? 0) + 1 } }));
 
-  def.optimistic?.(queryClient, input as never);
+  def.optimistic?.(queryClient, input as ActionInput<EndpointDefinition>);
 
   if (def.inverse) {
     const inverse = def.inverse;
     useUndo.getState().push({
       label: def.labelKey ?? 'actions.undo',
-      inverse: () => inverse(queryClient, input as never),
+      inverse: () => inverse(queryClient, input as ActionInput<EndpointDefinition>),
     });
   }
 
@@ -44,7 +53,7 @@ export function runAction(name: string, input: Record<string, unknown>): void {
 
   registerCallbacks(mutationId, {
     onSuccess: (data) => {
-      def.onSuccess?.(queryClient, data as never, input as never);
+      def.onSuccess?.(queryClient, data as EndpointOutput<EndpointDefinition>, input as ActionInput<EndpointDefinition>);
       if (def.invalidate?.length) {
         for (const root of def.invalidate) queryClient.invalidateQueries({ queryKey: [root] });
       }
@@ -53,7 +62,7 @@ export function runAction(name: string, input: Record<string, unknown>): void {
       }));
     },
     rollback: () => {
-      def.rollback?.(queryClient, input as never);
+      def.rollback?.(queryClient, input as ActionInput<EndpointDefinition>);
       useToasts.getState().show({ variant: 'danger', message: 'actions.couldNotSave', duration: 8000 });
       useActions.setState((s) => ({
         pending: { ...s.pending, [name]: Math.max(0, (s.pending[name] ?? 1) - 1) },

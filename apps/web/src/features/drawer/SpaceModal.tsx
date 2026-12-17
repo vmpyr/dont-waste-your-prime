@@ -9,10 +9,20 @@ import {
   type SpaceDTO,
   type SpaceKind,
 } from '@prime/contracts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useSpaces } from '../../hooks/useQueries.ts';
 import { Icon } from '../../icons/sprite.tsx';
 import { Button, Dialog, Input, Select, Switch } from '../../ui/index.ts';
+import {
+  createSpaceAction,
+  patchSpaceAction,
+  archiveSpaceAction,
+  restoreSpaceAction,
+  deleteSpaceAction,
+  createProjectAction,
+  patchProjectAction,
+  deleteProjectAction,
+} from './actions.ts';
 import { PALETTE, SPACE_ICONS } from './palette.ts';
 import { Stepper } from './bits.tsx';
 import { ReminderRulesEditor } from './RemindersEditor.tsx';
@@ -29,14 +39,14 @@ export function SpaceModal() {
   const modal = useDrawerFeature((s) => s.spaceModal);
   const close = useDrawerFeature((s) => s.closeSpaceModal);
   const { data: spaces = [] } = useSpaces();
-  const createSpace = useMutationAction('createSpace');
-  const patchSpace = useMutationAction('patchSpace');
-  const archiveSpace = useMutationAction('archiveSpace');
-  const restoreSpace = useMutationAction('restoreSpace');
-  const deleteSpace = useMutationAction('deleteSpace');
-  const createProject = useMutationAction('createProject');
-  const patchProject = useMutationAction('patchProject');
-  const deleteProject = useMutationAction('deleteProject');
+  const createSpace = useAction(createSpaceAction);
+  const patchSpace = useAction(patchSpaceAction);
+  const archiveSpace = useAction(archiveSpaceAction);
+  const restoreSpace = useAction(restoreSpaceAction);
+  const deleteSpace = useAction(deleteSpaceAction);
+  const createProject = useAction(createProjectAction);
+  const patchProject = useAction(patchProjectAction);
+  const deleteProject = useAction(deleteProjectAction);
 
   const existing: SpaceDTO | undefined = modal && modal.spaceId !== 'new' ? spaces.find((s) => s.id === modal.spaceId) : undefined;
 
@@ -92,24 +102,24 @@ export function SpaceModal() {
     };
     if (!isEdit) {
       const spaceId = newId();
-      createSpace.run({ body: { ...body, id: spaceId, kind } } as never);
+      createSpace.run({ body: { ...body, id: spaceId, kind } });
       for (const p of projects) {
         if (p.name.trim()) {
-          createProject.run({ params: { id: spaceId }, body: { id: p.id ?? newId(), name: p.name.trim(), color: p.color } } as never);
+          createProject.run({ params: { id: spaceId }, body: { id: p.id ?? newId(), name: p.name.trim(), color: p.color } });
         }
       }
     } else {
-      patchSpace.run({ params: { id: existing?.id ?? "" }, body } as never);
+      patchSpace.run({ params: { id: existing?.id ?? '' }, body });
       for (const p of projects) {
         if (p.id && p.name.trim()) {
-          patchProject.run({ params: { id: p.id }, body: { name: p.name.trim(), color: p.color } } as never);
+          patchProject.run({ params: { id: p.id }, body: { name: p.name.trim(), color: p.color } });
         } else if (p.name.trim()) {
-          createProject.run({ params: { id: existing?.id ?? "" }, body: { id: newId(), name: p.name.trim(), color: p.color } } as never);
+          createProject.run({ params: { id: existing?.id ?? '' }, body: { id: newId(), name: p.name.trim(), color: p.color } });
         }
       }
       const removed = (existing?.projects ?? []).filter((ep) => !projects.some((p) => p.id === ep.id));
       for (const rp of removed) {
-        deleteProject.run({ params: { id: rp.id }, spaceId: existing?.id ?? "", snapshot: rp } as never);
+        deleteProject.run({ params: { id: rp.id }, spaceId: existing?.id ?? '', snapshot: rp });
       }
     }
     close();
@@ -134,14 +144,14 @@ export function SpaceModal() {
             )}
             {isEdit && isArchived && (
               <>
-                <Button variant="secondary" size="sm" onClick={() => restoreSpace.run({ params: { id: existing?.id ?? "" }, body: {} } as never)}>
+                <Button variant="secondary" size="sm" onClick={() => restoreSpace.run({ params: { id: existing?.id ?? '' }, body: {} })}>
                   {t('common.restore')}
                 </Button>
                 <Button
                   variant="danger-ghost"
                   size="sm"
                   onClick={() => {
-                    deleteSpace.run({ params: { id: existing?.id ?? "" }, snapshot: existing } as never);
+                    deleteSpace.run({ params: { id: existing?.id ?? '' }, snapshot: existing });
                     close();
                   }}
                 >
@@ -212,7 +222,7 @@ export function SpaceModal() {
               aria-label={ic}
               onClick={() => setIcon(ic)}
             >
-              <Icon name={ic as never} />
+              <Icon name={ic} />
             </button>
           ))}
         </div>
@@ -299,7 +309,7 @@ export function SpaceModal() {
               <Button
                 variant="primary"
                 onClick={() => {
-                  archiveSpace.run({ params: { id: existing.id }, body: {} } as never);
+                  archiveSpace.run({ params: { id: existing.id }, body: {} });
                   setConfirmArchive(false);
                   close();
                 }}

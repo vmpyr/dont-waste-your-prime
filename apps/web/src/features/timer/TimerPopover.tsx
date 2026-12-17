@@ -6,6 +6,7 @@ import { useMe, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { runAction } from '../completion/runAction.ts';
 import { openCompletion } from '../completion/store.ts';
+import { stopTimerAction, discardTimerAction } from './actions.ts';
 import { useTimerState } from './useTimerState.ts';
 import { formatElapsed } from './format.ts';
 
@@ -71,7 +72,7 @@ export function TimerPopover({ onClose }: { onClose: () => void }) {
         <Button
           variant="secondary"
           onClick={() => {
-            runAction('stopTimerAction', { body: { notDone: true } });
+            runAction(stopTimerAction, { body: { notDone: true } });
             onClose();
           }}
         >
@@ -80,7 +81,7 @@ export function TimerPopover({ onClose }: { onClose: () => void }) {
         <Button
           variant="ghost"
           onClick={() => {
-            runAction('discardTimerAction', { body: {} });
+            runAction(discardTimerAction, { body: {} });
             onClose();
           }}
         >

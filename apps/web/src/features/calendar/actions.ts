@@ -12,7 +12,7 @@ import {
   type EventInstanceDTO,
   type TaskDTO,
 } from '@prime/contracts';
-import { defineAction } from '../../api/actions.ts';
+import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { replaceTaskInCaches } from '../../api/optimistic/helpers.ts';
 import type { CalendarCreateBody } from './create/types.ts';
 
@@ -90,7 +90,7 @@ function removeEventFromCalendarCaches(queryClient: QueryClient, key: string): v
   }));
 }
 
-defineAction({
+export const calendarCreateTaskAction: ActionHandle<typeof createTask> = defineAction({
   name: 'calendarCreateTask',
   endpoint: createTask,
   optimistic: (qc, input) => {
@@ -102,7 +102,7 @@ defineAction({
   labelKey: 'calendar.kind.task',
 });
 
-defineAction({
+export const calendarCreateEventAction: ActionHandle<typeof createEvent> = defineAction({
   name: 'calendarCreateEvent',
   endpoint: createEvent,
   optimistic: (qc, input) => {
@@ -136,7 +136,7 @@ defineAction({
   labelKey: 'calendar.kind.event',
 });
 
-defineAction({
+export const calendarMoveEventAction: ActionHandle<typeof patchEvent> = defineAction({
   name: 'calendarMoveEvent',
   endpoint: patchEvent,
   optimistic: (qc, input) => {
@@ -153,7 +153,7 @@ defineAction({
   labelKey: 'calendar.drag.moved',
 });
 
-defineAction({
+export const calendarDeleteTaskAction: ActionHandle<typeof deleteTask> = defineAction({
   name: 'calendarDeleteTask',
   endpoint: deleteTask,
   optimistic: (qc, input) => {
@@ -169,7 +169,7 @@ defineAction({
   labelKey: 'calendar.context.delete',
 });
 
-defineAction({
+export const calendarDeleteEventAction: ActionHandle<typeof deleteEvent> = defineAction({
   name: 'calendarDeleteEvent',
   endpoint: deleteEvent,
   optimistic: (qc, input) => {

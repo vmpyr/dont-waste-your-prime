@@ -1,7 +1,8 @@
-// Profile & locale: avatar color + password change; locale controls.
+// Profile & locale: name + avatar color (patchMe), password change, locale.
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, PALETTE_COLORS, changePassword, type PaletteColor } from '@prime/contracts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ApiError, PALETTE_COLORS, changePassword, patchMe, type PaletteColor } from '@prime/contracts';
 import { api } from '../../../api/client.ts';
 import { useMe, useSettings } from '../../../hooks/useQueries.ts';
 import { useToasts } from '../../../state/toasts.ts';
@@ -19,6 +20,7 @@ const AVATAR_COLORS = PALETTE_COLORS as readonly string[];
 
 export function ProfilePage() {
   const { t } = useTranslation('settings');
+  const queryClient = useQueryClient();
   const { data: me } = useMe();
   const { data: settings } = useSettings();
   const { patch, saving } = useSettingsPatch();
@@ -26,12 +28,23 @@ export function ProfilePage() {
 
   const name = me?.user.name ?? '';
   const email = me?.user.email ?? '';
+  const avatarColor = me?.user.avatarColor ?? 'indigo';
   const initials = name
     .split(' ')
     .map((p) => p[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+  // Profile PATCH (name / avatar color); the response replaces the session.
+  const profileMut = useMutation({
+    mutationFn: (body: { name?: string; avatarColor?: PaletteColor }) =>
+      api(patchMe, { body }).then((r) => r.data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['me'], data);
+      useToasts.getState().show({ variant: 'success', message: t('saved'), duration: 3000 });
+    },
+  });
 
   const theme = settings?.theme ?? 'system';
   const hour12 = patchToHour12(settings?.hour12 ?? null);
@@ -44,9 +57,23 @@ export function ProfilePage() {
 
   return (
     <>
-      <Section title={t('profile.sectionAccount')} status={<SaveStatus saving={saving} online={online} />} />
+      <Section
+        title={t('profile.sectionAccount')}
+        status={<SaveStatus saving={saving || profileMut.isPending} online={online} />}
+      />
       <Row label={t('profile.name')} desc={t('profile.nameDesc')}>
-        <Input value={name} disabled readOnly style={{ width: 220 }} aria-label={t('profile.name')} />
+        <span className="st-name-edit">
+          <Input
+            defaultValue={name}
+            style={{ width: 220 }}
+            aria-label={t('profile.name')}
+            onBlur={(e) => {
+              const next = e.target.value.trim();
+              if (next && next !== name) profileMut.mutate({ name: next });
+              else e.target.value = name;
+            }}
+          />
+        </span>
       </Row>
       <Row label={t('profile.email')} desc={t('profile.emailDesc')}>
         <Input value={email} disabled readOnly style={{ width: 220 }} aria-label={t('profile.email')} />
@@ -54,7 +81,7 @@ export function ProfilePage() {
       <Row label={t('profile.avatarColor')} desc={t('profile.avatarColorDesc')}>
         <div className="st-avatar-row">
           <span
-            className={['avatar', `c-${settings?.avatarColor ?? 'indigo'}`].filter(Boolean).join(' ')}
+            className={['avatar', `c-${avatarColor}`].filter(Boolean).join(' ')}
             style={{ '--avatar-bg': 'var(--c)' } as CSSProperties}
           >
             {initials || '?'}
@@ -66,8 +93,8 @@ export function ProfilePage() {
                 type="button"
                 title={color}
                 aria-label={color}
-                className={['swatch', `c-${color}`, color === settings?.avatarColor && 'swatch--selected'].filter(Boolean).join(' ')}
-                onClick={() => patch({ avatarColor: color as PaletteColor })}
+                className={['swatch', `c-${color}`, color === avatarColor && 'swatch--selected'].filter(Boolean).join(' ')}
+                onClick={() => profileMut.mutate({ avatarColor: color as PaletteColor })}
               />
             ))}
           </div>

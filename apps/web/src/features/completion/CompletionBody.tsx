@@ -26,7 +26,8 @@ import {
   SpaceChip,
   Textarea,
 } from '../../ui/index.ts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
+import { completeTaskAction, skipTaskAction, reopenTaskAction } from '../../api/optimistic/tasks.ts';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
@@ -58,8 +59,8 @@ export function CompletionBody({
   const { data: meData } = useMe();
   const { data: spaces } = useSpaces();
   const form = useCompletionForm(task, timeEntries, { fromTimer });
-  const complete = useMutationAction('completeTask');
-  const skip = useMutationAction('skipTask');
+  const complete = useAction(completeTaskAction);
+  const skip = useAction(skipTaskAction);
 
   const [mode, setMode] = useState<'complete' | 'skip'>(initialMode);
   const [skipReason, setSkipReason] = useState<SkipReason | null>(null);
@@ -78,19 +79,21 @@ export function CompletionBody({
   });
 
   const pushUndo = (label: string) => {
-    useUndo.getState().push({ label, inverse: () => runAction('reopenTask', { params: { id: task.id }, body: {} }) });
+    useUndo.getState().push({ label, inverse: () => runAction(reopenTaskAction, { params: { id: task.id }, body: {} }) });
   };
 
   const submit = () => {
-    const body: Record<string, unknown> = {
-      finishedAt: form.finishedAt,
-      startedAt: form.startedAt,
-      notesMd: form.notesMd,
-      templateValues: form.templateValues,
-    };
-    if (form.reflectionReason) body.reflectionReason = form.reflectionReason;
-    if (form.reflectionText) body.reflectionText = form.reflectionText;
-    complete.run({ params: { id: task.id }, body } as never);
+    complete.run({
+      params: { id: task.id },
+      body: {
+        finishedAt: form.finishedAt,
+        startedAt: form.startedAt,
+        notesMd: form.notesMd,
+        templateValues: form.templateValues,
+        ...(form.reflectionReason ? { reflectionReason: form.reflectionReason } : {}),
+        ...(form.reflectionText ? { reflectionText: form.reflectionText } : {}),
+      },
+    });
     pushUndo(t('undo'));
     useToasts.getState().show({
       variant: 'success',
@@ -103,7 +106,7 @@ export function CompletionBody({
 
   const submitSkip = () => {
     if (!skipReason) return;
-    skip.run({ params: { id: task.id }, body: { reason: skipReason, text: skipText || undefined } } as never);
+    skip.run({ params: { id: task.id }, body: { reason: skipReason, text: skipText || undefined } });
     pushUndo(t('undo'));
     useToasts.getState().show({
       variant: 'success',

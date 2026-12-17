@@ -10,15 +10,21 @@ import { reflectionKindFor } from '@prime/core/domain';
 import { computeCompletionDefaults } from './useCompletionForm.ts';
 import { CompletionBody } from './CompletionBody.tsx';
 
-vi.mock('../../api/actions.ts', () => {
+vi.mock('../../api/actions.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/actions.ts')>();
   const calls: Array<{ name: string; input: unknown }> = [];
   return {
+    ...actual,
     getActionCalls: () => calls,
     clearActionCalls: () => {
       calls.length = 0;
     },
     useMutationAction: (name: string) => ({
       run: (input: unknown) => calls.push({ name, input }),
+      isPending: false,
+    }),
+    useAction: (handle: { name: string }) => ({
+      run: (input: unknown) => calls.push({ name: handle.name, input }),
       isPending: false,
     }),
   };

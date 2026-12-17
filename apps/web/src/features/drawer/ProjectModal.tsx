@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { newId, type PaletteColor, type ReminderRule, type SpaceDTO } from '@prime/contracts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useSpaces } from '../../hooks/useQueries.ts';
 import { Button, Dialog, Input, Select, Switch } from '../../ui/index.ts';
+import { createProjectAction, patchProjectAction } from './actions.ts';
 import { PALETTE } from './palette.ts';
 import { Stepper } from './bits.tsx';
 import { ReminderRulesEditor } from './RemindersEditor.tsx';
@@ -16,8 +17,8 @@ export function ProjectModal() {
   const modal = useDrawerFeature((s) => s.projectModal);
   const close = useDrawerFeature((s) => s.closeProjectModal);
   const { data: spaces = [] } = useSpaces();
-  const createProject = useMutationAction('createProject');
-  const patchProject = useMutationAction('patchProject');
+  const createProject = useAction(createProjectAction);
+  const patchProject = useAction(patchProjectAction);
 
   const space: SpaceDTO | undefined = modal ? spaces.find((s) => s.id === modal.spaceId) : undefined;
   const existing =
@@ -61,9 +62,9 @@ export function ProjectModal() {
       visible: existing?.visible ?? true,
     };
     if (isEdit) {
-      patchProject.run({ params: { id: existing?.id ?? "" }, body } as never);
+      patchProject.run({ params: { id: existing?.id ?? '' }, body });
     } else {
-      createProject.run({ params: { id: modal.spaceId }, body: { ...body, id: newId() } } as never);
+      createProject.run({ params: { id: modal.spaceId }, body: { ...body, id: newId() } });
     }
     close();
   }

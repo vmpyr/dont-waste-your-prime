@@ -10,7 +10,7 @@ import {
   type TimeEntryDTO,
 } from '@prime/contracts';
 import { transition, type TaskLike } from '@prime/core/domain';
-import { defineAction } from '../../api/actions.ts';
+import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { replaceTaskInCaches } from '../../api/optimistic/helpers.ts';
 import { useTimer } from '../../state/timer.ts';
 
@@ -66,7 +66,7 @@ function invalidateTasks(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: ['timer'] });
 }
 
-defineAction({
+export const startTimerAction: ActionHandle<typeof startTimer> = defineAction({
   name: 'startTimerAction',
   endpoint: startTimer,
   optimistic: (qc, input) => {
@@ -86,7 +86,7 @@ defineAction({
   invalidate: [...TASK_ROOTS],
 });
 
-defineAction({
+export const stopTimerAction: ActionHandle<typeof stopTimer> = defineAction({
   name: 'stopTimerAction',
   endpoint: stopTimer,
   onSuccess: () => useTimer.getState().setTimer(null, null),
@@ -94,7 +94,7 @@ defineAction({
   invalidate: ['timer', ...TASK_ROOTS],
 });
 
-defineAction({
+export const discardTimerAction: ActionHandle<typeof discardTimer> = defineAction({
   name: 'discardTimerAction',
   endpoint: discardTimer,
   onSuccess: () => useTimer.getState().setTimer(null, null),

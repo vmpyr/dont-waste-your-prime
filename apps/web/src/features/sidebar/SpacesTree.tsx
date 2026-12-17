@@ -5,9 +5,10 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
 import { formatDuration } from '@prime/core';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { Button, EmptyState, Icon, Menu, Popover, Tooltip, type IconName } from '../../ui/index.ts';
+import { toggleSpaceVisibilityAction, toggleProjectVisibilityAction, archiveSpaceSidebarAction } from './actions.ts';
 import { useTargets } from './useQueries.ts';
 import { weekStartOf } from './backlog.ts';
 import { openProjectModalGuarded, openSpaceModalGuarded } from './guards.ts';
@@ -32,9 +33,9 @@ export function SpacesTree() {
   const weekStartDate = useMemo(() => weekStartOf(today, weekStart), [today, weekStart]);
   const { data: targets } = useTargets(weekStartDate);
 
-  const toggleSpace = useMutationAction('toggleSpaceVisibility');
-  const toggleProject = useMutationAction('toggleProjectVisibility');
-  const archive = useMutationAction('archiveSpaceSidebar');
+  const toggleSpace = useAction(toggleSpaceVisibilityAction);
+  const toggleProject = useAction(toggleProjectVisibilityAction);
+  const archive = useAction(archiveSpaceSidebarAction);
 
   const [collapsed, setCollapsed] = useState(false);
   const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(new Set());
@@ -113,10 +114,10 @@ export function SpacesTree() {
                 return next;
               })
             }
-            onToggle={() => toggleSpace.run({ params: { id: space.id }, body: { visible: !space.visible } } as never)}
-            onArchive={() => archive.run({ params: { id: space.id } } as never)}
+            onToggle={() => toggleSpace.run({ params: { id: space.id }, body: { visible: !space.visible } })}
+            onArchive={() => archive.run({ params: { id: space.id } })}
             onToggleProject={(projectId, visible) =>
-              toggleProject.run({ params: { id: projectId }, body: { visible } } as never)
+              toggleProject.run({ params: { id: projectId }, body: { visible } })
             }
           />
         ))}

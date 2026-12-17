@@ -18,7 +18,8 @@ import { effectiveRules } from '@prime/core/domain';
 import { formatDayLabel, formatDuration, formatRange, formatTime } from '@prime/core/format';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
-import { useMutationAction } from '../../api/actions.ts';
+import { useAction } from '../../api/actions.ts';
+import { unscheduleTaskAction } from '../../api/optimistic/tasks.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Icon } from '../../icons/sprite.tsx';
@@ -39,6 +40,14 @@ import { useToasts } from '../../state/toasts.ts';
 import { undoLast } from '../../state/undo.ts';
 import { useUi } from '../../state/ui.ts';
 import { useDebouncedAutosave, useTaskDetail } from './hooks.ts';
+import {
+  patchTaskAction,
+  deleteTaskAction,
+  deleteRoutineAction,
+  duplicateTaskAction,
+} from './actions.ts';
+import { startTimerAction, stopTimerAction } from '../timer/actions.ts';
+import { skipTaskAction } from '../../api/optimistic/tasks.ts';
 import { openCompletionGuarded, openSuggestGuarded } from './guards.ts';
 import { CompletionCard, completionDeviationLabel, plannedMinutes } from './CompletionCard.tsx';
 import { RemindersEditor } from './RemindersEditor.tsx';
@@ -91,10 +100,10 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
   }, [task]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const patch = useMutationAction('patchTask');
-  const unschedule = useMutationAction('unscheduleTask');
+  const patch = useAction(patchTaskAction);
+  const unschedule = useAction(unscheduleTaskAction);
   const autosave = useDebouncedAutosave(!!task, (body) => {
-    patch.run({ params: { id }, body: { baseVersion: task?.version ?? 0, ...body } } as never);
+    patch.run({ params: { id }, body: { baseVersion: task?.version ?? 0, ...body } });
   });
 
   const tz: TimeZone = me?.settings.timezone ?? 'UTC';
@@ -122,7 +131,7 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
         variant: 'edit',
         onApply: (scope) => {
           if (scope === 'this') {
-            patch.run({ params: { id: task.id }, query: { scope: 'this' }, body: { baseVersion: task.version, startAt, endAt } } as never);
+            patch.run({ params: { id: task.id }, query: { scope: 'this' }, body: { baseVersion: task.version, startAt, endAt } });
           } else {
             if (task.routineId) openRoutineDrawer(task.routineId);
             useToasts.getState().show({ variant: 'default', message: t('toast.openedRoutine'), duration: 6000 });
@@ -134,7 +143,7 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
         params: { id: task.id },
         ...(task.routineId != null ? { query: { scope: 'this' } } : {}),
         body: { baseVersion: task.version, startAt, endAt },
-      } as never);
+      });
     }
   };
 
@@ -184,7 +193,7 @@ export function TaskDrawer({ id, initialTab, onClose }: { id: string; initialTab
                 variant="ghost"
                 size="sm"
                 style={{ color: 'var(--warning)' }}
-                onClick={() => unschedule.run({ params: { id: task.id }, body: { baseVersion: task.version } } as never)}
+                onClick={() => unschedule.run({ params: { id: task.id }, body: { baseVersion: task.version } })}
               >
                 {t('missedBanner.backToUnscheduled')}
               </Button>
@@ -288,12 +297,12 @@ function TaskHeader({
   onClose: () => void;
 }) {
   const { t } = useTranslation('drawer');
-  const timerStart = useMutationAction('timerStart');
-  const timerStop = useMutationAction('timerStop');
-  const duplicate = useMutationAction('duplicateTask');
-  const unschedule = useMutationAction('unscheduleTask');
-  const deleteTask = useMutationAction('deleteTask');
-  const deleteRoutine = useMutationAction('deleteRoutine');
+  const timerStart = useAction(startTimerAction);
+  const timerStop = useAction(stopTimerAction);
+  const duplicate = useAction(duplicateTaskAction);
+  const unschedule = useAction(unscheduleTaskAction);
+  const deleteTask = useAction(deleteTaskAction);
+  const deleteRoutine = useAction(deleteRoutineAction);
   const [menuOpen, setMenuOpen] = useState(false);
   const toasts = useToasts.getState();
 
@@ -305,10 +314,10 @@ function TaskHeader({
         itemLabel: occurrenceLabel(task, tz),
         variant: 'delete',
         onApply: (scope) => {
-          if (scope === 'all') {
-            deleteRoutine.run({ params: { id: task.routineId } } as never);
+          if (scope === 'all' && task.routineId != null) {
+            deleteRoutine.run({ params: { id: task.routineId } });
           } else {
-            deleteTask.run({ params: { id: task.id }, query: { scope }, snapshot: task } as never);
+            deleteTask.run({ params: { id: task.id }, query: { scope }, snapshot: task });
             toasts.show({ variant: 'default', message: t('toast.taskDeleted'), duration: 8000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });
           }
           onClose();
@@ -316,7 +325,7 @@ function TaskHeader({
       });
       return;
     }
-    deleteTask.run({ params: { id: task.id }, snapshot: task } as never);
+    deleteTask.run({ params: { id: task.id }, snapshot: task });
     toasts.show({ variant: 'default', message: t('toast.taskDeleted'), duration: 8000, actions: [{ label: t('toast.undo'), onClick: () => void undoLast() }] });
     onClose();
   }
@@ -337,9 +346,9 @@ function TaskHeader({
         />
         <div className="dr-actions">
           {task.timerRunning ? (
-            <IconButton icon="square" size="sm" label={t('header.stopTimer')} onClick={() => timerStop.run({ params: {}, body: { notDone: true } } as never)} />
+            <IconButton icon="square" size="sm" label={t('header.stopTimer')} onClick={() => timerStop.run({ params: {}, body: { notDone: true } })} />
           ) : (
-            <IconButton icon="play" size="sm" label={t('header.startTimer')} onClick={() => timerStart.run({ params: {}, body: { taskId: task.id } } as never)} />
+            <IconButton icon="play" size="sm" label={t('header.startTimer')} onClick={() => timerStart.run({ params: {}, body: { taskId: task.id } })} />
           )}
           <IconButton icon="sparkles" size="sm" label={t('header.suggest')} onClick={() => void openSuggestGuarded(task.id)} />
           <Popover
@@ -355,7 +364,7 @@ function TaskHeader({
                   className="menu__item"
                   role="menuitem"
                   onClick={() => {
-                    duplicate.run({ params: { id: task.id }, body: { baseVersion: task.version } } as never);
+                    duplicate.run({ params: { id: task.id }, body: { baseVersion: task.version } });
                     toasts.show({ variant: 'default', message: t('toast.duplicated'), duration: 6000 });
                     setMenuOpen(false);
                   }}
@@ -368,7 +377,7 @@ function TaskHeader({
                     className="menu__item"
                     role="menuitem"
                     onClick={() => {
-                      unschedule.run({ params: { id: task.id }, body: { baseVersion: task.version } } as never);
+                      unschedule.run({ params: { id: task.id }, body: { baseVersion: task.version } });
                       setMenuOpen(false);
                     }}
                   >
@@ -388,7 +397,7 @@ function TaskHeader({
         </div>
       </div>
       <div className="dr-status">
-        <span>{statusLine(task, tz, (k, o) => String(t(k, o as never)))}</span>
+        <span>{statusLine(task, tz, (k, o) => String(t(k, o as Record<string, unknown>)))}</span>
         <span className="dr-save">{saveStatus}</span>
       </div>
     </div>
@@ -397,7 +406,7 @@ function TaskHeader({
 
 function SkipMenuItem({ task, onClose }: { task: TaskDTO; onClose: () => void }) {
   const { t } = useTranslation('drawer');
-  const skip = useMutationAction('skipTask');
+  const skip = useAction(skipTaskAction);
   const [open, setOpen] = useState(false);
   return (
     <Popover
@@ -417,7 +426,7 @@ function SkipMenuItem({ task, onClose }: { task: TaskDTO; onClose: () => void })
               key={reason}
               className="chip chip--select"
               onClick={() => {
-                skip.run({ params: { id: task.id }, body: { reason, baseVersion: task.version } } as never);
+                skip.run({ params: { id: task.id }, body: { reason, baseVersion: task.version } });
                 setOpen(false);
                 onClose();
               }}
@@ -432,13 +441,13 @@ function SkipMenuItem({ task, onClose }: { task: TaskDTO; onClose: () => void })
 }
 
 function SkipButton({ task, label, warn }: { task: TaskDTO; label: string; warn?: boolean }) {
-  const skip = useMutationAction('skipTask');
+  const skip = useAction(skipTaskAction);
   return (
     <Button
       variant="ghost"
       size="sm"
       style={warn ? { color: 'var(--warning)' } : undefined}
-      onClick={() => skip.run({ params: { id: task.id }, body: { reason: 'no_time', baseVersion: task.version } } as never)}
+      onClick={() => skip.run({ params: { id: task.id }, body: { reason: 'no_time', baseVersion: task.version } })}
     >
       {label}
     </Button>

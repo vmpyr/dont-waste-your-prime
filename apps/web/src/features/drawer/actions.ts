@@ -25,8 +25,6 @@ import {
   patchTimeEntry,
   restoreSpace,
   restoreTask,
-  startTimer,
-  stopTimer,
   unarchiveRoutine,
   type EventDTO,
   type ProjectDTO,
@@ -36,7 +34,7 @@ import {
   type TimeEntryDTO,
 } from '@prime/contracts';
 import { newId } from '@prime/contracts';
-import { defineAction } from '../../api/actions.ts';
+import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { enqueue, registerCallbacks, type OutboxItem } from '../../api/outbox.ts';
 import {
   addSpaceToCaches,
@@ -78,7 +76,7 @@ function enqueueInverse(queryClient: QueryClient, roots: readonly string[], item
 
 // ---- tasks ---------------------------------------------------------------
 
-defineAction({
+export const patchTaskAction: ActionHandle<typeof patchTask> = defineAction({
   name: 'patchTask',
   endpoint: patchTask,
   optimistic: (qc, input) => {
@@ -97,7 +95,7 @@ patchTaskInCaches(qc, params.id, patch);
   invalidate: [...TASK_ROOTS],
 });
 
-defineAction({
+export const deleteTaskAction: ActionHandle<typeof deleteTask> = defineAction({
   name: 'deleteTask',
   endpoint: deleteTask,
   optimistic: (qc, input) => {
@@ -121,7 +119,7 @@ defineAction({
   labelKey: 'drawer.toast.undo',
 });
 
-defineAction({
+export const restoreTaskAction: ActionHandle<typeof restoreTask> = defineAction({
   name: 'restoreTask',
   endpoint: restoreTask,
   onSuccess: (qc, data) => replaceTaskInAllCaches(qc, data as TaskDTO),
@@ -131,7 +129,7 @@ defineAction({
   invalidate: [...TASK_ROOTS],
 });
 
-defineAction({
+export const duplicateTaskAction: ActionHandle<typeof duplicateTask> = defineAction({
   name: 'duplicateTask',
   endpoint: duplicateTask,
   onSuccess: (qc, data) => {
@@ -142,14 +140,14 @@ defineAction({
 
 // ---- events --------------------------------------------------------------
 
-defineAction({
+export const createEventAction: ActionHandle<typeof createEvent> = defineAction({
   name: 'createEvent',
   endpoint: createEvent,
   onSuccess: (qc, data) => patchEventInCaches(qc, data as EventDTO),
   invalidate: [...EVENT_ROOTS],
 });
 
-defineAction({
+export const patchEventAction: ActionHandle<typeof patchEvent> = defineAction({
   name: 'patchEvent',
   endpoint: patchEvent,
   optimistic: (qc, input) => {
@@ -166,7 +164,7 @@ const existing = qc.getQueryData<EventDTO>(['event', params.id]);
   invalidate: [...EVENT_ROOTS],
 });
 
-defineAction({
+export const deleteEventAction: ActionHandle<typeof deleteEvent> = defineAction({
   name: 'deleteEvent',
   endpoint: deleteEvent,
   optimistic: (qc, input) => {
@@ -194,7 +192,7 @@ defineAction({
 
 // ---- routines ------------------------------------------------------------
 
-defineAction({
+export const createRoutineAction: ActionHandle<typeof createRoutine> = defineAction({
   name: 'createRoutine',
   endpoint: createRoutine,
   onSuccess: (qc, data) => {
@@ -210,7 +208,7 @@ function replaceRoutine(qc: QueryClient, data: unknown): void {
   replaceRoutineInAllCaches(qc, data as RoutineDTO);
 }
 
-defineAction({
+export const patchRoutineAction: ActionHandle<typeof patchRoutine> = defineAction({
   name: 'patchRoutine',
   endpoint: patchRoutine,
   onSuccess: replaceRoutine,
@@ -220,21 +218,21 @@ defineAction({
   invalidate: [...ROUTINE_ROOTS],
 });
 
-defineAction({
+export const archiveRoutineAction: ActionHandle<typeof archiveRoutine> = defineAction({
   name: 'archiveRoutine',
   endpoint: archiveRoutine,
   onSuccess: replaceRoutine,
   invalidate: [...ROUTINE_ROOTS],
 });
 
-defineAction({
+export const unarchiveRoutineAction: ActionHandle<typeof unarchiveRoutine> = defineAction({
   name: 'unarchiveRoutine',
   endpoint: unarchiveRoutine,
   onSuccess: replaceRoutine,
   invalidate: [...ROUTINE_ROOTS],
 });
 
-defineAction({
+export const deleteRoutineAction: ActionHandle<typeof deleteRoutine> = defineAction({
   name: 'deleteRoutine',
   endpoint: deleteRoutine,
   optimistic: (qc, input) => {
@@ -262,14 +260,14 @@ defineAction({
 
 // ---- spaces / projects ---------------------------------------------------
 
-defineAction({
+export const createSpaceAction: ActionHandle<typeof createSpace> = defineAction({
   name: 'createSpace',
   endpoint: createSpace,
   onSuccess: (qc, data) => addSpaceToCaches(qc, data as SpaceDTO),
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const patchSpaceAction: ActionHandle<typeof patchSpace> = defineAction({
   name: 'patchSpace',
   endpoint: patchSpace,
   optimistic: (qc, input) => {
@@ -285,21 +283,21 @@ const existing = qc
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const archiveSpaceAction: ActionHandle<typeof archiveSpace> = defineAction({
   name: 'archiveSpace',
   endpoint: archiveSpace,
   onSuccess: (qc, data) => replaceSpaceInCaches(qc, data as SpaceDTO),
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const restoreSpaceAction: ActionHandle<typeof restoreSpace> = defineAction({
   name: 'restoreSpace',
   endpoint: restoreSpace,
   onSuccess: (qc, data) => replaceSpaceInCaches(qc, data as SpaceDTO),
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const deleteSpaceAction: ActionHandle<typeof deleteSpace> = defineAction({
   name: 'deleteSpace',
   endpoint: deleteSpace,
   optimistic: (qc, input) => {
@@ -328,7 +326,7 @@ defineAction({
   labelKey: 'drawer.toast.undo',
 });
 
-defineAction({
+export const createProjectAction: ActionHandle<typeof createProject> = defineAction({
   name: 'createProject',
   endpoint: createProject,
   onSuccess: (qc, data) => {
@@ -346,7 +344,7 @@ defineAction({
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const patchProjectAction: ActionHandle<typeof patchProject> = defineAction({
   name: 'patchProject',
   endpoint: patchProject,
   onSuccess: (qc, data) => {
@@ -366,7 +364,7 @@ defineAction({
   invalidate: [...SPACE_ROOTS],
 });
 
-defineAction({
+export const deleteProjectAction: ActionHandle<typeof deleteProject> = defineAction({
   name: 'deleteProject',
   endpoint: deleteProject,
   optimistic: (qc, input) => {
@@ -409,7 +407,7 @@ defineAction({
 
 // ---- time entries --------------------------------------------------------
 
-defineAction({
+export const createTimeEntryAction: ActionHandle<typeof createTimeEntry> = defineAction({
   name: 'createTimeEntry',
   endpoint: createTimeEntry,
   optimistic: (qc, input) => {
@@ -436,7 +434,7 @@ defineAction({
   invalidate: [...TIME_ENTRY_ROOTS],
 });
 
-defineAction({
+export const patchTimeEntryAction: ActionHandle<typeof patchTimeEntry> = defineAction({
   name: 'patchTimeEntry',
   endpoint: patchTimeEntry,
   optimistic: (qc, input) => {
@@ -457,7 +455,7 @@ defineAction({
   invalidate: [...TIME_ENTRY_ROOTS],
 });
 
-defineAction({
+export const deleteTimeEntryAction: ActionHandle<typeof deleteTimeEntry> = defineAction({
   name: 'deleteTimeEntry',
   endpoint: deleteTimeEntry,
   optimistic: (qc, input) => {
@@ -487,16 +485,4 @@ defineAction({
   labelKey: 'drawer.toast.undo',
 });
 
-// ---- timer ---------------------------------------------------------------
-
-defineAction({
-  name: 'timerStart',
-  endpoint: startTimer,
-  invalidate: ['timer', 'tasks', 'task', 'calendar', 'upcoming'],
-});
-
-defineAction({
-  name: 'timerStop',
-  endpoint: stopTimer,
-  invalidate: ['timer', 'tasks', 'task', 'calendar', 'upcoming'],
-});
+// Timer start/stop live in features/timer/actions.ts (startTimerAction etc.).

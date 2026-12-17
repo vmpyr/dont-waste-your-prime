@@ -6,6 +6,7 @@ import { useNow } from '../../hooks/useNow.ts';
 import { useTimerState } from './useTimerState.ts';
 import { formatElapsed } from './format.ts';
 import { runAction } from '../completion/runAction.ts';
+import { stopTimerAction } from './actions.ts';
 
 export function TimerMiniBar() {
   const { t } = useTranslation('timer');
@@ -28,7 +29,7 @@ export function TimerMiniBar() {
         type="button"
         className="tm-minibar__stop"
         aria-label={t('stop')}
-        onClick={() => runAction('stopTimerAction', { body: { notDone: true } })}
+        onClick={() => runAction(stopTimerAction, { body: { notDone: true } })}
       >
         <Icon name="square" />
       </button>

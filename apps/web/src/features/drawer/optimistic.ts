@@ -27,27 +27,36 @@ function forEachQuery<T>(queryClient: QueryClient, root: string, updater: Update
 
 // ---- tasks ---------------------------------------------------------------
 
+/** Merge a partial patch into a task; completion edits deep-merge. */
+function mergeTask(t: TaskDTO, patch: Partial<TaskDTO>): TaskDTO {
+  const merged = { ...t, ...patch, version: t.version + 1 };
+  if (patch.completion && t.completion) {
+    merged.completion = { ...t.completion, ...patch.completion };
+  }
+  return merged;
+}
+
 /** Merge a partial patch into the task in every task-containing cache. */
 export function patchTaskInCaches(queryClient: QueryClient, id: string, patch: Partial<TaskDTO>): void {
   forEachQuery<TaskDTO[]>(queryClient, 'tasks', (data) =>
-    data.map((t) => (t.id === id ? { ...t, ...patch, version: t.version + 1 } : t)),
+    data.map((t) => (t.id === id ? mergeTask(t, patch) : t)),
   );
   forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => ({
     ...data,
-    tasks: data.tasks.map((t) => (t.id === id ? { ...t, ...patch, version: t.version + 1 } : t)),
+    tasks: data.tasks.map((t) => (t.id === id ? mergeTask(t, patch) : t)),
   }));
   forEachQuery<UpcomingCache>(queryClient, 'upcoming', (data) => ({
     ...data,
     days: data.days.map((d) => ({
       ...d,
-      tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...patch, version: t.version + 1 } : t)),
+      tasks: d.tasks.map((t) => (t.id === id ? mergeTask(t, patch) : t)),
     })),
   }));
   const detail = queryClient.getQueryData<TaskDetailDTO>(['task', id]);
   if (detail?.task) {
     queryClient.setQueryData<TaskDetailDTO>(['task', id], {
       ...detail,
-      task: { ...detail.task, ...patch, version: detail.task.version + 1 },
+      task: mergeTask(detail.task, patch),
     });
   }
 }

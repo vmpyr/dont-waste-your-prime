@@ -10,6 +10,7 @@ import { useTimerState } from './useTimerState.ts';
 import { formatElapsed } from './format.ts';
 import { TimerPopover } from './TimerPopover.tsx';
 import { runAction } from '../completion/runAction.ts';
+import { stopTimerAction } from './actions.ts';
 
 export function TimerChip() {
   const { data: timer } = useTimerState();
@@ -31,7 +32,7 @@ export function TimerChip() {
             spaceId={task.spaceId}
             title={task.title}
             entryStartAt={entry.startAt}
-            onStop={() => runAction('stopTimerAction', { body: { notDone: true } })}
+            onStop={() => runAction(stopTimerAction, { body: { notDone: true } })}
           />
         }
         content={<TimerPopover onClose={() => setTimerPopoverOpen(false)} />}

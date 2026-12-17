@@ -20,7 +20,7 @@ export function ActivityTimeline({ activity, tz, now }: ActivityTimelineProps) {
         <div key={item.id} className="dr-activity__item">
           <span className="dr-activity__dot" />
           <div>
-            <span className="dr-activity__text">{activityLabel(item, (k, o) => String(t(k, o as never)), tz)}</span>
+            <span className="dr-activity__text">{activityLabel(item, (k, o) => String(t(k, o as Record<string, unknown>)), tz)}</span>
             <span className="dr-activity__time">{formatWhen(item.at, now, tz)}</span>
           </div>
         </div>

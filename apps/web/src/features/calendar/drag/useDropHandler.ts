@@ -7,7 +7,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { applyMove, type TimeZone } from '@prime/contracts';
 import { formatTime } from '@prime/core';
 import { api } from '../../../api/client.ts';
-import { useMutationAction } from '../../../api/actions.ts';
+import { useAction } from '../../../api/actions.ts';
+import { scheduleTaskAction, unscheduleTaskAction } from '../../../api/optimistic/tasks.ts';
+import { calendarMoveEventAction } from '../actions.ts';
 import { useToasts } from '../../../state/toasts.ts';
 import type { DragItemInfo, DropResult } from './controller.ts';
 import { occurrenceDateOf } from './occurrence.ts';
@@ -20,9 +22,9 @@ import { occurrenceDateOf } from './occurrence.ts';
 export function useDropHandler(tz: TimeZone, hour12: boolean) {
   const { t } = useTranslation('calendar');
   const queryClient = useQueryClient();
-  const schedule = useMutationAction('scheduleTask');
-  const unschedule = useMutationAction('unscheduleTask');
-  const moveEvent = useMutationAction('calendarMoveEvent');
+  const schedule = useAction(scheduleTaskAction);
+  const unschedule = useAction(unscheduleTaskAction);
+  const moveEvent = useAction(calendarMoveEventAction);
 
   const applyMoveTo = useCallback(
     (taskId: string, scope: 'following' | 'all'): Promise<void> =>
@@ -40,18 +42,18 @@ export function useDropHandler(tz: TimeZone, hour12: boolean) {
 
       const undoRestore = () => {
         if (item.startAt === 0) {
-          unschedule.run({ params: { id: item.id } } as never);
+          unschedule.run({ params: { id: item.id } });
         } else {
           schedule.run({
             params: { id: item.id },
             body: { startAt: item.startAt, endAt: item.endAt },
-          } as never);
+          });
         }
       };
 
       if (item.type === 'task') {
         const params = { id: item.id };
-        schedule.run({ params, body: { startAt: from, endAt: to } } as never);
+        schedule.run({ params, body: { startAt: from, endAt: to } });
 
         const movedLabel = t('drag.moved', { title: item.title, day: when(from) });
 
@@ -89,7 +91,7 @@ export function useDropHandler(tz: TimeZone, hour12: boolean) {
         params: { id: eventId },
         body: { startAt: from, endAt: to },
         query: occurrence ? { occurrence, scope: 'this' } : { scope: 'this' },
-      } as never);
+      });
       if (night) {
         useToasts.getState().show({ variant: 'warning', message: t('drag.night'), duration: 6000 });
       }

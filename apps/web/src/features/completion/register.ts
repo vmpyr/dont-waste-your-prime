@@ -3,6 +3,7 @@
 import { registerCommand } from '../../app/commands.ts';
 import { queryClient } from '../../app/queryClient.ts';
 import type { MeResponse, TaskDTO, TaskDetailDTO, TimeEntryDTO } from '@prime/contracts';
+import { completeTaskAction, reopenTaskAction } from '../../api/optimistic/tasks.ts';
 import i18n from '../../i18n/index.ts';
 import { useSelection } from '../../state/selection.ts';
 import { useToasts } from '../../state/toasts.ts';
@@ -31,14 +32,14 @@ export function instantDone(taskId: string): void {
     reflectionThreshold: settings?.reflectionThreshold ?? 0.25,
   });
 
-  runAction('completeTask', {
+  runAction(completeTaskAction, {
     params: { id: taskId },
     body: { finishedAt: defaults.finishedAt, startedAt: defaults.startedAt, notesMd: task.notesMd ?? '' },
   });
 
   useUndo.getState().push({
     label: i18n.t('completion:undo'),
-    inverse: () => runAction('reopenTask', { params: { id: taskId }, body: {} }),
+    inverse: () => runAction(reopenTaskAction, { params: { id: taskId }, body: {} }),
   });
   useToasts.getState().show({
     variant: 'success',
