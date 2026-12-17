@@ -17,13 +17,14 @@ docker compose up -d                       # SQLite, data in the `prime-data` vo
 docker compose -f docker-compose.pg.yml up -d   # PostgreSQL variant
 ```
 
-Open the app and complete the first-run setup to create the admin account. Useful settings:
+Open the app and complete the first-run setup to create the admin account. If `PRIME_SETUP_TOKEN` is not set, a one-time setup code is generated on first boot and printed in the server logs; enter it on the setup screen. Useful settings:
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PRIME_PUBLIC_URL` | `http://localhost:8080` | Absolute URL used for invite/reset links, ICS feeds and notifications |
 | `PRIME_DATABASE_URL` | SQLite in `/data` | Set to `postgres://…` to use PostgreSQL |
 | `PRIME_TRUST_PROXY` | `false` | Honour `X-Forwarded-*` behind a reverse proxy |
+| `PRIME_NOTIFY_ALLOW_PRIVATE` | `false` | Allow ntfy/Gotify servers on private networks |
 
 Admin recovery (no email in v1): `docker compose exec prime prime admin reset-password --email you@example.com`.
 Back up the `/data` volume (SQLite database, secret key, VAPID keys).
