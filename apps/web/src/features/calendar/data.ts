@@ -222,6 +222,9 @@ export function gridItemFromEvent(
     recurring: event.recurring,
     sinceLabel: event.sinceLabel,
     eventId: event.eventId,
+    // Recurring instances carry `eventId@occurrence` keys; keep that so
+    // drags/menus can address a single occurrence (scope=this).
+    occurrenceKey: event.recurring ? event.key : null,
   };
 }
 
@@ -563,5 +566,5 @@ export function elapsedByTaskMap(
 /** Resolved week-start from settings (defaults to Monday). */
 export function useResolvedWeekStart(): Weekday {
   const { data: settings } = useSettings();
-  return settings?.resolvedLocale.weekStart ?? settings?.weekStart ?? 1;
+  return settings?.weekStart ?? settings?.resolvedLocale.weekStart ?? 1;
 }

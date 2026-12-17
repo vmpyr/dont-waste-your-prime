@@ -94,10 +94,14 @@ export interface EventOverridePatchUpdate {
 
 export interface EventsRepo {
   find(id: string): Promise<EventDomain | null>;
+  /** Find including soft-deleted rows (event restore). */
+  findAny(id: string): Promise<EventDomain | null>;
   list(): Promise<EventDomain[]>;
   listByIds(ids: string[]): Promise<EventDomain[]>;
   /** Direct children of a split series (series_parent_id = id), non-deleted. */
   listBySeriesParent(parentId: string): Promise<EventDomain[]>;
+  /** All children including soft-deleted (series restore). */
+  listAnyBySeriesParent(parentId: string): Promise<EventDomain[]>;
   /** Case-insensitive title search for the palette (max 20). */
   searchByTitle(q: string, limit: number): Promise<EventDomain[]>;
   insert(data: EventInsert): Promise<EventDomain>;
@@ -338,6 +342,15 @@ export function eventsRepo(ctx: ScopedCtx): EventsRepo {
         .executeTakeFirst();
       return r ? eventRow(r) : null;
     },
+    findAny: async (id) => {
+      const r = await db
+        .selectFrom('events')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      return r ? eventRow(r) : null;
+    },
     list: async () => {
       const rows = await db
         .selectFrom('events')
@@ -366,6 +379,15 @@ export function eventsRepo(ctx: ScopedCtx): EventsRepo {
         .where('user_id', '=', userId)
         .where('series_parent_id', '=', parentId)
         .where('deleted_at', 'is', null)
+        .execute();
+      return rows.map(eventRow);
+    },
+    listAnyBySeriesParent: async (parentId) => {
+      const rows = await db
+        .selectFrom('events')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('series_parent_id', '=', parentId)
         .execute();
       return rows.map(eventRow);
     },

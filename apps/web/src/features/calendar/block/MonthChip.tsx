@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { PaletteColor, TimeZone } from '@prime/contracts';
 import { formatLocalTime, toLocal } from '@prime/core';
 import { Icon } from '../../../ui/index.ts';
+import { dragController } from '../drag/controller.ts';
 
 interface Props {
   title: string;
@@ -48,7 +49,10 @@ export function MonthChip({
     <button
       type="button"
       className={classes}
-      onClick={onOpen}
+      onClick={() => {
+        if (dragController.shouldSuppressClick()) return;
+        onOpen();
+      }}
       onPointerDown={onDragStart}
       title={time != null ? `${title} · ${timeLabel ?? ''}` : title}
     >

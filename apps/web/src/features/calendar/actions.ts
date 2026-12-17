@@ -8,13 +8,21 @@ import {
   deleteEvent,
   deleteTask,
   patchEvent,
+  restoreEvent,
+  restoreTask,
+  newId,
   type CalendarResponse,
+  type EventDTO,
   type EventInstanceDTO,
   type TaskDTO,
 } from '@prime/contracts';
 import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { replaceTaskInCaches } from '../../api/optimistic/helpers.ts';
+import { enqueue, registerCallbacks, type OutboxItem } from '../../api/outbox.ts';
 import type { CalendarCreateBody } from './create/types.ts';
+
+const TASK_ROOTS = ['tasks', 'calendar', 'upcoming'] as const;
+const EVENT_ROOTS = ['calendar', 'event'] as const;
 
 /** Apply an updater to every cached query whose root matches `root`. */
 function forEachQuery<T>(queryClient: QueryClient, root: string, updater: (data: T) => T): void {
@@ -22,6 +30,17 @@ function forEachQuery<T>(queryClient: QueryClient, root: string, updater: (data:
   for (const [key, data] of matches) {
     if (data !== undefined) queryClient.setQueryData(key, updater(data as T));
   }
+}
+
+/** Enqueue an undo inverse item with a success invalidate (delete undo). */
+function enqueueInverse(queryClient: QueryClient, roots: readonly string[], item: Omit<OutboxItem, 'mutationId' | 'createdAt' | 'attempts'>): void {
+  const mutationId = newId();
+  registerCallbacks(mutationId, {
+    onSuccess: () => {
+      for (const root of roots) queryClient.invalidateQueries({ queryKey: [root] });
+    },
+  });
+  void enqueue({ ...item, mutationId, createdAt: Date.now(), attempts: 0 });
 }
 
 function taskFromDraft(body: CalendarCreateBody & { id: string }): TaskDTO {
@@ -74,12 +93,16 @@ function moveEventInCalendarCaches(
   eventId: string,
   from: number,
   to: number,
+  occurrence?: string,
 ): void {
   forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => ({
     ...data,
-    eventInstances: data.eventInstances.map((e) =>
-      e.eventId === eventId ? { ...e, startAt: from, endAt: to } : e,
-    ),
+    eventInstances: data.eventInstances.map((e) => {
+      if (e.eventId !== eventId) return e;
+      // A scoped occurrence drag only moves that one instance.
+      if (occurrence && e.key !== `${eventId}@${occurrence}`) return e;
+      return { ...e, startAt: from, endAt: to };
+    }),
   }));
 }
 
@@ -88,6 +111,33 @@ function removeEventFromCalendarCaches(queryClient: QueryClient, key: string): v
     ...data,
     eventInstances: data.eventInstances.filter((e) => e.key !== key),
   }));
+}
+
+function removeTaskFromCalendarCaches(queryClient: QueryClient, id: string): void {
+  forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => ({
+    ...data,
+    tasks: data.tasks.filter((t) => t.id !== id),
+  }));
+}
+
+/** Re-insert a restored occurrence instance into the calendar caches. */
+function reinsertEventInstanceInCalendarCaches(queryClient: QueryClient, inst: EventInstanceDTO): void {
+  forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => {
+    const exists = data.eventInstances.some((e) => e.key === inst.key);
+    return exists ? data : { ...data, eventInstances: [...data.eventInstances, inst] };
+  });
+}
+
+/** Re-insert a soft-deleted task into every task-containing cache (undo). */
+function reinsertTaskInAllCaches(queryClient: QueryClient, task: TaskDTO): void {
+  forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => {
+    const exists = data.tasks.some((t) => t.id === task.id);
+    return exists ? data : { ...data, tasks: [...data.tasks, task] };
+  });
+  forEachQuery<TaskDTO[]>(queryClient, 'tasks', (data) =>
+    data.some((t) => t.id === task.id) ? data : [...data, task],
+  );
+  queryClient.setQueryData<TaskDTO>(['task', task.id], task);
 }
 
 export const calendarCreateTaskAction: ActionHandle<typeof createTask> = defineAction({
@@ -146,7 +196,13 @@ export const calendarMoveEventAction: ActionHandle<typeof patchEvent> = defineAc
       query?: { occurrence?: string; scope?: string };
     };
     if (body.body.startAt != null && body.body.endAt != null) {
-      moveEventInCalendarCaches(qc, body.params.id, body.body.startAt, body.body.endAt);
+      moveEventInCalendarCaches(
+        qc,
+        body.params.id,
+        body.body.startAt,
+        body.body.endAt,
+        body.query?.occurrence,
+      );
     }
   },
   invalidate: ['calendar', 'event'],
@@ -158,12 +214,23 @@ export const calendarDeleteTaskAction: ActionHandle<typeof deleteTask> = defineA
   endpoint: deleteTask,
   optimistic: (qc, input) => {
     const id = (input as { params: { id: string } }).params.id;
-    forEachQuery<CalendarResponse>(qc, 'calendar', (data) => ({
-      ...data,
-      tasks: data.tasks.filter((t) => t.id !== id),
-    }));
+    removeTaskFromCalendarCaches(qc, id);
     forEachQuery<TaskDTO[]>(qc, 'tasks', (data) => data.filter((t) => t.id !== id));
     qc.removeQueries({ queryKey: ['task', id] });
+  },
+  inverse: (qc, input) => {
+    const { params, snapshot } = input as { params: { id: string }; snapshot?: TaskDTO };
+    if (snapshot) {
+      reinsertTaskInAllCaches(qc, snapshot);
+      enqueueInverse(qc, TASK_ROOTS, {
+        path: restoreTask.path,
+        method: restoreTask.method,
+        body: {},
+        params,
+      });
+    } else {
+      for (const root of TASK_ROOTS) qc.invalidateQueries({ queryKey: [root] });
+    }
   },
   invalidate: ['calendar', 'tasks', 'upcoming'],
   labelKey: 'calendar.context.delete',
@@ -174,13 +241,40 @@ export const calendarDeleteEventAction: ActionHandle<typeof deleteEvent> = defin
   endpoint: deleteEvent,
   optimistic: (qc, input) => {
     const body = input as { params: { id: string }; query?: { occurrence?: string } };
-    const key = body.query?.occurrence;
-    if (key) removeEventFromCalendarCaches(qc, `${body.params.id}@${key}`);
+    const occurrence = body.query?.occurrence;
+    if (occurrence) removeEventFromCalendarCaches(qc, `${body.params.id}@${occurrence}`);
     else
       forEachQuery<CalendarResponse>(qc, 'calendar', (data) => ({
         ...data,
         eventInstances: data.eventInstances.filter((e) => e.eventId !== body.params.id),
       }));
+  },
+  inverse: (qc, input) => {
+    const { params, query, snapshot } = input as {
+      params: { id: string };
+      query?: { occurrence?: string };
+      snapshot?: EventInstanceDTO | EventDTO;
+    };
+    const occurrence = query?.occurrence;
+    if (occurrence) {
+      // Undo an occurrence delete: revive the instance + un-cancel the override.
+      if (snapshot) reinsertEventInstanceInCalendarCaches(qc, snapshot as EventInstanceDTO);
+      enqueueInverse(qc, EVENT_ROOTS, {
+        path: patchEvent.path,
+        method: patchEvent.method,
+        body: {},
+        params,
+        query: { scope: 'this', occurrence },
+      });
+    } else {
+      // Undo a series delete: restore the soft-deleted event (+ children).
+      enqueueInverse(qc, EVENT_ROOTS, {
+        path: restoreEvent.path,
+        method: restoreEvent.method,
+        body: {},
+        params,
+      });
+    }
   },
   invalidate: ['calendar', 'event'],
   labelKey: 'calendar.context.delete',

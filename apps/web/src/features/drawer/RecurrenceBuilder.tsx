@@ -45,6 +45,28 @@ function presetLabel(preset: PresetKey, startsOn: LocalDate, t: (k: string, o?: 
   return t(`details.${preset}`);
 }
 
+/** Short Repeat-row label for a non-row rule (monthly/yearly presets). */
+export function compactRuleLabel(rule: RecurrenceRule, t: (k: string, o?: object) => string): string {
+  switch (rule.freq) {
+    case 'daily':
+      return t('details.daily');
+    case 'weekly':
+      return t('details.weekly');
+    case 'monthly': {
+      const m = rule.monthly;
+      if (!m) return t('details.monthly');
+      if (m.mode === 'day') return `${t('details.monthlyOnDay')} ${m.day}`;
+      return t('routine.monthlyNth');
+    }
+    case 'yearly': {
+      const y = rule.yearly;
+      return y ? `${t('details.yearlyOn')} ${MONTHS[y.month - 1]} ${y.day}` : t('details.yearly');
+    }
+    default:
+      return t('details.doesNotRepeat');
+  }
+}
+
 export function RecurrenceBuilder({ value, onChange, startsOn, disabled = false }: RecurrenceBuilderProps) {
   const { t } = useTranslation('drawer');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -151,7 +173,7 @@ function CompactBuilder({
           <div className="dr-repbuilder__line">
             <span>{t('details.repeat')}</span>
             <span className="chip chip--reason">
-              {rowsSummary(value.rows ?? []) || t('details.doesNotRepeat')}
+              {value.rows?.length ? rowsSummary(value.rows) : compactRuleLabel(value, (k, o) => String(t(k, o as Record<string, unknown>)))}
             </span>
           </div>
           <div className="dr-repbuilder__line">
@@ -163,10 +185,10 @@ function CompactBuilder({
               disabled={disabled}
               onChange={(e) => onChange(setRuleFreq(value, e.target.value as RecurrenceRule['freq']))}
             >
-              <option value="day">{t('routine.day')}</option>
-              <option value="week">{t('routine.week')}</option>
-              <option value="month">{t('routine.month')}</option>
-              <option value="year">{t('routine.year')}</option>
+              <option value="daily">{t('routine.day')}</option>
+              <option value="weekly">{t('routine.week')}</option>
+              <option value="monthly">{t('routine.month')}</option>
+              <option value="yearly">{t('routine.year')}</option>
             </Select>
           </div>
           {value.freq === 'weekly' && (

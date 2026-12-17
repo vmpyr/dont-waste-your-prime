@@ -14,10 +14,12 @@ import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
 import { useSelection, type Selection } from '../../state/selection.ts';
 import { useUi } from '../../state/ui.ts';
 import { useToasts } from '../../state/toasts.ts';
-import { duplicateTask, startTimer } from '@prime/contracts';
+import { undoLast } from '../../state/undo.ts';
+import { duplicateTask, startTimer, type EventInstanceDTO, type Scope, type TaskDTO } from '@prime/contracts';
 import './calendar.css';
 import './commands.ts';
 import { calendarDeleteTaskAction, calendarDeleteEventAction } from './actions.ts';
+import { openScopeDialog } from '../drawer/index.ts';
 import { useResolvedWeekStart } from './data.ts';
 import { WeekView } from './views/WeekView.tsx';
 import { DayView } from './views/DayView.tsx';
@@ -38,6 +40,7 @@ const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
 
 export default function CalendarScreen() {
   const { t } = useTranslation('calendar');
+  const { t: td } = useTranslation('drawer');
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -85,10 +88,11 @@ export default function CalendarScreen() {
       useSelection.getState().select({ kind: 'task', id });
       useUi.getState().openDrawer({ kind: 'task', id });
     } else if (item.startsWith('event:')) {
+      // The key may carry an occurrence (`eventId@date`) — hand it to the
+      // drawer so it edits the occurrence, not the series.
       const key = item.slice(6);
-      const eventId = findEventId(queryClient, key) ?? key;
       useSelection.getState().select({ kind: 'event', id: key });
-      useUi.getState().openDrawer({ kind: 'event', id: eventId });
+      useUi.getState().openDrawer({ kind: 'event', id: key });
     }
   }, [item, queryClient]);
 
@@ -156,8 +160,8 @@ export default function CalendarScreen() {
       to: '/calendar',
       search: { view, date, item: type === 'task' ? `task:${id}` : `event:${id}` },
     });
-    const eventId = type === 'event' ? (findEventId(queryClient, id) ?? id) : id;
-    useUi.getState().openDrawer({ kind: type, id: eventId });
+    // Event ids are instance keys (`eventId@occurrence`); the drawer parses it.
+    useUi.getState().openDrawer({ kind: type, id });
   }
 
   function openMoveDialog(): void {
@@ -209,24 +213,44 @@ export default function CalendarScreen() {
     const found = resolveItem(queryClient, kind, id);
     if (!found) return;
     useSelection.getState().clear();
-    if (kind === 'task') {
-      delTaskAction.run({ params: { id } });
-    } else {
-      const occurrence = occurrenceOf(found.key ?? '');
-      if (occurrence) {
-        delEventAction.run({ params: { id: found.eventId ?? id }, query: { occurrence } });
-      } else {
-        delEventAction.run({ params: { id: found.eventId ?? id } });
-      }
-    }
-    useToasts
-      .getState()
-      .show({
+    const close = () => void navigate({ to: '/calendar', search: { view, date } });
+    const showDeleted = () =>
+      useToasts.getState().show({
         variant: 'default',
         message: t('toast.deleted', { title: found.title }),
-        duration: 6000,
+        duration: 8000,
+        actions: [{ label: t('drag.undo'), onClick: () => void undoLast() }],
       });
-    void navigate({ to: '/calendar', search: { view, date } });
+    if (kind === 'task') {
+      delTaskAction.run({ params: { id }, snapshot: found.task });
+      showDeleted();
+      close();
+      return;
+    }
+    // Recurring occurrences ask for a scope before deleting.
+    const evId = found.eventId ?? id;
+    const occurrence = occurrenceOf(found.key ?? '');
+    const runDelete = (scope?: Scope) => {
+      delEventAction.run(
+        occurrence && scope
+          ? { params: { id: evId }, query: { occurrence, scope }, snapshot: found.instance }
+          : { params: { id: evId }, snapshot: found.instance },
+      );
+      showDeleted();
+      close();
+    };
+    if (found.recurring && occurrence) {
+      openScopeDialog({
+        title: td('event.recurringDeleteTitle'),
+        itemLabel: `${found.title} · ${occurrence}`,
+        variant: 'delete',
+        followingDate: occurrence,
+        subAllDelete: td('event.allDeleteSub'),
+        onApply: runDelete,
+      });
+      return;
+    }
+    runDelete();
   }
 
   const common = {
@@ -277,18 +301,7 @@ export default function CalendarScreen() {
 function occurrenceOf(key: string): string | null {
   if (!key) return null;
   const at = key.indexOf('@');
-  return at === -1 ? key : key.slice(at + 1);
-}
-
-function findEventId(queryClient: ReturnType<typeof useQueryClient>, key: string): string | null {
-  const caches = queryClient.getQueriesData({ queryKey: ['calendar'] }) as Array<
-    [unknown, { eventInstances?: Array<{ key: string; eventId: string }> } | undefined]
-  >;
-  for (const [, data] of caches) {
-    const found = data?.eventInstances?.find((e) => e.key === key);
-    if (found) return found.eventId;
-  }
-  return null;
+  return at === -1 ? null : key.slice(at + 1);
 }
 
 interface ResolvedItem {
@@ -302,6 +315,10 @@ interface ResolvedItem {
   routineId: string | null;
   occurrenceDate: string | null;
   eventId?: string;
+  recurring?: boolean;
+  /** Raw DTOs for delete-undo snapshots. */
+  task?: TaskDTO;
+  instance?: EventInstanceDTO;
 }
 
 function resolveItem(
@@ -315,7 +332,7 @@ function resolveItem(
       (
         | {
             tasks?: Array<Record<string, unknown>>;
-            eventInstances?: Array<Record<string, unknown>>;
+            eventInstances?: Array<EventInstanceDTO>;
           }
         | undefined
       ),
@@ -334,6 +351,7 @@ function resolveItem(
           estimateMin: Number(task.estimateMin ?? 30),
           routineId: task.routineId == null ? null : String(task.routineId),
           occurrenceDate: task.occurrenceDate == null ? null : String(task.occurrenceDate),
+          task: task as TaskDTO,
         };
       }
     }
@@ -342,17 +360,20 @@ function resolveItem(
   for (const [, data] of caches) {
     const ev = data?.eventInstances?.find((e) => e.key === id);
     if (ev) {
+      const occurrenceDate = occurrenceOf(ev.key);
       return {
         type: 'event',
-        id: String(ev.eventId ?? id),
-        key: String(ev.key ?? id),
-        title: String(ev.title ?? ''),
-        startAt: Number(ev.startAt ?? 0),
-        endAt: Number(ev.endAt ?? 0),
+        id: ev.eventId,
+        key: ev.key,
+        title: ev.title,
+        startAt: ev.startAt,
+        endAt: ev.endAt,
         estimateMin: 60,
         routineId: null,
-        occurrenceDate: null,
-        eventId: String(ev.eventId ?? id),
+        occurrenceDate,
+        eventId: ev.eventId,
+        recurring: ev.recurring,
+        instance: ev,
       };
     }
   }
@@ -369,6 +390,7 @@ interface ContextMenuHostProps {
 
 function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps) {
   const { t } = useTranslation('calendar');
+  const { t: td } = useTranslation('drawer');
   const menu = useCalendarMenu((s) => s.menu);
   const delTaskAction = useAction(calendarDeleteTaskAction);
   const delEventAction = useAction(calendarDeleteEventAction);
@@ -376,6 +398,30 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
   if (!menu) return null;
   const info = menu.item;
   const close = () => useCalendarMenu.getState().close();
+
+  // Keep the menu inside the viewport: estimate its size from the item count
+  // and clamp so it never drops below the window edge (flip/clamp).
+  const showDeleted = () =>
+    useToasts.getState().show({
+      variant: 'default',
+      message: t('toast.deleted', { title: info.title }),
+      duration: 8000,
+      actions: [{ label: t('drag.undo'), onClick: () => void undoLast() }],
+    });
+
+  const deleteEvent = (scope?: Scope) => {
+    const evId = info.eventId ?? info.id;
+    const occurrence = info.occurrenceKey ? occurrenceOf(info.occurrenceKey) : null;
+    const found = resolveItem(queryClient, 'event', info.id);
+    delEventAction.run(
+      occurrence && scope
+        ? { params: { id: evId }, query: { occurrence, scope }, snapshot: found?.instance }
+        : { params: { id: evId }, snapshot: found?.instance },
+    );
+    showDeleted();
+    useSelection.getState().clear();
+    close();
+  };
 
   const actions: BlockActions = {
     open: () => {
@@ -436,38 +482,46 @@ function ContextMenuHost({ onAction, queryClient, onMove }: ContextMenuHostProps
     },
     del: () => {
       if (info.type === 'task') {
-        delTaskAction.run({ params: { id: info.id } });
-      } else {
-        const evId = info.eventId ?? info.id;
-        const occurrence = info.occurrenceKey ? occurrenceOf(info.occurrenceKey) : null;
-        delEventAction.run(
-          occurrence
-            ? { params: { id: evId }, query: { occurrence } }
-            : { params: { id: evId } },
-        );
-      }
-      useToasts
-        .getState()
-        .show({
-          variant: 'default',
-          message: t('toast.deleted', { title: info.title }),
-          duration: 6000,
+        const found = resolveItem(queryClient, 'task', info.id);
+        delTaskAction.run({ params: { id: info.id }, snapshot: found?.task });
+        showDeleted();
+        useSelection.getState().clear();
+        close();
+      } else if (info.recurring && info.occurrenceKey) {
+        // Recurring occurrences ask for a scope first.
+        const occurrence = occurrenceOf(info.occurrenceKey);
+        useCalendarMenu.getState().close();
+        openScopeDialog({
+          title: td('event.recurringDeleteTitle'),
+          itemLabel: `${info.title} · ${occurrence}`,
+          variant: 'delete',
+          followingDate: occurrence ?? undefined,
+          subAllDelete: td('event.allDeleteSub'),
+          onApply: deleteEvent,
         });
-      useSelection.getState().clear();
-      close();
+      } else {
+        deleteEvent();
+      }
     },
   };
+
+  // Clamp the fixed position so the whole menu stays inside the viewport.
+  const menuItems = blockMenuItems(info, actions, t);
+  const width = 220;
+  const height = 16 + menuItems.length * 36;
+  const left = Math.max(4, Math.min(menu.x, window.innerWidth - width - 4));
+  const top = Math.max(4, Math.min(menu.y, window.innerHeight - height - 4));
 
   return (
     <FloatingPortal>
       <div
         className="menu cal-context-menu"
-        style={{ position: 'fixed', left: menu.x, top: menu.y, zIndex: 60 }}
+        style={{ position: 'fixed', left, top, zIndex: 60 }}
         role="menu"
         tabIndex={-1}
         onKeyDown={(e) => e.key === 'Escape' && close()}
       >
-        <Menu items={blockMenuItems(info, actions, t)} />
+        <Menu items={menuItems} />
       </div>
     </FloatingPortal>
   );

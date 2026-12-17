@@ -1,5 +1,5 @@
 // Month view: 6-row grid of day cells with up to 4 chips + "+N more".
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FloatingPortal } from '@floating-ui/react';
@@ -29,6 +29,7 @@ export function MonthView({ date, onOpenItem }: MonthViewProps) {
   const weekStart = useResolvedWeekStart();
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
+  const monthRef = useRef<HTMLDivElement>(null);
 
   const dates = useMemo(() => {
     const d = Temporal.PlainDate.from(date).with({ day: 1 });
@@ -38,6 +39,25 @@ export function MonthView({ date, onOpenItem }: MonthViewProps) {
   }, [date, weekStart]);
 
   const { days, ctx } = useCalendarDays(dates);
+
+  // Register the 2-D month cells as the drop-target grid so chip drags
+  // can retarget another day (kind 'month' keeps the time of day).
+  useEffect(() => {
+    const root = monthRef.current;
+    if (!root) return;
+    const cells = Array.from(root.querySelectorAll<HTMLElement>('.month__cell'));
+    dragController.registerGrid({
+      bodyEl: root,
+      columns: cells.map((el) => ({ date: (el.dataset.date ?? '') as LocalDate, el })),
+      axisStartH: 0,
+      hourPx: 1,
+      tz: ctx.tz,
+      boundaries: ctx.boundaries,
+      granularityMin: ctx.granularityMin,
+    });
+    return () => dragController.unregisterGrid();
+  }, [ctx, days.length]);
+
   const showRoutines = settings?.monthShowRoutines ?? true;
 
   const toggle = useMutation({
@@ -68,7 +88,7 @@ export function MonthView({ date, onOpenItem }: MonthViewProps) {
           <span key={w}>{t(`weekday.${w}`)}</span>
         ))}
       </div>
-      <div className="month">
+      <div className="month" ref={monthRef}>
         {days.map((day) => (
           <MonthCell
             key={day.date}

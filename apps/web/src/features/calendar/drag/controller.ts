@@ -31,6 +31,7 @@ export interface DropResult {
   altKey: boolean;
   night: boolean;
   date: LocalDate;
+  kind: 'move' | 'resize' | 'schedule' | 'month';
 }
 
 export interface DragStartConfig {
@@ -289,7 +290,18 @@ class DragControllerImpl {
     for (const col of grid.columns) {
       if (!col.el) continue;
       const rect = col.el.getBoundingClientRect();
-      if (this.moveX >= rect.left && this.moveX < rect.right) {
+      // Month cells form a 2-D grid: only match the cell under the pointer.
+      if (config.kind === 'month') {
+        if (
+          this.moveX >= rect.left &&
+          this.moveX < rect.right &&
+          this.moveY >= rect.top &&
+          this.moveY < rect.bottom
+        ) {
+          best = { date: col.date, el: col.el };
+          break;
+        }
+      } else if (this.moveX >= rect.left && this.moveX < rect.right) {
         best = { date: col.date, el: col.el };
         break;
       }
@@ -310,6 +322,7 @@ class DragControllerImpl {
         altKey: this.altKey,
         night: isNight(from, grid.boundaries, grid.tz),
         date: best.date,
+        kind: 'resize',
       };
     }
 
@@ -325,6 +338,7 @@ class DragControllerImpl {
         altKey: this.altKey,
         night: isNight(from, grid.boundaries, grid.tz),
         date: best.date,
+        kind: config.kind,
       };
     }
 
@@ -339,6 +353,7 @@ class DragControllerImpl {
       altKey: this.altKey,
       night: isNight(from, grid.boundaries, grid.tz),
       date: best.date,
+      kind: config.kind === 'schedule' ? 'schedule' : 'move',
     };
   }
 

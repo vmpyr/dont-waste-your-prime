@@ -1,8 +1,8 @@
 // Axis/night collapsing rendering, overlap lanes, stack chip (+N) — all
 // driven by buildDayModels + the core axis math.
 import { describe, expect, it } from 'vitest';
-import type { BoundarySettings, CalendarResponse, SpaceDTO, UserSettings } from '@prime/contracts';
-import { buildDayModels, calendarContext } from './data.ts';
+import type { BoundarySettings, CalendarResponse, EventInstanceDTO, SpaceDTO, UserSettings } from '@prime/contracts';
+import { buildDayModels, calendarContext, gridItemFromEvent } from './data.ts';
 
 const TZ = 'Europe/Berlin';
 
@@ -235,5 +235,47 @@ describe('block top-px axis math', () => {
     const block = mon?.blocks.find((b) => b.item.id === 'mon');
     const topPx = ((block?.startH ?? 0) - (mon?.axisStartH ?? 0)) * HOUR_PX;
     expect(topPx).toBe(96); // 09:00 is 2h after the 07:00 origin
+  });
+});
+
+describe('gridItemFromEvent — occurrence plumbing', () => {
+  function instance(overrides: Partial<EventInstanceDTO> = {}): EventInstanceDTO {
+    return {
+      key: 'ev-rec@2026-12-17',
+      eventId: 'ev-rec',
+      spaceId: 'sp-1',
+      projectId: null,
+      title: 'Standup',
+      notesMd: '',
+      allDay: false,
+      floating: false,
+      busy: true,
+      startAt: at('2026-12-17', '10:00'),
+      endAt: at('2026-12-17', '11:00'),
+      startDate: null,
+      endDate: null,
+      recurring: true,
+      sinceLabel: null,
+      remindersMode: 'inherit',
+      reminders: [],
+      version: 1,
+      ...overrides,
+    };
+  }
+
+  it('carries the occurrence key through for recurring instances', () => {
+    const item = gridItemFromEvent(instance(), SPACES);
+    expect(item.id).toBe('ev-rec@2026-12-17');
+    expect(item.eventId).toBe('ev-rec');
+    expect(item.occurrenceKey).toBe('ev-rec@2026-12-17');
+    expect(item.recurring).toBe(true);
+  });
+
+  it('leaves the occurrence key null for single events', () => {
+    const item = gridItemFromEvent(
+      instance({ key: 'ev-single', eventId: 'ev-single', recurring: false }),
+      SPACES,
+    );
+    expect(item.occurrenceKey).toBeNull();
   });
 });

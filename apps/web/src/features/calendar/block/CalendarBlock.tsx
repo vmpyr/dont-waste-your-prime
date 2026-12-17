@@ -1,11 +1,13 @@
 // Calendar block — the core component. Markup matches the design system.
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { formatDuration, formatRange, formatTime } from '@prime/core';
 import type { TimeZone } from '@prime/contracts';
 import { Icon } from '../../../ui/index.ts';
 import type { DayBlock } from '../data.ts';
+import { dragController } from '../drag/controller.ts';
 import { ariaStatus, blockClasses } from './blockModel.ts';
 import { useTranslation } from 'react-i18next';
+import { instantDone } from '../../completion/register.ts';
 
 export interface BlockCallbacks {
   onOpen: () => void;
@@ -82,7 +84,15 @@ export function CalendarBlock({
       className={['blk', ...classes].filter(Boolean).join(' ')}
       style={style}
       aria-label={ariaLabel}
-      onClick={() => callbacks.onOpen()}
+      onClick={(e) => {
+        if (dragController.shouldSuppressClick()) return;
+        // Shift-click a task block = instant done (no drawer needed).
+        if (item.type === 'task' && (e as ReactMouseEvent).shiftKey) {
+          instantDone(item.id);
+          return;
+        }
+        callbacks.onOpen();
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         callbacks.onMenu(e.clientX, e.clientY);

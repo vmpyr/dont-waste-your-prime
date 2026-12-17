@@ -87,7 +87,7 @@ export function AgendaView({ date, onOpenItem }: AgendaViewProps) {
         rows,
         isToday: day.isToday,
         plannedMin: rows
-          .filter((r) => !r.done && !r.skipped && !r.allDay)
+          .filter((r) => !r.allDay)
           .reduce((sum, r) => sum + Math.max(1, Math.round((r.to - r.from) / 60000)), 0),
       };
     })

@@ -153,6 +153,43 @@ describe('events', () => {
     expect(keys.filter((k) => k.endsWith('@2026-12-16')).length).toBe(1);
   });
 
+  it('restores a deleted series (undo) incl. split children', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const ev = await createEvent(app, s.cookie, spaceId, {
+      title: 'Standup',
+      recurrence: weeklyRule(),
+      tz: 'UTC',
+      startAt: Date.parse(`${TODAY}T10:00:00Z`),
+      endAt: Date.parse(`${TODAY}T11:00:00Z`),
+    });
+    // Split once so the series has a child, then delete scope=all.
+    await api(app, s.cookie, 'PATCH', `/api/v1/events/${ev.id}?scope=following&occurrence=2026-12-18`, { title: 'Standup v2' });
+    const del = await api(app, s.cookie, 'DELETE', `/api/v1/events/${ev.id}?scope=all`);
+    expect(del.status).toBe(200);
+    const gone = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=2026-12-21`);
+    expect((gone.body as { eventInstances: unknown[] }).eventInstances.length).toBe(0);
+    expect((await api(app, s.cookie, 'GET', `/api/v1/events/${ev.id}`)).status).toBe(404);
+
+    const restored = await api(app, s.cookie, 'POST', `/api/v1/events/${ev.id}/restore`, {});
+    expect(restored.status).toBe(200);
+    expect((restored.body as { id: string }).id).toBe(ev.id);
+    const cal = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=2026-12-21`);
+    const instances = (cal.body as { eventInstances: Array<{ title: string; key: string }> }).eventInstances;
+    // Base series rows (child included) are back; the split child still applies from Dec 18.
+    expect(instances.some((x) => x.title === 'Standup' && x.key.endsWith('@2026-12-16'))).toBe(true);
+    expect(instances.some((x) => x.title === 'Standup v2' && x.key.endsWith('@2026-12-18'))).toBe(true);
+  });
+
+  it('restoreEvent 404s for a live (non-deleted) event', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const ev = await createEvent(app, s.cookie, spaceId);
+    expect((await api(app, s.cookie, 'POST', `/api/v1/events/${ev.id}/restore`, {})).status).toBe(404);
+  });
+
   it('splits a series with scope=following', async () => {
     await fresh();
     const s = await setupInstance(app);

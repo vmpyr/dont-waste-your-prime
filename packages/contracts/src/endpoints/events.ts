@@ -77,3 +77,12 @@ export const deleteEvent = defineEndpoint({
   response: OkResponseSchema,
   scope: 'rw',
 });
+
+export const restoreEvent = defineEndpoint({
+  method: 'POST',
+  path: '/events/:id/restore',
+  params: z.object({ id: IdSchema }),
+  body: z.object({ ...baseVersionField }),
+  response: EventDTOSchema,
+  scope: 'rw',
+});

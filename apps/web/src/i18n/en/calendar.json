@@ -117,6 +117,7 @@
     "applied": "Applied to this occurrence",
     "applyFollowing": "Apply to following",
     "applyAll": "Apply to all",
+    "applyMoveFailed": "Couldn't apply the move to the routine",
     "undo": "Undo"
   },
   "a11y": {

@@ -5,6 +5,7 @@ import {
   getEvent as getEventEp,
   listEvents as listEventsEp,
   patchEvent as patchEventEp,
+  restoreEvent as restoreEventEp,
 } from '@prime/contracts';
 import type { Deps } from '../../services/context.ts';
 import { registerEndpoint } from '../registerEndpoint.ts';
@@ -51,6 +52,17 @@ export function registerEvents(api: Hono, deps: Deps): void {
     deps,
     deleteEventEp,
     async (ctx, _c, input) => events.deleteEvent(ctx, input.params.id, input.query.scope, input.query.occurrence),
+    { invalidate: [...KEYS] },
+  );
+
+  registerEndpoint(
+    api,
+    deps,
+    restoreEventEp,
+    async (ctx, _c, input) => {
+      const mut = await events.restoreEvent(ctx, input.params.id, input.body.baseVersion);
+      return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
+    },
     { invalidate: [...KEYS] },
   );
 }

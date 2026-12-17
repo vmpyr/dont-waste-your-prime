@@ -203,6 +203,7 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragging, onOpenItem }
         endAt: block.to,
         eventId: block.item.eventId,
         occurrenceKey: block.item.occurrenceKey,
+        recurring: block.item.recurring,
         routineId: block.item.routineId,
       }),
     onDragStart: (e) => {

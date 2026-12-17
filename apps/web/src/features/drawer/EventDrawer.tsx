@@ -3,6 +3,7 @@
 // through the scope dialog; single events autosave.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { newId } from '@prime/contracts';
 import type {
   EventDTO,
   LocalDate,
@@ -32,19 +33,34 @@ import { useToasts } from '../../state/toasts.ts';
 import { undoLast } from '../../state/undo.ts';
 import { useUi } from '../../state/ui.ts';
 import { effectiveRules } from '@prime/core/domain';
-import { useDebouncedAutosave, useEventDetail, parseEventKey } from './hooks.ts';
+import { useDebouncedAutosave, useEventDetail, useEventOccurrence, parseEventKey } from './hooks.ts';
 import { RecurrenceBuilder } from './RecurrenceBuilder.tsx';
 import { RemindersEditor } from './RemindersEditor.tsx';
 import { SpaceSelect } from './bits.tsx';
 import { openScopeDialog } from './entries.ts';
+import { occurrenceOverridePatch } from './eventOverride.ts';
+import { useDrawerFeature } from './state.ts';
+import { createEventAction } from './actions.ts';
 
 type TabId = 'details' | 'notes';
 
-export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string; initialTab?: string; onClose?: () => void }) {
+export interface EventDrawerProps {
+  itemKey: string;
+  initialTab?: string;
+  onClose?: () => void;
+}
+
+export function EventDrawer(props: EventDrawerProps) {
+  if (props.itemKey === 'new') return <NewEventDrawer onClose={props.onClose} />;
+  return <EventDrawerContent {...props} />;
+}
+
+function EventDrawerContent({ itemKey, initialTab, onClose }: EventDrawerProps) {
   const { t } = useTranslation('drawer');
   const close = onClose ?? (() => useUi.getState().closeDrawer());
   const { id, occurrence } = parseEventKey(itemKey);
   const { data: event, isLoading } = useEventDetail(id);
+  const occ = useEventOccurrence(id, occurrence);
   const { data: spaces = [] } = useSpaces();
   const { data: me } = useMe();
   const [tab, setTab] = useState<TabId>((initialTab as TabId) || 'details');
@@ -81,18 +97,27 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
     setRemindersMode(event.remindersMode);
     setReminders(event.reminders);
     if (event.allDay) {
-      setDate(event.startDate);
+      setDate(occ?.startDate ?? occurrence ?? event.startDate);
     } else if (event.floating && event.startLocal) {
-      setDate(localDateFromLocalDateTime(event.startLocal));
-      setStart(localTimeFromLocalDateTime(event.startLocal));
-      setEnd(event.endLocal ? localTimeFromLocalDateTime(event.endLocal) : '10:00');
-    } else if (event.startAt != null) {
       const tz = me?.settings.timezone ?? 'UTC';
-      setDate(localDate(event.startAt, tz));
-      setStart(localTime(event.startAt, tz));
-      setEnd(event.endAt != null ? localTime(event.endAt, tz) : '10:00');
+      if (occ && occ.startAt != null) {
+        setDate(localDate(occ.startAt, tz));
+        setStart(localTime(occ.startAt, tz));
+        setEnd(occ.endAt != null ? localTime(occ.endAt, tz) : '10:00');
+      } else {
+        setDate(localDateFromLocalDateTime(event.startLocal));
+        setStart(localTimeFromLocalDateTime(event.startLocal));
+        setEnd(event.endLocal ? localTimeFromLocalDateTime(event.endLocal) : '10:00');
+      }
+    } else if (event.startAt != null || (occ && occ.startAt != null)) {
+      const tz = me?.settings.timezone ?? 'UTC';
+      const startAt = occ && occ.startAt != null ? occ.startAt : (event.startAt as number);
+      setDate(localDate(startAt, tz));
+      setStart(localTime(startAt, tz));
+      const endAt = occ && occ.endAt != null ? occ.endAt : event.endAt;
+      setEnd(endAt != null ? localTime(endAt, tz) : '10:00');
     }
-  }, [event, me?.settings.timezone]);
+  }, [event, me?.settings.timezone, occ, occurrence]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const patch = useAction(patchEventAction);
@@ -145,6 +170,22 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
   }
 
   const commit = (scope: 'this' | 'following' | 'all'): void => {
+    if (isOccurrence && scope === 'this') {
+      // Single occurrences accept only override fields; series fields 422.
+      patch.run({
+        params: { id },
+        query: occurrence ? { scope, occurrence } : { scope },
+        body: {
+          baseVersion: event.version,
+          ...occurrenceOverridePatch(
+            event,
+            { title, notesMd, busy, allDay, floating, date, start, end },
+            tz,
+          ),
+        },
+      });
+      return;
+    }
     const body: Record<string, unknown> = {
       baseVersion: event.version,
       title,
@@ -193,6 +234,15 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
             if (!isOccurrence) autosave.markDirty({ title: v });
           }}
           occurrence={occurrence}
+          occInfo={
+            isOccurrence
+              ? {
+                  date: occ?.startDate ?? occurrence ?? null,
+                  startAt: occ?.startAt ?? event.startAt,
+                  endAt: occ?.endAt ?? event.endAt,
+                }
+              : null
+          }
           onClose={close}
         />
       }
@@ -220,6 +270,7 @@ export function EventDrawer({ itemKey, initialTab, onClose }: { itemKey: string;
                   itemLabel: `${title} · ${occurrence}`,
                   variant: 'edit',
                   followingDate: occurrence,
+                  subAll: t('scope.allSubEvent'),
                   onApply: (scope) => commit(scope),
                 })
               }
@@ -331,6 +382,7 @@ function EventHeader({
   title,
   setTitle,
   occurrence,
+  occInfo,
   onClose,
 }: {
   event: EventDTO;
@@ -339,6 +391,7 @@ function EventHeader({
   title: string;
   setTitle: (v: string) => void;
   occurrence?: string;
+  occInfo: { date: string | null; startAt: number | null; endAt: number | null } | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation('drawer');
@@ -353,6 +406,8 @@ function EventHeader({
         title: t('event.recurringDeleteTitle'),
         itemLabel: `${title} · ${occurrence}`,
         variant: 'delete',
+        followingDate: occurrence,
+        subAllDelete: t('event.allDeleteSub'),
         onApply: (scope) => {
           if (scope === 'all') {
             deleteEvent.run({ params: { id: event.id } });
@@ -393,7 +448,7 @@ function EventHeader({
         </div>
       </div>
       <div className="dr-status">
-        <span>{eventStatusLine(event, tz, (k, o) => String(t(k, o as Record<string, unknown>)))}</span>
+        <span>{eventStatusLine(event, tz, (k, o) => String(t(k, o as Record<string, unknown>)), occInfo)}</span>
         <span className="dr-save">{saveStatus}</span>
       </div>
     </div>
@@ -583,15 +638,22 @@ function YearInput({ value, onChange }: { value: number | null; onChange: (v: nu
 
 // ---- helpers --------------------------------------------------------------
 
-function eventStatusLine(event: EventDTO, tz: TimeZone, t: (k: string, o?: object) => string): string {
-  if (event.allDay && event.startDate) {
-    return `${formatDayLabel(event.startDate)} · ${t('status.allDay')}`;
+function eventStatusLine(
+  event: EventDTO,
+  tz: TimeZone,
+  t: (k: string, o?: object) => string,
+  occ?: { date: string | null; startAt: number | null; endAt: number | null } | null,
+): string {
+  const date = occ?.date ?? null;
+  if (event.allDay && (date ?? event.startDate)) {
+    return `${formatDayLabel((date ?? event.startDate) as string)} · ${t('status.allDay')}`;
   }
   if (event.floating && event.startLocal) {
     return `${formatDayLabel(localDateFromLocalDateTime(event.startLocal))} · ${localTimeFromLocalDateTime(event.startLocal)}–${event.endLocal ? localTimeFromLocalDateTime(event.endLocal) : ''}`;
   }
-  if (event.startAt != null) {
-    return `${formatDayLabel(localDate(event.startAt, tz))} · ${formatRange(event.startAt, event.endAt ?? event.startAt, tz)}`;
+  const startAt = occ?.startAt ?? event.startAt;
+  if (startAt != null) {
+    return `${formatDayLabel(localDate(startAt, tz))} · ${formatRange(startAt, (occ?.endAt ?? event.endAt) ?? startAt, tz)}`;
   }
   return '';
 }
@@ -641,4 +703,125 @@ function localTimeFromLocalDateTime(dt: string): LocalTime {
 
 function todayIn(tz: TimeZone): LocalDate {
   return Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString() as LocalDate;
+}
+
+// ---- new-event editor ('new' mode; quick-add "Open full editor") ----
+
+function NewEventDrawer({ onClose }: { onClose?: () => void }) {
+  const { t } = useTranslation('drawer');
+  const close = onClose ?? (() => useUi.getState().closeDrawer());
+  const draft = useDrawerFeature((s) => s.newEventDraft);
+  const { data: spaces = [] } = useSpaces();
+  const { data: me } = useMe();
+  const create = useAction(createEventAction);
+  const tz: TimeZone = me?.settings.timezone ?? 'UTC';
+
+  const isAllDay = draft?.allDay ?? true;
+  const startAt = draft?.startAt ?? null;
+  const startDate = draft?.allDay ? draft.startDate : startAt != null ? localDate(startAt, tz) : draft?.startDate ?? todayIn(tz);
+
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [allDay, setAllDay] = useState(isAllDay);
+  const [date, setDate] = useState<LocalDate>(startDate ?? todayIn(tz));
+  const [start, setStart] = useState<LocalTime>(() => (startAt != null ? localTime(startAt, tz) : '09:00'));
+  const [end, setEnd] = useState<LocalTime>(() => (startAt != null && draft?.endAt != null ? localTime(draft.endAt, tz) : '10:00'));
+  const [notesMd, setNotesMd] = useState('');
+  const [spaceId, setSpaceId] = useState(draft?.spaceId ?? '');
+  const [projectId, setProjectId] = useState<string | null>(draft?.projectId ?? null);
+
+  const canCreate = title.trim().length > 0;
+
+  const handleCreate = (): void => {
+    const body: Record<string, unknown> = {
+      id: newId(),
+      spaceId,
+      title: title.trim() || t('header.eventTitlePlaceholder'),
+      tz,
+    };
+    if (projectId) body.projectId = projectId;
+    if (allDay) {
+      body.allDay = true;
+      body.startDate = date;
+      body.endDate = date;
+    } else {
+      body.allDay = false;
+      const startInstant = toInstant(date, start, tz);
+      let endInstant = toInstant(date, end, tz);
+      if (endInstant <= startInstant) endInstant = startInstant + 3_600_000;
+      body.startAt = startInstant;
+      body.endAt = endInstant;
+    }
+    if (notesMd.trim()) body.notesMd = notesMd;
+    create.run({ body });
+    close();
+  };
+
+  return (
+    <Drawer
+      open
+      onClose={close}
+      header={
+        <div className="dr-header">
+          <div className="dr-header__row">
+            <span className="dr-new-check" aria-hidden="true">
+              <Icon name="check" />
+            </span>
+            <input
+              className="drawer__title dr-title"
+              value={title}
+              placeholder={t('header.eventTitlePlaceholder')}
+              aria-label={t('header.eventTitlePlaceholder')}
+              onChange={(e) => setTitle(e.target.value)}
+              /* eslint-disable-next-line jsx-a11y/no-autofocus -- new-item drawer focuses the title */
+              autoFocus
+            />
+            <div className="dr-actions">
+              <IconButton icon="x" size="sm" label={t('common.close')} onClick={close} />
+            </div>
+          </div>
+          <div className="dr-status">
+            <span>{t('header.newEvent')}</span>
+          </div>
+        </div>
+      }
+    >
+      <div className="dr-prop">
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.space')}</span>
+          <span className="dr-prop__value">
+            <SpaceSelect spaces={spaces} spaceId={spaceId} projectId={projectId} onChange={(sid, pid) => { setSpaceId(sid); setProjectId(pid); }} />
+          </span>
+        </div>
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{t('details.showAs')}</span>
+          <span className="dr-prop__value">
+            <Switch checked={allDay} onChange={setAllDay} label={t('details.allDay')} />
+          </span>
+        </div>
+        <div className="dr-prop__row">
+          <span className="dr-prop__label">{allDay ? t('details.date') : t('details.dateAndTime')}</span>
+          <span className="dr-prop__value">
+            <span className="dr-inline">
+              <DateInput value={date} onChange={setDate} />
+              {!allDay && (
+                <>
+                  <TimeInput value={start} onChange={setStart} style={{ width: 64 }} />
+                  <span className="text-3">–</span>
+                  <TimeInput value={end} onChange={setEnd} style={{ width: 64 }} />
+                </>
+              )}
+            </span>
+          </span>
+        </div>
+      </div>
+      <div className="dr-sep" />
+      <MarkdownEditor value={notesMd} onChange={setNotesMd} placeholder={t('notes.placeholder')} />
+      <div className="dr-footer">
+        <div style={{ flex: 1 }} />
+        <Button variant="primary" disabled={!canCreate} onClick={handleCreate}>
+          {t('common.create')}
+        </Button>
+      </div>
+    </Drawer>
+  );
 }

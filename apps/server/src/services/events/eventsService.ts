@@ -62,7 +62,7 @@ export async function createEvent(ctx: ServiceCtx, input: EventCreateInput, base
   });
   const dto = await eventToDtoFor(ctx, created);
   await itemHooks.onItemChanged(ctx, { ref: eventRef(created.id), oldIntervals: [], newIntervals: [] });
-  return lww(baseVersion, created.version, dto);
+  return lww(baseVersion, 0, dto);
 }
 
 export async function listEvents(ctx: ServiceCtx): Promise<EventDTO[]> {
@@ -100,20 +100,20 @@ export async function patchEvent(
   if (ev.recurrence != null && scope === 'this' && occurrence != null) {
     await patchOverride(ctx, ev, occurrence, patch);
     const updated = (await ctx.repos.events.find(id)) ?? ev;
-    return lww(baseVersion, updated.version, await eventToDtoFor(ctx, updated));
+    return lww(baseVersion, ev.version, await eventToDtoFor(ctx, updated));
   }
   if (ev.recurrence != null && scope === 'following') {
     if (occurrence == null) throw new ApiError('validation', 'scope=following requires an occurrence date');
     const child = await splitSeries(ctx, ev, occurrence, patch);
     await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
     await itemHooks.onItemChanged(ctx, { ref: eventRef(child.id), oldIntervals: [], newIntervals: [] });
-    return lww(baseVersion, child.version, await eventToDtoFor(ctx, child));
+    return lww(baseVersion, ev.version, await eventToDtoFor(ctx, child));
   }
   // 'all' or plain update.
   const basePatch = eventPatchFromBody(patch);
   const updated = (await ctx.repos.events.update(id, basePatch)) ?? ev;
   await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
-  return lww(baseVersion, updated.version, await eventToDtoFor(ctx, updated));
+  return lww(baseVersion, ev.version, await eventToDtoFor(ctx, updated));
 }
 
 export async function deleteEvent(
@@ -150,6 +150,26 @@ export async function deleteEvent(
     return { ok: true };
   }
   throw new ApiError('validation', 'scope=this/following requires an occurrence date');
+}
+
+/** Undo a series delete: revive the soft-deleted event and its split children. */
+export async function restoreEvent(
+  ctx: ServiceCtx,
+  id: string,
+  baseVersion: number | undefined,
+): Promise<Mut<EventDTO>> {
+  const ev = await ctx.repos.events.findAny(id);
+  if (!ev || ev.deletedAt == null) throw new ApiError('not_found', 'Event not found');
+  await ctx.db.transaction().execute(async (trx) => {
+    const r = repos({ db: trx, userId: ctx.userId });
+    for (const child of await r.events.listAnyBySeriesParent(id)) {
+      await r.events.restore(child.id);
+    }
+    await r.events.restore(id);
+  });
+  const dto = await eventToDtoFor(ctx, ev);
+  await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
+  return lww(baseVersion, ev.version, dto);
 }
 
 /** Build instances for a range (calendar/upcoming). */
