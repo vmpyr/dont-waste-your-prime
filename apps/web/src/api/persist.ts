@@ -12,19 +12,18 @@ import {
   type Persister,
   type PersistedClient,
 } from '@tanstack/query-persist-client-core';
-import type { MeResponse } from '@prime/contracts';
+import { VERSION, type MeResponse } from '@prime/contracts';
 import { QUERY_CACHE_STORE, getDB } from './db.ts';
 import { PERSISTED_ROOTS } from './queryKeys.ts';
 
 export const PERSIST_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const APP_VERSION = '0.0.0';
 const CACHE_KEY = 'tanstack';
 
 /** User id the persisted cache is currently buster-scoped to (null = none). */
 let currentPersistedUserId: string | null = null;
 
 function buster(userId?: string): string {
-  return `${APP_VERSION}:${userId ?? 'anon'}`;
+  return `${VERSION}:${userId ?? 'anon'}`;
 }
 
 /** Drop fields that throw DataCloneError in IndexedDB (e.g. Error instances). */
@@ -148,8 +147,8 @@ export async function hydrateOfflineCache(queryClient: QueryClient): Promise<str
   const client = await createIdbPersister().restoreClient();
   if (!client) return null;
   if (Date.now() - client.timestamp > PERSIST_MAX_AGE) return null;
-  if (!client.buster.startsWith(`${APP_VERSION}:`)) return null;
-  const uid = client.buster.slice(`${APP_VERSION}:`.length);
+  if (!client.buster.startsWith(`${VERSION}:`)) return null;
+  const uid = client.buster.slice(`${VERSION}:`.length);
   if (!uid || uid === 'anon') return null;
   hydrate(queryClient, client.clientState);
   currentPersistedUserId = uid;

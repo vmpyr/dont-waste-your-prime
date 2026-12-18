@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ApiError, getInstanceAdmin, patchInstanceAdmin, type RegistrationMode } from '@prime/contracts';
+import { ApiError, VERSION, getInstanceAdmin, patchInstanceAdmin, type RegistrationMode } from '@prime/contracts';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { useInstance } from '../../hooks/useQueries.ts';
@@ -112,7 +112,7 @@ export function InstancePage() {
       <Row label={t('instance.version')} desc={t('instance.versionDesc')}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
           <span className="mono" style={{ color: 'var(--text-2)' }}>
-            {'v' + (instance?.version ?? pub?.version ?? '0.0.0')}
+            {'v' + (instance?.version ?? pub?.version ?? VERSION)}
           </span>
           <a href={pub?.sourceUrl} target="_blank" rel="noreferrer" className="st-link">
             <Icon name="external-link" className="st-link__i" />

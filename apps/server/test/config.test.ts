@@ -54,7 +54,7 @@ describe('loadConfig', () => {
     expect(cfg.secretKey).toBe('c2VjcmV0');
   });
 
-  it('keeps VERSION stable', () => {
-    expect(VERSION).toBe('0.0.0');
+  it('exposes a semver VERSION', () => {
+    expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { loadConfig } from './config.ts';
+import { VERSION, loadConfig } from './config.ts';
 import { clockFromConfig } from './clock.ts';
 import { createLogger } from './logger.ts';
 import { createDb } from './db/dialect.ts';
@@ -36,7 +36,7 @@ async function cliDeps(): Promise<{ deps: Deps; close: () => Promise<void> }> {
 
 const program = new Command();
 
-program.name('prime').description("Don't Waste Your Prime server").version('0.0.0');
+program.name('prime').description("Don't Waste Your Prime server").version(VERSION);
 
 program
   .command('serve')

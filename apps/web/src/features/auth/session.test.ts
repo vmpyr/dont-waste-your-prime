@@ -2,7 +2,7 @@
 // guards see it on the next navigation, and the instance cache never keeps
 // saying setupDone=false after a successful setup/login.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MeResponse } from '@prime/contracts';
+import { VERSION, type MeResponse } from '@prime/contracts';
 import { queryClient } from '../../app/queryClient.ts';
 import { clearSession, storeSession } from './session.ts';
 
@@ -10,7 +10,7 @@ const INSTANCE = () => ({
   name: 'Prime @ home',
   registrationMode: 'invite' as const,
   setupDone: false,
-  version: '0.0.0',
+  version: VERSION,
   sourceUrl: 'https://example.com',
   vapidPublicKey: null,
 });

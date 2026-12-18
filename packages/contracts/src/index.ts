@@ -24,3 +24,4 @@ export * from './dto/report.ts';
 export * from './dto/export.ts';
 export * from './endpoints/index.ts';
 export * from './openapi.ts';
+export * from './version.ts';

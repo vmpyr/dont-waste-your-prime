@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { QueryClient } from '@tanstack/react-query';
 import type { PersistedClient } from '@tanstack/query-persist-client-core';
+import { VERSION } from '@prime/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { QUERY_CACHE_STORE, getDB, resetDBForTests } from './db.ts';
 import {
@@ -65,7 +66,7 @@ describe('persistence', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const stored = await storedClient();
-    expect(stored?.buster).toBe('0.0.0:user-1');
+    expect(stored?.buster).toBe(`${VERSION}:user-1`);
     const keys = stored?.clientState.queries.map((q) => q.queryKey) ?? [];
     expect(keys).toContainEqual(['spaces']);
     expect(keys).toContainEqual(['settings']);
@@ -99,7 +100,7 @@ describe('persistence', () => {
         ],
       },
       timestamp: Date.now(),
-      buster: '0.0.0:user-1',
+      buster: `${VERSION}:user-1`,
     };
     const persister = createIdbPersister();
     await persister.persistClient(client);
@@ -135,7 +136,7 @@ describe('persistence', () => {
         ],
       },
       timestamp: Date.now(),
-      buster: '0.0.0:user-1',
+      buster: `${VERSION}:user-1`,
     };
 
     await persister.persistClient(client);
@@ -157,7 +158,7 @@ describe('persistence', () => {
         ],
       },
       timestamp: now,
-      buster: '0.0.0:user-1',
+      buster: `${VERSION}:user-1`,
     };
     await createIdbPersister().persistClient(client);
 
@@ -180,7 +181,7 @@ describe('persistence', () => {
       queries: [q(['me'], { user: { id: 'user-1' } }, now)],
     },
     timestamp: now,
-    buster: '0.0.0:user-1',
+    buster: `${VERSION}:user-1`,
   });
 
   // Providers mount <SessionScoped> -> useMe() before router.beforeLoad runs
@@ -206,7 +207,7 @@ it('hydrateOfflineCache ignores expired and anon caches', async () => {
     await persister.persistClient({
       clientState: { mutations: [], queries: [q(['spaces'], [], now)] },
       timestamp: now - (PERSIST_MAX_AGE + 1),
-      buster: '0.0.0:user-1',
+      buster: `${VERSION}:user-1`,
     });
     let queryClient = new QueryClient();
     expect(await hydrateOfflineCache(queryClient)).toBeNull();
@@ -216,7 +217,7 @@ it('hydrateOfflineCache ignores expired and anon caches', async () => {
     await persister.persistClient({
       clientState: { mutations: [], queries: [q(['spaces'], [], now)] },
       timestamp: now,
-      buster: '0.0.0:anon',
+      buster: `${VERSION}:anon`,
     });
     queryClient = new QueryClient();
     expect(await hydrateOfflineCache(queryClient)).toBeNull();

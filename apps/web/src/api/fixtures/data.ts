@@ -1,5 +1,6 @@
 // Sample data for fixture mode. Reference: Wed 16 Dec 2026 15:12 Europe/Berlin,
 // week Mon 14 – Sun 20 Dec 2026 (matches the sample dataset).
+import { VERSION } from '@prime/contracts';
 import type {
   CalendarResponse,
   InstanceDTO,
@@ -29,7 +30,7 @@ export const instance: InstanceDTO = {
   name: 'Prime @ home',
   registrationMode: 'invite',
   setupDone: true,
-  version: '0.0.0',
+  version: VERSION,
   sourceUrl: 'https://github.com/example/dont-waste-your-prime',
   vapidPublicKey: null,
 };
@@ -588,7 +589,7 @@ export const invites = [
 export const adminInstance = {
   dbBackend: 'sqlite',
   dbLocation: '/data/prime.db',
-  version: '0.0.0',
+  version: VERSION,
   name: 'Prime @ home',
   registrationMode: 'invite',
 };

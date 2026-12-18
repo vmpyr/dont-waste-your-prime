@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { EpochMs } from '@prime/contracts';
+import { VERSION, type EpochMs } from '@prime/contracts';
 
-export const VERSION = '0.0.0';
+export { VERSION };
 
 /** AGPL "Source code" link surfaced on `GET /instance` (PRIME_SOURCE_URL). */
 export const SOURCE_URL = 'https://github.com/vmpyr/dont-waste-your-prime';
