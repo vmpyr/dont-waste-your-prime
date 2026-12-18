@@ -18,6 +18,9 @@ calendar, get suggested time slots, record what actually happened and review it 
 
 ## Installation
 
+Container images are published to `ghcr.io/vmpyr/dont-waste-your-prime` for `linux/amd64`
+and `linux/arm64`. Release tags map to `0.x.y`, `0.x` and `latest`; `edge` tracks `master`.
+
 SQLite:
 
 ```sh
