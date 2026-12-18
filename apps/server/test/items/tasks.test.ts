@@ -377,6 +377,38 @@ describe('tasks', () => {
     expect((all.body as unknown[]).length).toBe(1);
   });
 
+  it('createTask rejects endAt <= startAt and half-scheduled inputs', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const start = Date.parse('2026-12-16T10:00:00Z');
+    // endAt before startAt
+    const inverted = await api(app, s.cookie, 'POST', '/api/v1/tasks', {
+      id: newId(),
+      spaceId,
+      title: 'Inverted',
+      startAt: start,
+      endAt: start - 60_000,
+    });
+    expect(inverted.status).toBe(422);
+    // startAt without endAt
+    const half = await api(app, s.cookie, 'POST', '/api/v1/tasks', {
+      id: newId(),
+      spaceId,
+      title: 'Half',
+      startAt: start,
+    });
+    expect(half.status).toBe(422);
+    // endAt without startAt
+    const half2 = await api(app, s.cookie, 'POST', '/api/v1/tasks', {
+      id: newId(),
+      spaceId,
+      title: 'Half2',
+      endAt: start + 60_000,
+    });
+    expect(half2.status).toBe(422);
+  });
+
   it('isolation: user B gets 404 on user A tasks; admin cannot read user data', async () => {
     await fresh();
     const s = await setupInstance(app);

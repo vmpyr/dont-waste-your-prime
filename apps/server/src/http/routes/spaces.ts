@@ -9,6 +9,7 @@ import {
   patchProject as patchProjectEp,
   patchSpace as patchSpaceEp,
   reorderSpaces as reorderSpacesEp,
+  restoreProject as restoreProjectEp,
   restoreSpace as restoreSpaceEp,
   rotateSpaceIcsToken as rotateSpaceIcsTokenEp,
 } from '@prime/contracts';
@@ -106,6 +107,17 @@ export function registerSpaces(api: Hono, deps: Deps): void {
     deps,
     deleteProjectEp,
     async (ctx, _c, input) => spaces.deleteProject(ctx, input.params.id),
+    { invalidate: ['spaces', 'targets', 'calendar'] },
+  );
+
+  registerEndpoint(
+    api,
+    deps,
+    restoreProjectEp,
+    async (ctx, _c, input) => {
+      const mut = await spaces.restoreProject(ctx, input.params.id, input.body.baseVersion);
+      return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
+    },
     { invalidate: ['spaces', 'targets', 'calendar'] },
   );
 

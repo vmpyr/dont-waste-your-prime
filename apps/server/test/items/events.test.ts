@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { RecurrenceRule } from '@prime/contracts';
+import { newId, type RecurrenceRule } from '@prime/contracts';
 import { createTestApp, setupInstance, type TestApp } from '../app.ts';
 import { api, createEvent, createSpace, registerUser } from './helpers.ts';
 
@@ -275,6 +275,71 @@ describe('events', () => {
     const cal = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=${TODAY}`);
     const inst = (cal.body as { eventInstances: Array<{ sinceLabel: string | null }> }).eventInstances[0];
     expect(inst?.sinceLabel).toBe('Alex turns 36');
+  });
+
+  it('restoreEvent returns the incremented version', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const ev = await createEvent(app, s.cookie, spaceId);
+    const v0 = ev.body.version as number;
+    await api(app, s.cookie, 'DELETE', `/api/v1/events/${ev.id}?scope=all`);
+    const restored = await api(app, s.cookie, 'POST', `/api/v1/events/${ev.id}/restore`, {});
+    expect(restored.status).toBe(200);
+    const body = restored.body as { id: string; version: number };
+    expect(body.id).toBe(ev.id);
+    // delete + restore each bump the version; the restored row is re-fetched
+    expect(body.version).toBe(v0 + 2);
+  });
+
+  it('rejects invalid time ranges on create', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const start = Date.parse('2026-12-16T10:00:00Z');
+    // timed: endAt <= startAt
+    const bad = await api(app, s.cookie, 'POST', '/api/v1/events', {
+      id: newId(),
+      spaceId,
+      title: 'Bad timed',
+      tz: 'UTC',
+      startAt: start,
+      endAt: start,
+    });
+    expect(bad.status).toBe(422);
+    // all-day: endDate < startDate
+    const allDay = await api(app, s.cookie, 'POST', '/api/v1/events', {
+      id: newId(),
+      spaceId,
+      title: 'Bad all day',
+      allDay: true,
+      startDate: '2026-12-26',
+      endDate: '2026-12-24',
+    });
+    expect(allDay.status).toBe(422);
+    // floating: endLocal <= startLocal
+    const floating = await api(app, s.cookie, 'POST', '/api/v1/events', {
+      id: newId(),
+      spaceId,
+      title: 'Bad floating',
+      floating: true,
+      startLocal: '2026-12-16T18:00',
+      endLocal: '2026-12-16T18:00',
+    });
+    expect(floating.status).toBe(422);
+  });
+
+  it('rejects invalid merged time ranges on patch', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const ev = await createEvent(app, s.cookie, spaceId);
+    const start = Date.parse('2026-12-16T10:00:00Z');
+    const bad = await api(app, s.cookie, 'PATCH', `/api/v1/events/${ev.id}`, {
+      startAt: start,
+      endAt: start - 60_000,
+    });
+    expect(bad.status).toBe(422);
   });
 
   it('isolation: user B gets 404 on user A events', async () => {

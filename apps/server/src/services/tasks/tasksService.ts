@@ -73,6 +73,12 @@ export async function createTask(ctx: ServiceCtx, input: TaskCreateInput, baseVe
   });
   const settings = await ctx.repos.settings.get();
   const now = ctx.clock.now();
+  if ((input.startAt != null) !== (input.endAt != null)) {
+    throw new ApiError('validation', 'startAt and endAt must both be provided');
+  }
+  if (input.startAt != null && input.endAt != null && input.endAt <= input.startAt) {
+    throw new ApiError('validation', 'endAt must be after startAt');
+  }
   const scheduled = input.startAt != null && input.endAt != null;
   const insert: TaskInsert = {
     id: input.id,
@@ -596,6 +602,7 @@ function nonSchedulePatch(patch: TaskPatchInput): TaskPatch {
   if (patch.priority !== undefined) out.priority = patch.priority;
   if (patch.remindersMode !== undefined) out.remindersMode = patch.remindersMode;
   if (patch.reminders !== undefined) out.reminders = patch.reminders;
+  if (patch.spaceId !== undefined) out.spaceId = patch.spaceId;
   if (patch.projectId !== undefined) out.projectId = patch.projectId;
   return out;
 }

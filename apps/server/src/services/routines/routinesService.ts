@@ -36,6 +36,7 @@ export async function createRoutine(ctx: ServiceCtx, input: RoutineCreateInput, 
   const settings = await ctx.repos.settings.get();
   const today = logicalDayOf(ctx.clock.now(), settings.dayBoundaries, settings.timezone);
   const insert: RoutineInsert = {
+    id: input.id,
     spaceId: input.spaceId,
     projectId: input.projectId ?? null,
     title: input.title,
@@ -152,6 +153,29 @@ export async function unarchiveRoutine(ctx: ServiceCtx, id: string, baseVersion:
   return lww(baseVersion, routine.version, routineToDto(updated));
 }
 
+export async function restoreRoutine(
+  ctx: ServiceCtx,
+  id: string,
+  baseVersion: number | undefined,
+): Promise<Mut<RoutineDTO>> {
+  const routine = await ctx.repos.routines.findIncludingDeleted(id);
+  if (!routine || routine.deletedAt == null) {
+    throw new ApiError('not_found', 'Routine not found');
+  }
+  let materialized: TaskDomain[] = [];
+  await ctx.db.transaction().execute(async (trx) => {
+    const r = repos({ db: trx, userId: ctx.userId });
+    await r.routines.restore(id);
+    const restored = (await r.routines.find(id)) ?? routine;
+    if (restored.archivedAt == null) {
+      materialized = await materializeRoutine(ctx, restored, { trx });
+    }
+  });
+  await fireCreatedHooks(ctx, materialized);
+  const updated = (await ctx.repos.routines.find(id)) ?? routine;
+  return lww(baseVersion, routine.version, routineToDto(updated));
+}
+
 export async function deleteRoutine(ctx: ServiceCtx, id: string): Promise<{ ok: true }> {
   await loadRoutineOr404(ctx, id);
   await ctx.db.transaction().execute(async (trx) => {
@@ -247,6 +271,7 @@ function hasNonSchedule(patch: RoutinePatch): boolean {
 function nonScheduleRoutinePatch(patch: RoutinePatch): Parameters<ReturnType<typeof repos>['tasks']['updateFutureOccurrences']>[4] {
   const out: Record<string, unknown> = {};
   if (patch.title !== undefined) out.title = patch.title;
+  if (patch.spaceId !== undefined) out.spaceId = patch.spaceId;
   if (patch.projectId !== undefined) out.projectId = patch.projectId;
   if (patch.estimateMin !== undefined) out.estimateMin = patch.estimateMin;
   if (patch.priority !== undefined) out.priority = patch.priority;

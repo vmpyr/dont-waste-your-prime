@@ -75,6 +75,20 @@ describe('idempotency', () => {
     expect(executions).toBe(1);
   });
 
+  it('concurrent duplicate idempotency.put does not throw a 500', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const key = '00000000-0000-7000-8000-000000000009';
+    const results = await Promise.all([
+      authed(s.cookie, '/_test/echo', { value: 7 }, key),
+      authed(s.cookie, '/_test/echo', { value: 7 }, key),
+    ]);
+    for (const r of results) {
+      expect(r.status).toBe(200);
+      expect((await r.json()) as { value: number }).toEqual({ value: 7 });
+    }
+  });
+
   it('a new key runs the handler again', async () => {
     await fresh();
     const s = await setupInstance(app);

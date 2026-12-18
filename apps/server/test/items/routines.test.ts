@@ -429,4 +429,68 @@ describe('routines', () => {
     const flex = (unsched.body as Array<{ title: string; periodKey: string | null }>).filter((x) => x.title === 'Flex week');
     expect(flex.length).toBe(2);
   });
+
+  it('createRoutine honors a client-provided id', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T08:00:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const clientId = newId();
+    const res = await api(app, s.cookie, 'POST', '/api/v1/routines', {
+      id: clientId,
+      spaceId,
+      title: 'Client id routine',
+      mode: 'fixed',
+      schedule: [{ effectiveFrom: TODAY, mode: 'fixed', rule: dailyRule() }],
+    });
+    expect(res.status).toBe(200);
+    expect((res.body as { id: string }).id).toBe(clientId);
+  });
+
+  it('POST /routines/:id/restore revives a deleted routine and rematerializes occurrences', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T08:00:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const routine = await makeDailyRoutine(s, spaceId);
+    // a live routine cannot be restored
+    expect((await api(app, s.cookie, 'POST', `/api/v1/routines/${routine.id}/restore`, {})).status).toBe(404);
+
+    await api(app, s.cookie, 'DELETE', `/api/v1/routines/${routine.id}`);
+    const before = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=${TODAY}`);
+    expect((before.body as { tasks: Array<{ routineId: string | null }> }).tasks.filter((x) => x.routineId === routine.id).length).toBe(0);
+
+    const restored = await api(app, s.cookie, 'POST', `/api/v1/routines/${routine.id}/restore`, {});
+    expect(restored.status).toBe(200);
+    const cal = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=${TODAY}`);
+    const tasks = (cal.body as { tasks: Array<{ routineId: string | null; startAt: number }> }).tasks.filter(
+      (x) => x.routineId === routine.id,
+    );
+    expect(tasks.length).toBe(1);
+    expect(tasks[0]?.startAt).toBe(Date.parse(`${TODAY}T09:00:00Z`));
+  });
+
+  it('patching routine spaceId propagates to future occurrences', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    t.clock.set(Date.parse(`${TODAY}T08:00:00Z`));
+    const spaceId = await createSpace(app, s.cookie);
+    const other = await createSpace(app, s.cookie, { name: 'Other space' });
+    const routine = await makeDailyRoutine(s, spaceId);
+    const cal = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=${TODAY}`);
+    const occ = (cal.body as { tasks: Array<{ id: string; spaceId: string; routineId: string | null }> }).tasks.find(
+      (x) => x.routineId === routine.id,
+    );
+    expect(occ?.spaceId).toBe(spaceId);
+
+    const patched = await api(app, s.cookie, 'PATCH', `/api/v1/routines/${routine.id}`, { spaceId: other });
+    expect(patched.status).toBe(200);
+    expect((patched.body as { spaceId: string }).spaceId).toBe(other);
+
+    const cal2 = await api(app, s.cookie, 'GET', `/api/v1/calendar?from=${TODAY}&to=${TODAY}`);
+    const occ2 = (cal2.body as { tasks: Array<{ spaceId: string; routineId: string | null }> }).tasks.find(
+      (x) => x.routineId === routine.id,
+    );
+    expect(occ2?.spaceId).toBe(other);
+  });
 });

@@ -16,7 +16,7 @@ export function registerTimeEntries(api: Hono, deps: Deps): void {
     deps,
     createTimeEntryEp,
     async (ctx, _c, input) => {
-      const mut = await timeEntries.createTimeEntry(ctx, input.params.id, input.body.startAt, input.body.endAt, input.body.baseVersion);
+      const mut = await timeEntries.createTimeEntry(ctx, input.params.id, input.body.startAt, input.body.endAt, input.body.baseVersion, input.body.id);
       return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
     },
     { invalidate: [...KEYS] },

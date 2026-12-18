@@ -7,6 +7,7 @@ import {
   listRoutines as listRoutinesEp,
   patchRoutine as patchRoutineEp,
   previewRoutine as previewRoutineEp,
+  restoreRoutine as restoreRoutineEp,
   unarchiveRoutine as unarchiveRoutineEp,
 } from '@prime/contracts';
 import type { Deps } from '../../services/context.ts';
@@ -59,6 +60,17 @@ export function registerRoutines(api: Hono, deps: Deps): void {
     unarchiveRoutineEp,
     async (ctx, _c, input) => {
       const mut = await routines.unarchiveRoutine(ctx, input.params.id, input.body.baseVersion);
+      return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
+    },
+    { invalidate: [...KEYS] },
+  );
+
+  registerEndpoint(
+    api,
+    deps,
+    restoreRoutineEp,
+    async (ctx, _c, input) => {
+      const mut = await routines.restoreRoutine(ctx, input.params.id, input.body.baseVersion);
       return mut.conflict ? { ...mut.data, conflict: true } : mut.data;
     },
     { invalidate: [...KEYS] },

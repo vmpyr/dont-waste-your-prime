@@ -117,6 +117,35 @@ describe('spaces', () => {
     expect(goalSpace?.projects.length).toBe(0);
   });
 
+  it('POST /projects/:id/restore revives a soft-deleted project and 404s otherwise', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const goal = await createSpace(app, s.cookie, { kind: 'goal', name: 'Exam' });
+    const proj = await api(app, s.cookie, 'POST', `/api/v1/spaces/${goal}/projects`, {
+      id: newId(),
+      name: 'Math',
+      color: 'green',
+    });
+    const projectId = (proj.body as { id: string }).id;
+    // restoring a live (non-deleted) project 404s
+    expect((await api(app, s.cookie, 'POST', `/api/v1/projects/${projectId}/restore`, {})).status).toBe(404);
+
+    await api(app, s.cookie, 'DELETE', `/api/v1/projects/${projectId}`);
+    const restored = await api(app, s.cookie, 'POST', `/api/v1/projects/${projectId}/restore`, {});
+    expect(restored.status).toBe(200);
+    const body = restored.body as { id: string };
+    expect(body.id).toBe(projectId);
+
+    // the project is visible again in its goal space
+    const spaces = await api(app, s.cookie, 'GET', '/api/v1/spaces');
+    const goalSpace = (spaces.body as Array<{ id: string; projects: unknown[] }>).find((x) => x.id === goal);
+    expect(goalSpace?.projects.length).toBe(1);
+
+    // isolation: another user cannot restore it
+    const b = await registerUser(t);
+    expect((await api(app, b.cookie, 'POST', `/api/v1/projects/${projectId}/restore`, {})).status).toBe(404);
+  });
+
   it('isolation: user B cannot see or touch user A spaces', async () => {
     await fresh();
     const s = await setupInstance(app);

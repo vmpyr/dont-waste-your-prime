@@ -33,6 +33,7 @@ export interface RoutineDomain {
 }
 
 export interface RoutineInsert {
+  id?: string;
   spaceId: string;
   projectId?: string | null;
   title: string;
@@ -66,6 +67,7 @@ export interface RoutinePatch {
 
 export interface RoutinesRepo {
   find(id: string): Promise<RoutineDomain | null>;
+  findIncludingDeleted(id: string): Promise<RoutineDomain | null>;
   list(): Promise<RoutineDomain[]>;
   /** Case-insensitive title search for the palette (max 20). */
   searchByTitle(q: string, limit: number): Promise<RoutineDomain[]>;
@@ -100,7 +102,7 @@ function routineRow(r: Selectable<RoutinesTable>): RoutineDomain {
 
 function routineValues(data: RoutineInsert, userId: string): InsertObject<Database, 'routines'> {
   return {
-    id: newRowId(),
+    id: data.id ?? newRowId(),
     user_id: userId,
     space_id: data.spaceId,
     project_id: data.projectId ?? null,
@@ -149,6 +151,15 @@ export function routinesRepo(ctx: ScopedCtx): RoutinesRepo {
         .where('user_id', '=', userId)
         .where('id', '=', id)
         .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      return r ? routineRow(r) : null;
+    },
+    findIncludingDeleted: async (id) => {
+      const r = await db
+        .selectFrom('routines')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('id', '=', id)
         .executeTakeFirst();
       return r ? routineRow(r) : null;
     },

@@ -33,6 +33,7 @@ export function systemStore(db: Kysely<Database>) {
         await db
           .insertInto('applied_mutations')
           .values({ user_id: userId, mutation_id: mutationId, applied_at: appliedAt, status, response })
+          .onConflict((oc) => oc.columns(['user_id', 'mutation_id']).doNothing())
           .execute();
       },
     },

@@ -142,6 +142,21 @@ export async function deleteProject(ctx: ServiceCtx, id: string): Promise<{ ok: 
   return { ok: true };
 }
 
+export async function restoreProject(
+  ctx: ServiceCtx,
+  id: string,
+  baseVersion: number | undefined,
+): Promise<Mut<ProjectDTO>> {
+  const project = await ctx.repos.spaces.projects().findIncludingDeleted(id);
+  if (!project || project.deletedAt == null) {
+    throw new ApiError('not_found', 'Project not found');
+  }
+  await loadSpaceOr404(ctx, project.spaceId);
+  await ctx.repos.spaces.projects().restore(id);
+  const updated = (await ctx.repos.spaces.projects().find(id)) ?? project;
+  return lww(baseVersion, project.version, projectToDto(updated));
+}
+
 export async function rotateSpaceIcsToken(
   ctx: ServiceCtx,
   spaceId: string,

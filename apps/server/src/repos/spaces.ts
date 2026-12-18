@@ -117,6 +117,7 @@ export interface SpacesRepo {
 export interface ProjectRepo {
   list(spaceId?: string): Promise<ProjectDomain[]>;
   find(id: string): Promise<ProjectDomain | null>;
+  findIncludingDeleted(id: string): Promise<ProjectDomain | null>;
   insert(data: ProjectInsert): Promise<ProjectDomain>;
   update(id: string, patch: ProjectPatch): Promise<ProjectDomain | null>;
   softDelete(id: string): Promise<void>;
@@ -203,6 +204,15 @@ export function spacesRepo(ctx: ScopedCtx): SpacesRepo {
         .executeTakeFirst();
       return r ? projectRow(r) : null;
     },
+    findIncludingDeleted: async (id: string): Promise<ProjectDomain | null> => {
+      const r = await db
+        .selectFrom('projects')
+        .selectAll()
+        .where('user_id', '=', userId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      return r ? projectRow(r) : null;
+    },
     insert: async (data: ProjectInsert): Promise<ProjectDomain> => {
       const row = await db
         .insertInto('projects')
@@ -255,7 +265,7 @@ export function spacesRepo(ctx: ScopedCtx): SpacesRepo {
     restore: async (id: string): Promise<void> => {
       await db
         .updateTable('projects')
-        .set({ deleted_at: null, updated_at: nowMs() })
+        .set({ deleted_at: null, updated_at: nowMs(), version: (eb) => eb('version', '+', 1) })
         .where('user_id', '=', userId)
         .where('id', '=', id)
         .execute();

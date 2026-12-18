@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
+import { newId } from '@prime/contracts';
 import { createTestApp, setupInstance, type TestApp } from '../app.ts';
 import { api, createSpace, createTask, registerUser } from './helpers.ts';
 
@@ -145,6 +146,39 @@ describe('timer', () => {
     expect((ad.body as { task: { status: string } }).task.status).toBe('scheduled');
     const bd = await api(app, s.cookie, 'GET', `/api/v1/tasks/${b.id}`);
     expect((bd.body as { task: { status: string } }).task.status).toBe('in_progress');
+  });
+
+  it('PATCH /time-entries/:id persists startAt updates', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    const created = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/time-entries`, {
+      startAt: Date.parse('2026-12-16T09:00:00Z'),
+      endAt: Date.parse('2026-12-16T09:45:00Z'),
+    });
+    const entryId = (created.body as { id: string }).id;
+    const newStart = Date.parse('2026-12-16T08:30:00Z');
+    const patched = await api(app, s.cookie, 'PATCH', `/api/v1/time-entries/${entryId}`, { startAt: newStart });
+    expect(patched.status).toBe(200);
+    expect((patched.body as { startAt: number }).startAt).toBe(newStart);
+    const detail = await api(app, s.cookie, 'GET', `/api/v1/tasks/${id}`);
+    expect((detail.body as { timeEntries: Array<{ startAt: number }> }).timeEntries[0]?.startAt).toBe(newStart);
+  });
+
+  it('POST /tasks/:id/time-entries honors an optional client id', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const spaceId = await createSpace(app, s.cookie);
+    const { id } = await createTask(app, s.cookie, spaceId);
+    const clientId = newId();
+    const created = await api(app, s.cookie, 'POST', `/api/v1/tasks/${id}/time-entries`, {
+      id: clientId,
+      startAt: Date.parse('2026-12-16T09:00:00Z'),
+      endAt: Date.parse('2026-12-16T09:45:00Z'),
+    });
+    expect(created.status).toBe(200);
+    expect((created.body as { id: string }).id).toBe(clientId);
   });
 
   it('rejects invalid manual entries and cross-user access', async () => {

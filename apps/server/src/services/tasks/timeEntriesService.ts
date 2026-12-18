@@ -12,12 +12,13 @@ export async function createTimeEntry(
   startAt: number,
   endAt: number | undefined,
   baseVersion: number | undefined,
+  id?: string,
 ): Promise<Mut<TimeEntryDTO>> {
   await loadTaskOr404(ctx, taskId);
   if (endAt != null && endAt <= startAt) {
     throw new ApiError('validation', 'endAt must be after startAt');
   }
-  const entry = await ctx.repos.timeEntries.insert({ taskId, startAt, endAt: endAt ?? null, source: 'manual' });
+  const entry = await ctx.repos.timeEntries.insert({ id, taskId, startAt, endAt: endAt ?? null, source: 'manual' });
   await itemHooks.onItemChanged(ctx, {
     ref: taskRef(taskId),
     oldIntervals: [],

@@ -99,6 +99,7 @@ export async function patchEvent(
   );
   if (ev.recurrence != null && scope === 'this' && occurrence != null) {
     await patchOverride(ctx, ev, occurrence, patch);
+    await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
     const updated = (await ctx.repos.events.find(id)) ?? ev;
     return lww(baseVersion, ev.version, await eventToDtoFor(ctx, updated));
   }
@@ -111,6 +112,7 @@ export async function patchEvent(
   }
   // 'all' or plain update.
   const basePatch = eventPatchFromBody(patch);
+  validateMergedTimes(ev, basePatch);
   const updated = (await ctx.repos.events.update(id, basePatch)) ?? ev;
   await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
   return lww(baseVersion, ev.version, await eventToDtoFor(ctx, updated));
@@ -167,7 +169,8 @@ export async function restoreEvent(
     }
     await r.events.restore(id);
   });
-  const dto = await eventToDtoFor(ctx, ev);
+  const updated = (await ctx.repos.events.find(id)) ?? ev;
+  const dto = await eventToDtoFor(ctx, updated);
   await itemHooks.onItemChanged(ctx, { ref: eventRef(id), oldIntervals: [], newIntervals: [] });
   return lww(baseVersion, ev.version, dto);
 }
@@ -203,6 +206,15 @@ async function patchOverride(ctx: ServiceCtx, ev: EventDomain, occurrence: Local
   );
   if (forbidden.length > 0) {
     throw new ApiError('validation', 'These fields cannot change on a single occurrence', { fields: forbidden });
+  }
+  if (ov.startAt != null && ov.endAt != null && ov.endAt <= ov.startAt) {
+    throw new ApiError('validation', 'endAt must be after startAt');
+  }
+  if (ov.startLocal != null && ov.endLocal != null && ov.endLocal <= ov.startLocal) {
+    throw new ApiError('validation', 'endLocal must be after startLocal');
+  }
+  if (ov.startDate != null && ov.endDate != null && ov.endDate < ov.startDate) {
+    throw new ApiError('validation', 'endDate must not be before startDate');
   }
   await ctx.repos.events.overrides().upsert({ eventId: ev.id, occurrenceKey: occurrence, patch: ov });
 }
@@ -304,25 +316,58 @@ function normalizeTimes(
   if (allDay) {
     const startDate = input.startDate ?? null;
     if (startDate == null) throw new ApiError('validation', 'All-day events require startDate');
+    const endDate = input.endDate ?? startDate;
+    if (endDate != null && startDate != null && endDate < startDate) {
+      throw new ApiError('validation', 'endDate must not be before startDate');
+    }
     return {
       startAt: null,
       endAt: null,
       startLocal: null,
       endLocal: null,
       startDate,
-      endDate: input.endDate ?? startDate,
+      endDate,
     };
   }
   if (floating) {
     if (input.startLocal == null || input.endLocal == null) {
       throw new ApiError('validation', 'Floating timed events require startLocal and endLocal');
     }
+    if (input.endLocal <= input.startLocal) {
+      throw new ApiError('validation', 'endLocal must be after startLocal');
+    }
     return { startAt: null, endAt: null, startLocal: input.startLocal, endLocal: input.endLocal, startDate: null, endDate: null };
   }
   if (input.startAt == null || input.endAt == null) {
     throw new ApiError('validation', 'Timed events require startAt and endAt');
   }
+  if (input.endAt <= input.startAt) {
+    throw new ApiError('validation', 'endAt must be after startAt');
+  }
   return { startAt: input.startAt, endAt: input.endAt, startLocal: null, endLocal: null, startDate: null, endDate: null };
+}
+
+/** Validate merged (existing + patch) time ranges for plain/'all' updates. */
+function validateMergedTimes(ev: EventDomain, patch: EventPatch): void {
+  const merged = {
+    allDay: patch.allDay ?? ev.allDay,
+    floating: patch.floating ?? ev.floating,
+    startAt: patch.startAt !== undefined ? patch.startAt : ev.startAt,
+    endAt: patch.endAt !== undefined ? patch.endAt : ev.endAt,
+    startLocal: patch.startLocal !== undefined ? patch.startLocal : ev.startLocal,
+    endLocal: patch.endLocal !== undefined ? patch.endLocal : ev.endLocal,
+    startDate: patch.startDate !== undefined ? patch.startDate : ev.startDate,
+    endDate: patch.endDate !== undefined ? patch.endDate : ev.endDate,
+  };
+  if (merged.endAt != null && merged.startAt != null && merged.endAt <= merged.startAt) {
+    throw new ApiError('validation', 'endAt must be after startAt');
+  }
+  if (merged.endLocal != null && merged.startLocal != null && merged.endLocal <= merged.startLocal) {
+    throw new ApiError('validation', 'endLocal must be after startLocal');
+  }
+  if (merged.endDate != null && merged.startDate != null && merged.endDate < merged.startDate) {
+    throw new ApiError('validation', 'endDate must not be before startDate');
+  }
 }
 
 async function eventToDtoFor(ctx: ServiceCtx, ev: EventDomain): Promise<EventDTO> {

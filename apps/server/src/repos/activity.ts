@@ -36,6 +36,7 @@ export interface TimeEntryDomain {
 }
 
 export interface TimeEntryInsert {
+  id?: string;
   taskId: string;
   startAt: number;
   endAt?: number | null;
@@ -43,6 +44,7 @@ export interface TimeEntryInsert {
 }
 
 export interface TimeEntryPatch {
+  startAt?: number;
   endAt?: number | null;
 }
 
@@ -169,7 +171,7 @@ export function timeEntriesRepo(ctx: ScopedCtx): TimeEntriesRepo {
       const row = await db
         .insertInto('time_entries')
         .values({
-          id: newRowId(),
+          id: entry.id ?? newRowId(),
           user_id: userId,
           task_id: entry.taskId,
           start_at: entry.startAt,
@@ -186,6 +188,7 @@ export function timeEntriesRepo(ctx: ScopedCtx): TimeEntriesRepo {
     },
     update: async (id, patch) => {
       const set: Record<string, unknown> = { updated_at: nowMs() };
+      if (patch.startAt !== undefined) set.start_at = patch.startAt;
       if (patch.endAt !== undefined) set.end_at = patch.endAt;
       const row = await db
         .updateTable('time_entries')
