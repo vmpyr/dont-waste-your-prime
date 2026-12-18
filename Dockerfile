@@ -30,18 +30,17 @@ COPY --from=build /out/package.json ./apps/server/package.json
 COPY --from=build /out/node_modules ./apps/server/node_modules
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/web/dist ./apps/web/dist
+COPY docker-entrypoint.sh /usr/local/bin/prime-entrypoint
 RUN printf '#!/bin/sh\nexec node /app/apps/server/dist/cli.js "$@"\n' > /usr/local/bin/prime \
-    && chmod +x /usr/local/bin/prime \
+    && chmod +x /usr/local/bin/prime /usr/local/bin/prime-entrypoint \
     # node:26-trixie-slim ships the `node` user with uid 1000 — rename it to `prime`.
     && groupmod --new-name prime node \
     && usermod --login prime node \
-    && mkdir -p /data \
-    && chown prime:prime /data
-USER prime
+    && install -d -m 0700 -o prime -g prime /data
 ENV NODE_ENV=production PRIME_DATA_DIR=/data PRIME_PORT=8080
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD wget -qO- http://localhost:8080/healthz || exit 1
-ENTRYPOINT ["tini", "--"]
+ENTRYPOINT ["tini", "--", "/usr/local/bin/prime-entrypoint"]
 CMD ["prime", "serve"]
