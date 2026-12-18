@@ -18,23 +18,31 @@ calendar, get suggested time slots, record what actually happened and review it 
 
 ## Installation
 
-Container images are published to `ghcr.io/vmpyr/dont-waste-your-prime` for `linux/amd64`
-and `linux/arm64`. Release tags map to `0.x.y`, `0.x` and `latest`; `edge` tracks `master`.
+Prime runs as a single Docker container. Save a `docker-compose.yml` file like this one:
 
-SQLite:
+```yaml
+services:
+  prime:
+    image: ghcr.io/vmpyr/dont-waste-your-prime:latest
+    ports:
+      - '8080:8080'
+    volumes:
+      - prime-data:/data
+    environment:
+      # PRIME_PUBLIC_URL: 'https://prime.example.com'
+      # PRIME_SECRET_KEY: '32-random-bytes-base64'
+    restart: unless-stopped
 
-```sh
-docker compose up -d
+volumes:
+  prime-data:
 ```
 
-PostgreSQL:
+Start it with Docker Compose, then open `http://localhost:8080` and create the admin account.
+The setup code is printed in the logs (`docker compose logs prime`) unless
+`PRIME_SETUP_TOKEN` is set.
 
-```sh
-POSTGRES_PASSWORD=change-me docker compose -f docker-compose.pg.yml up -d
-```
-
-Open `http://localhost:8080` and create the admin account. The setup code is printed in the logs
-(`docker compose logs prime`) unless `PRIME_SETUP_TOKEN` is set.
+To use PostgreSQL instead, point `PRIME_DATABASE_URL` at your database. The
+`docker-compose.pg.yml` file in this repo shows a complete setup.
 
 ### Configuration
 
