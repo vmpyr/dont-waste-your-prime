@@ -1,16 +1,48 @@
+# dependencies
 node_modules/
 **/node_modules/
+.pnpm-store/
+
+# version control / local tooling
 .git/
+.github/
+.opencode/
 .direnv/
-.data/
-.env
-.env.*
-*.log
-design/
+.idea/
+.vscode/
+.DS_Store
+
+# build output (rebuilt inside the build stage)
+dist/
+**/dist/
+build/
+.vite/
+**/.vite/
+dev-dist/
+*.tsbuildinfo
+**/*.tsbuildinfo
+.turbo/
+
+# tests / reports
 playwright-report/
 test-results/
 blob-report/
-dev-dist/
+e2e/.auth/
 coverage/
-.turbo/
-*.tsbuildinfo
+
+# local data & secrets
+.data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/*.sqlite
+**/secret.key
+.env
+.env.*
+!.env.example
+
+# logs / design
+*.log
+**/*.log
+design/
