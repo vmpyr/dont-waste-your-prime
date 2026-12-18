@@ -37,6 +37,7 @@ export function SpacesTree() {
 
   const [collapsed, setCollapsed] = useState(false);
   const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(new Set());
+  const showError = isError && !spaces;
 
   const list = useMemo(
     () =>
@@ -67,7 +68,7 @@ export function SpacesTree() {
         </Button>
       </div>
 
-      {!collapsed && isError && (
+      {!collapsed && showError && (
         <div className="banner banner--error sb-banner">
           <Icon name="alert-circle" />
           <div className="banner__body">
@@ -81,7 +82,7 @@ export function SpacesTree() {
         </div>
       )}
 
-      {!collapsed && !isLoading && !isError && list.length === 0 && (
+      {!collapsed && !isLoading && !showError && list.length === 0 && (
         <EmptyState
           icon="layers"
           title={t('empty.spacesTitle')}
@@ -96,7 +97,7 @@ export function SpacesTree() {
 
       {!collapsed &&
         !isLoading &&
-        !isError &&
+        !showError &&
         list.map((space, index) => (
           <SpaceRow
             key={space.id}

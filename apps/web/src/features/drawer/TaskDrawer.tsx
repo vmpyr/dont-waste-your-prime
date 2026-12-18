@@ -48,7 +48,7 @@ import {
   duplicateTaskAction,
 } from './actions.ts';
 import { startTimerAction, stopTimerAction } from '../timer/actions.ts';
-import { skipTaskAction } from '../../api/optimistic/tasks.ts';
+import { reopenTaskAction, skipTaskAction } from '../../api/optimistic/tasks.ts';
 import { openCompletionGuarded, openSuggestGuarded } from './guards.ts';
 import { CompletionCard, completionDeviationLabel, plannedMinutes } from './CompletionCard.tsx';
 import { RemindersEditor } from './RemindersEditor.tsx';
@@ -483,6 +483,7 @@ function TaskHeader({
   const timerStop = useAction(stopTimerAction);
   const duplicate = useAction(duplicateTaskAction);
   const unschedule = useAction(unscheduleTaskAction);
+  const reopen = useAction(reopenTaskAction);
   const deleteTask = useAction(deleteTaskAction);
   const deleteRoutine = useAction(deleteRoutineAction);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -517,7 +518,13 @@ function TaskHeader({
       <div className="dr-header__row">
         <Checkbox
           checked={task.status === 'done'}
-          onChange={() => void openCompletionGuarded(task.id)}
+          onChange={() => {
+            if (task.status === 'done' || task.status === 'skipped') {
+              reopen.run({ params: { id: task.id }, body: { baseVersion: task.version } });
+            } else {
+              void openCompletionGuarded(task.id);
+            }
+          }}
           label={t('header.taskIconLabel')}
         />
         <input

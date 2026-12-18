@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@prime/contracts';
 import { api as clientApi } from './client.ts';
 import { getDB, OUTBOX_STORE, resetDBForTests } from './db.ts';
+import { useToasts } from '../state/toasts.ts';
 import {
   backoffFor,
   dropOutbox,
@@ -119,11 +120,16 @@ describe('outbox sender', () => {
     const onSuccess = vi.fn();
     registerCallbacks('m-5', { onSuccess });
     apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: true, headers: new Headers() });
+    useToasts.setState({ toasts: [] });
 
     await enqueue(item('m-5'));
     await flushOnce();
 
     expect(onSuccess).toHaveBeenCalled();
+    // The LWW overwrite warning toast is surfaced even though the write landed.
+    expect(useToasts.getState().toasts.some((t) => t.message === 'outbox.conflict' && t.variant === 'warning')).toBe(
+      true,
+    );
     const db = await getDB();
     expect(await db.count(OUTBOX_STORE)).toBe(0);
   });
@@ -214,5 +220,104 @@ describe('outbox sender', () => {
     const all = await dropOutbox(null);
     expect(all).toBe(1);
     expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('auto-retries a transient network error while online (no online/focus event)', async () => {
+    const db = await getDB();
+    const stop = startOutbox(() => navigator.onLine);
+    // Fail once with a transient network error, then succeed.
+    apiMock.mockRejectedValueOnce(new Error('network down'));
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    await enqueue(item('m-retry'));
+
+    // runPass scheduled its own retry (backoffFor(0) ≈ 1s) — no online/focus event.
+    await new Promise((r) => setTimeout(r, 1100));
+
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+    stop();
+  });
+
+  it('409 calls rollback("conflict") and continues flushing the next item', async () => {
+    const rollback = vi.fn();
+    registerCallbacks('m-409', { rollback });
+    apiMock.mockRejectedValueOnce(new ApiError('invalid_transition', 'conflict'));
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+
+    const db = await getDB();
+    await enqueue(item('m-409'));
+    await enqueue(item('m-410'));
+    await flushOnce();
+
+    expect(rollback).toHaveBeenCalledWith('conflict');
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('404 calls rollback("not_found") and continues flushing the next item', async () => {
+    const rollback = vi.fn();
+    registerCallbacks('m-404', { rollback });
+    apiMock.mockRejectedValueOnce(new ApiError('not_found', 'gone'));
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+
+    const db = await getDB();
+    await enqueue(item('m-404'));
+    await enqueue(item('m-405'));
+    await flushOnce();
+
+    expect(rollback).toHaveBeenCalledWith('not_found');
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+  });
+
+  it('401 keeps the item, stops the pass, and calls onUnauthorized', async () => {
+    const onUnauthorized = vi.fn();
+    const stop = startOutbox(() => navigator.onLine, { onUnauthorized });
+    apiMock.mockRejectedValueOnce(new ApiError('unauthenticated', 'session'));
+
+    const db = await getDB();
+    await enqueue(item('m-401'));
+    await enqueue(item('m-402'));
+    await flushOnce();
+
+    expect(onUnauthorized).toHaveBeenCalled();
+    expect(apiMock).toHaveBeenCalledTimes(1); // pass stopped after the 401
+    expect(await db.count(OUTBOX_STORE)).toBe(2); // neither item dropped
+    stop();
+  });
+
+  it('calls onOrphanSettled for a post-reload orphan item on success', async () => {
+    const onOrphanSettled = vi.fn();
+    const stop = startOutbox(() => navigator.onLine, { onOrphanSettled });
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+
+    const db = await getDB();
+    // No in-memory callback registered — the mutation survived a page reload.
+    await db.put(OUTBOX_STORE, item('m-orphan'));
+    await flushOnce();
+
+    expect(onOrphanSettled).toHaveBeenCalledTimes(1);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+    stop();
+  });
+
+  it('setOutboxUser wakes the sender for parked items when online', async () => {
+    const stop = startOutbox(() => navigator.onLine);
+    apiMock.mockResolvedValue({ data: { title: 'x' }, conflict: false, headers: new Headers() });
+    const db = await getDB();
+    // Park an item while nobody is signed in.
+    setOutboxUser(null);
+    await db.put(OUTBOX_STORE, { ...item('m-park', 'u-9'), userId: 'u-9' });
+
+    // Auth resolves while online → the sender wakes and flushes immediately.
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    setOutboxUser('u-9');
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect(await db.count(OUTBOX_STORE)).toBe(0);
+    stop();
   });
 });

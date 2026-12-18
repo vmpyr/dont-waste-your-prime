@@ -114,7 +114,7 @@ export function UpcomingPanel() {
     );
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <div className="banner banner--error sb-banner">
         <Icon name="alert-circle" />

@@ -121,6 +121,7 @@ export default function BacklogScreen() {
 
   const totalCount = routineGroups.reduce((n, g) => n + g.remaining, 0) + backlog.length;
   const hasAny = grouped.routines.length + grouped.backlog.length > 0;
+  const showError = isError && !data;
 
   return (
     <div className="mw-list">
@@ -205,7 +206,7 @@ export default function BacklogScreen() {
       </div>
 
       {isLoading && <BacklogSkeleton />}
-      {isError && (
+      {showError && (
         <div className="banner banner--error" style={{ margin: 12 }}>
           <Icon name="alert-circle" />
           <div className="banner__body">
@@ -219,7 +220,7 @@ export default function BacklogScreen() {
         </div>
       )}
 
-      {!isLoading && !isError && !hasAny && (
+      {!isLoading && !showError && !hasAny && (
         <div className="mw-emptycard">
           <span className="empty__icon">
             <Icon name="check-circle" className="i i-xl" />
@@ -235,7 +236,7 @@ export default function BacklogScreen() {
       )}
 
       {!isLoading &&
-        !isError &&
+        !showError &&
         hasAny &&
         backlog.length === 0 &&
         routineGroups.length === 0 && (
@@ -250,7 +251,7 @@ export default function BacklogScreen() {
           </div>
         )}
 
-      {!isLoading && !isError && hasAny && (
+      {!isLoading && !showError && hasAny && (
         <>
           {routineGroups.length > 0 && (
             <>

@@ -1,7 +1,9 @@
-import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
-import type { InstanceDTO, LocalDate, MeResponse, ViewKind } from '@prime/contracts';
+import { useEffect } from 'react';
+import { createRootRoute, createRoute, createRouter, redirect, useNavigate } from '@tanstack/react-router';
+import { ApiError, type InstanceDTO, type LocalDate, type MeResponse, type ViewKind } from '@prime/contracts';
 import { queryClient } from './queryClient.ts';
-import { fetchInstance, fetchMe } from '../hooks/useQueries.ts';
+import { ensureHydrated } from '../api/persist.ts';
+import { fetchInstance, fetchMe, useMe } from '../hooks/useQueries.ts';
 import { AppShell } from './AppShell.tsx';
 import { MobileShell } from './MobileShell.tsx';
 import { screens } from './screens.tsx';
@@ -41,25 +43,55 @@ const rootRoute = createRootRoute({
     const pathname = location.pathname;
     if (cause === 'preload') return;
 
+    // On a fresh page reload while offline, make the persisted cache (instance,
+    // me, calendar, tasks, spaces, settings) available before the guards run.
+    await ensureHydrated(queryClient);
+
     // Setup-first: everything redirects to /setup until the instance is created.
     if (!isSetupPath(pathname)) {
-      const instance = await queryClient.ensureQueryData<InstanceDTO>({
-        queryKey: ['instance'],
-        queryFn: fetchInstance,
-        staleTime: 5 * 60_000,
-      });
-      if (!instance.setupDone) {
+      const cachedInstance = queryClient.getQueryData<InstanceDTO>(['instance']);
+      let instance: InstanceDTO | undefined = cachedInstance;
+      if (navigator.onLine || !cachedInstance) {
+        try {
+          instance = await queryClient.fetchQuery<InstanceDTO>({
+            queryKey: ['instance'],
+            queryFn: fetchInstance,
+            staleTime: 5 * 60_000,
+          });
+        } catch (err) {
+          // Offline with a cached instance: render the shell from cache rather
+          // than blocking on a doomed request. Only a truly fresh navigation
+          // with no cache rethrows.
+          if (!cachedInstance) throw err;
+        }
+      }
+      if (instance && !instance.setupDone) {
         throw redirect({ to: '/setup' });
       }
       if (isSetupPath(pathname)) return;
     }
 
-    // Auth + onboarding.
-    const meData = await queryClient.ensureQueryData<MeResponse | null>({
-      queryKey: ['me'],
-      queryFn: fetchMe,
-      staleTime: 30_000,
-    });
+    // Auth + onboarding. Offline fallback to the hydrated `['me']` cache; a
+    // real 401 resolves `null` (fetchMe swallows ApiError('unauthenticated'))
+    // and redirects to /login below.
+    const cachedMe = queryClient.getQueryData<MeResponse | null>(['me']);
+    let meData: MeResponse | null | undefined = cachedMe;
+    if (navigator.onLine || cachedMe == null) {
+      try {
+        meData = await queryClient.fetchQuery<MeResponse | null>({
+          queryKey: ['me'],
+          queryFn: fetchMe,
+          staleTime: 30_000,
+        });
+      } catch (err) {
+        // Transient network failure with a cached session: keep the offline shell.
+        if (cachedMe != null && !(err instanceof ApiError)) {
+          meData = cachedMe;
+        } else {
+          throw err;
+        }
+      }
+    }
 
     if (!meData) {
       if (!isPublicAuthPath(pathname) && !isSetupPath(pathname)) {
@@ -98,6 +130,13 @@ const onboardingRoute = createRoute({ getParentRoute: () => authRoute, path: '/o
 /** Breakpoint-aware primary shell (AppShell desktop/tablet, MobileShell mobile). */
 function PrimaryShell() {
   const breakpoint = useBreakpoint();
+  const { data: me } = useMe();
+  const navigate = useNavigate();
+  useEffect(() => {
+    // `me === null` is ONLY authoritative session loss (real 401 or logout) —
+    // never while loading (undefined) or on an offline network error (hydrated MeResponse).
+    if (me === null) void navigate({ to: '/login' });
+  }, [me, navigate]);
   return breakpoint === 'mobile' ? <MobileShell /> : <AppShell />;
 }
 

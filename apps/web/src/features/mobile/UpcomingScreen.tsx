@@ -138,7 +138,7 @@ function UpcomingList() {
     );
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <div className="mw-list">
         <div className="banner banner--error" style={{ margin: 12 }}>
@@ -390,7 +390,7 @@ function OverdueList() {
     );
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <div className="mw-list">
         <div className="banner banner--error" style={{ margin: 12 }}>

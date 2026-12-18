@@ -108,10 +108,13 @@ export function Providers({ children }: { children: ReactNode }) {
     // Only signal once `/auth/me` has resolved — a pre-resolution `undefined`
     // would be read as "session lost" and wipe the cache mid-boot.
     const meData = queryClient.getQueryData<MeResponse | null>(['me']);
-    if (meData !== undefined) resync(meData?.user.id);
+    // Only a `success` state is authoritative: an `error` (e.g. transient
+    // offline network failure) must never be treated as "session lost".
+    const meStatus = queryClient.getQueryState(['me'])?.status;
+    if (meData !== undefined && meStatus === 'success') resync(meData?.user.id);
 
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event.query.queryKey[0] === 'me' && event.query.state.status !== 'pending') {
+      if (event.query.queryKey[0] === 'me' && event.query.state.status === 'success') {
         resync((event.query.state.data as MeResponse | null | undefined)?.user.id);
       }
     });
@@ -151,7 +154,36 @@ export function Providers({ children }: { children: ReactNode }) {
   }, []);
 
   // Outbox FIFO sender (reconnect listeners are cleaned up on unmount).
-  useEffect(() => startOutbox(() => navigator.onLine), []);
+  useEffect(
+    () =>
+      startOutbox(() => navigator.onLine, {
+        onOrphanSettled: () => {
+          // After a page reload, per-mutation callbacks are gone and SSE ignores
+          // own-origin events — invalidate persisted data roots so UI reconciles.
+          for (const root of [
+            'calendar',
+            'tasks',
+            'upcoming',
+            'task',
+            'event',
+            'routines',
+            'routine',
+            'spaces',
+            'settings',
+            'timer',
+            'targets',
+            'reports',
+          ]) {
+            void queryClient.invalidateQueries({ queryKey: [root] });
+          }
+        },
+        onUnauthorized: () => {
+          // Re-verify session so authSync cleanly clears session + redirects on 401.
+          void queryClient.invalidateQueries({ queryKey: ['me'] });
+        },
+      }),
+    [],
+  );
 
   // Global keyboard map.
   useKeymap(['global']);

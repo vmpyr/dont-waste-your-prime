@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAction } from '../../api/actions.ts';
-import type { EpochMs, LocalDate, LocalTime, TimeEntryDTO, TimeZone } from '@prime/contracts';
+import { newId, type EpochMs, type LocalDate, type LocalTime, type TimeEntryDTO, type TimeZone } from '@prime/contracts';
 import { formatDayLabel, formatDuration, formatTime } from '@prime/core/format';
 import { Icon } from '../../icons/sprite.tsx';
 import { Button, DateInput, IconButton, TimeInput } from '../../ui/index.ts';
@@ -53,7 +53,7 @@ export function TimeLog({ taskId, entries, tz, now, defaultDate }: TimeLogProps)
       toasts.show({ variant: 'danger', message: t('errors.endAfterStart'), duration: 6000 });
       return;
     }
-    createEntry.run({ params: { id: taskId }, body: { startAt, endAt } });
+    createEntry.run({ params: { id: taskId }, body: { id: newId(), startAt, endAt } });
     setAdding(false);
   }
 

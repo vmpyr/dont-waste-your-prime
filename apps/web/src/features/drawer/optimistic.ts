@@ -93,14 +93,21 @@ export function removeTaskFromAllCaches(queryClient: QueryClient, id: string): v
 
 /** Re-insert a task into every cache (delete undo). */
 export function reinsertTaskInAllCaches(queryClient: QueryClient, task: TaskDTO): void {
-  forEachQuery<TaskDTO[]>(queryClient, 'tasks', (data) =>
-    data.some((t) => t.id === task.id) ? data : [...data, task],
-  );
+  if (task.status === 'unscheduled') {
+    const list = queryClient.getQueryData<TaskDTO[]>(['tasks', 'unscheduled']);
+    if (list && !list.some((t) => t.id === task.id)) {
+      queryClient.setQueryData(['tasks', 'unscheduled'], [...list, task]);
+    }
+  }
   forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => {
     const exists = data.tasks.some((t) => t.id === task.id);
     return exists ? data : { ...data, tasks: [...data.tasks, task] };
   });
-  queryClient.setQueryData<TaskDTO>(['task', task.id], task);
+  queryClient.setQueryData<TaskDetailDTO>(['task', task.id], (prev) =>
+    prev && typeof prev === 'object' && 'task' in prev
+      ? { ...prev, task }
+      : { task, activity: [], timeEntries: [] },
+  );
 }
 
 // ---- time entries --------------------------------------------------------
@@ -125,7 +132,13 @@ function replaceTimeEntries(
 }
 
 export function addTimeEntryInCaches(queryClient: QueryClient, taskId: string, entry: TimeEntryDTO): void {
-  replaceTimeEntries(queryClient, taskId, (list) => [...list, entry]);
+  replaceTimeEntries(queryClient, taskId, (list) => {
+    const idx = list.findIndex((e) => e.id === entry.id);
+    if (idx === -1) return [...list, entry];
+    const next = [...list];
+    next[idx] = entry;
+    return next;
+  });
 }
 
 export function patchTimeEntryInCaches(
@@ -147,10 +160,27 @@ export function removeTimeEntryFromCaches(queryClient: QueryClient, taskId: stri
 
 export function patchEventInCaches(queryClient: QueryClient, event: EventDTO): void {
   queryClient.setQueryData<EventDTO>(['event', event.id], event);
+  const nonRecurring = event.recurrence == null;
   forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => ({
     ...data,
     eventInstances: data.eventInstances.map((e) =>
-      e.eventId === event.id ? { ...e, version: e.version + 1 } : e,
+      e.eventId === event.id && nonRecurring
+        ? {
+            ...e,
+            title: event.title,
+            notesMd: event.notesMd,
+            busy: event.busy,
+            allDay: event.allDay,
+            floating: event.floating,
+            spaceId: event.spaceId,
+            projectId: event.projectId,
+            startAt: event.startAt ?? e.startAt,
+            endAt: event.endAt ?? e.endAt,
+            startDate: event.startDate,
+            endDate: event.endDate,
+            version: event.version,
+          }
+        : e,
     ),
   }));
 }

@@ -15,6 +15,7 @@ import {
   type EventDTO,
   type EventInstanceDTO,
   type TaskDTO,
+  type TaskDetailDTO,
 } from '@prime/contracts';
 import { defineAction, type ActionHandle } from '../../api/actions.ts';
 import { replaceTaskInCaches } from '../../api/optimistic/helpers.ts';
@@ -78,14 +79,21 @@ function taskFromDraft(body: CalendarCreateBody & { id: string }): TaskDTO {
 }
 
 function addTaskToCalendarCaches(queryClient: QueryClient, task: TaskDTO): void {
-  forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => ({
-    ...data,
-    tasks: [...data.tasks, task],
-  }));
+  forEachQuery<CalendarResponse>(queryClient, 'calendar', (data) => {
+    const exists = data.tasks.some((t) => t.id === task.id);
+    return exists ? data : { ...data, tasks: [...data.tasks, task] };
+  });
   if (task.startAt == null) {
-    forEachQuery<TaskDTO[]>(queryClient, 'tasks', (data) => [...data, task]);
+    const list = queryClient.getQueryData<TaskDTO[]>(['tasks', 'unscheduled']);
+    if (list && !list.some((t) => t.id === task.id)) {
+      queryClient.setQueryData(['tasks', 'unscheduled'], [task, ...list]);
+    }
   }
-  queryClient.setQueryData<TaskDTO>(['task', task.id], task);
+  queryClient.setQueryData<TaskDetailDTO>(['task', task.id], (prev) =>
+    prev && typeof prev === 'object' && 'task' in prev
+      ? { ...prev, task }
+      : { task, activity: [], timeEntries: [] },
+  );
 }
 
 function moveEventInCalendarCaches(
@@ -134,10 +142,17 @@ function reinsertTaskInAllCaches(queryClient: QueryClient, task: TaskDTO): void 
     const exists = data.tasks.some((t) => t.id === task.id);
     return exists ? data : { ...data, tasks: [...data.tasks, task] };
   });
-  forEachQuery<TaskDTO[]>(queryClient, 'tasks', (data) =>
-    data.some((t) => t.id === task.id) ? data : [...data, task],
+  if (task.status === 'unscheduled') {
+    const list = queryClient.getQueryData<TaskDTO[]>(['tasks', 'unscheduled']);
+    if (list && !list.some((t) => t.id === task.id)) {
+      queryClient.setQueryData(['tasks', 'unscheduled'], [...list, task]);
+    }
+  }
+  queryClient.setQueryData<TaskDetailDTO>(['task', task.id], (prev) =>
+    prev && typeof prev === 'object' && 'task' in prev
+      ? { ...prev, task }
+      : { task, activity: [], timeEntries: [] },
   );
-  queryClient.setQueryData<TaskDTO>(['task', task.id], task);
 }
 
 export const calendarCreateTaskAction: ActionHandle<typeof createTask> = defineAction({
@@ -157,6 +172,7 @@ export const calendarCreateEventAction: ActionHandle<typeof createEvent> = defin
   endpoint: createEvent,
   optimistic: (qc, input) => {
     const body = input as { body: CalendarCreateBody & { id: string } };
+    const now = Date.now();
     const instance: EventInstanceDTO = {
       key: body.body.id,
       eventId: body.body.id,
@@ -177,10 +193,41 @@ export const calendarCreateEventAction: ActionHandle<typeof createEvent> = defin
       reminders: [],
       version: 1,
     };
-    forEachQuery<CalendarResponse>(qc, 'calendar', (data) => ({
-      ...data,
-      eventInstances: [...data.eventInstances, instance],
-    }));
+    forEachQuery<CalendarResponse>(qc, 'calendar', (data) => {
+      const exists = data.eventInstances.some((e) => e.key === instance.key);
+      return exists ? data : { ...data, eventInstances: [...data.eventInstances, instance] };
+    });
+    // Seed the event detail so clicking a freshly inline-created event while
+    // offline opens EventDrawer (complete EventDTO shape).
+    const event: EventDTO = {
+      id: body.body.id,
+      spaceId: body.body.spaceId,
+      projectId: null,
+      title: body.body.title,
+      notesMd: '',
+      allDay: false,
+      floating: false,
+      busy: true,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      startAt: body.body.startAt ?? null,
+      endAt: body.body.endAt ?? null,
+      startLocal: null,
+      endLocal: null,
+      startDate: null,
+      endDate: null,
+      recurrence: null,
+      sinceYear: null,
+      sinceLabel: null,
+      remindersMode: 'inherit',
+      reminders: [],
+      icsUid: null,
+      seriesParentId: null,
+      overrides: [],
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    };
+    qc.setQueryData<EventDTO>(['event', body.body.id], event);
   },
   invalidate: ['calendar', 'event'],
   labelKey: 'calendar.kind.event',

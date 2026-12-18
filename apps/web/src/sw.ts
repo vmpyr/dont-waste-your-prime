@@ -3,7 +3,7 @@
 // showNotification and notificationclick per spec, plus skipWaiting /
 // clientsClaim with an update message to clients. `self` is typed
 // structurally so the worker compiles without pulling lib.webworker in.
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkOnly } from 'workbox-strategies';
 import { clientsClaim, skipWaiting } from 'workbox-core';
@@ -46,7 +46,9 @@ registerRoute(
     try {
       return await fetch(request);
     } catch {
-      const cached = await caches.match('/index.html');
+      const cached =
+        (await matchPrecache('/index.html')) ??
+        (await caches.match('/index.html', { ignoreSearch: true }));
       return cached ?? new Response('Offline', { status: 503, statusText: 'Offline' });
     }
   }, {

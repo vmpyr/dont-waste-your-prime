@@ -11,6 +11,7 @@ import {
 } from '@prime/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { enqueue, registerCallbacks, useOutbox, type OutboxCallbacks, type OutboxItem } from './outbox.ts';
+import { flushPersistedCache } from './persist.ts';
 import { useUndo } from '../state/undo.ts';
 import { useToasts } from '../state/toasts.ts';
 
@@ -119,15 +120,24 @@ function executeAction(queryClient: QueryClient, name: string, input: Record<str
       bump(name, -1);
       callbacks?.onSuccess?.(data, item);
     },
-    rollback: () => {
+    rollback: (reason) => {
       def.rollback?.(queryClient, input as ActionInput<EndpointDefinition>);
-      useToasts.getState().show({ variant: 'danger', message: 'actions.couldNotSave', duration: 8000 });
+      if (def.invalidate?.length) {
+        for (const root of def.invalidate) queryClient.invalidateQueries({ queryKey: [root] });
+      }
+      // Specific warning toasts (conflict / deleted) are already shown by outbox.ts.
+      if (!reason || reason === 'error') {
+        useToasts.getState().show({ variant: 'danger', message: 'actions.couldNotSave', duration: 8000 });
+      }
       bump(name, -1);
-      callbacks?.rollback?.();
+      callbacks?.rollback?.(reason);
     },
   });
 
   void enqueue(item);
+  // Persist the optimistic patch immediately so an offline reload right after
+  // preserves it (instead of waiting for TanStack's 1000ms throttle).
+  void flushPersistedCache(queryClient);
   return mutationId;
 }
 

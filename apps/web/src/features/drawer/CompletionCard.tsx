@@ -34,7 +34,6 @@ export function CompletionCard({ task, tz }: CompletionCardProps) {
 
   const isSkipped = task.status === 'skipped';
   const planned = plannedMinutes(task);
-  const deviation = planned > 0 ? (completion.durationMin - planned) / planned : 0;
   const chipSet = isSkipped ? null : reflectionChipSet(completion.durationMin, planned);
   const reasons = isSkipped ? SKIP_REASONS : chipSet ? chipSet.reasons : [];
 
@@ -101,14 +100,12 @@ export function CompletionCard({ task, tz }: CompletionCardProps) {
         />
         <span className="fs-11 text-3">{t('completion.reflection')}</span>
       </div>
-      {Math.abs(deviation) > 0.001 && !isSkipped && (
-        <div className="dr-comp__foot">
-          <Button variant="ghost" size="sm" onClick={() => reopen.run({ params: { id: task.id }, body: {} })}>
-            <Icon name="undo" />
-            {t('completion.undoCompletion')}
-          </Button>
-        </div>
-      )}
+      <div className="dr-comp__foot">
+        <Button variant="ghost" size="sm" onClick={() => reopen.run({ params: { id: task.id }, body: { baseVersion: task.version } })}>
+          <Icon name="undo" />
+          {t('completion.undoCompletion')}
+        </Button>
+      </div>
     </div>
   );
 }

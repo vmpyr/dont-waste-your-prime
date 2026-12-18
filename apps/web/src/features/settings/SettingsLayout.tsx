@@ -46,7 +46,7 @@ interface SettingsLayoutProps {
 export function SettingsLayout({ section, page }: SettingsLayoutProps) {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
-  const { data: settings, isLoading, isError, refetch } = useSettings();
+  const { data: settings, isLoading, refetch } = useSettings();
 
   const nav = (
     <nav className="st-nav" aria-label="Settings sections">
@@ -85,7 +85,7 @@ export function SettingsLayout({ section, page }: SettingsLayoutProps) {
         </div>
       </div>
     );
-  } else if (isError || !settings) {
+  } else if (!settings) {
     content = (
       <div className="st-content">
         <div className="st-content__inner">
