@@ -99,6 +99,15 @@ export const deleteRoutine = defineEndpoint({
   description: 'Permanent delete; occurrences cascade.',
 });
 
+export const restoreRoutine = defineEndpoint({
+  method: 'POST',
+  path: '/routines/:id/restore',
+  params: z.object({ id: IdSchema }),
+  body: z.object({ ...baseVersionField }),
+  response: RoutineDTOSchema,
+  scope: 'rw',
+});
+
 // Next 10 occurrences + mini-month dates; nothing persisted.
 export const previewRoutine = defineEndpoint({
   method: 'POST',

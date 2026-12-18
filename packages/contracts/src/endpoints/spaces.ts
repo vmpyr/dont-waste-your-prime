@@ -135,6 +135,15 @@ export const deleteProject = defineEndpoint({
   scope: 'rw',
 });
 
+export const restoreProject = defineEndpoint({
+  method: 'POST',
+  path: '/projects/:id/restore',
+  params: z.object({ id: IdSchema }),
+  body: z.object({ ...baseVersionField }),
+  response: ProjectDTOSchema,
+  scope: 'rw',
+});
+
 export const rotateSpaceIcsToken = defineEndpoint({
   method: 'POST',
   path: '/spaces/:id/ics-token/rotate',

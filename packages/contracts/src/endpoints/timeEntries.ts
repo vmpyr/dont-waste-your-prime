@@ -8,7 +8,12 @@ export const createTimeEntry = defineEndpoint({
   method: 'POST',
   path: '/tasks/:id/time-entries',
   params: z.object({ id: IdSchema }),
-  body: z.object({ ...baseVersionField, startAt: EpochMsSchema, endAt: EpochMsSchema.optional() }),
+  body: z.object({
+    ...baseVersionField,
+    id: IdSchema.optional(),
+    startAt: EpochMsSchema,
+    endAt: EpochMsSchema.optional(),
+  }),
   response: TimeEntryDTOSchema,
   scope: 'rw',
   description: 'Manual time log.',
