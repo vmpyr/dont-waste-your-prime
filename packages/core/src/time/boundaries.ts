@@ -1,4 +1,13 @@
-import type { BoundarySettings, DayBoundary, EpochMs, Interval, LocalDate, TimeZone, Weekday } from '@prime/contracts';
+import type {
+  BoundarySettings,
+  DayBoundary,
+  EpochMs,
+  Interval,
+  LocalDate,
+  LocalTime,
+  TimeZone,
+  Weekday,
+} from '@prime/contracts';
 import { addDays, startOfLocalDate, toInstant, toLocal, weekdayOf } from './helpers.ts';
 
 /** Boundary for a calendar date (per-weekday or default). */
@@ -30,6 +39,38 @@ export function dayEndInstant(date: LocalDate, s: BoundarySettings, tz: TimeZone
 /** Calendar-true local date of `t`. */
 export function logicalDayOf(t: EpochMs, _s: BoundarySettings, tz: TimeZone): LocalDate {
   return toLocal(t, tz).date;
+}
+
+/**
+ * User's logical day containing instant `t`. For an overnight boundary the
+ * hours before the next day's start still belong to the previous user day.
+ */
+export function userDayOf(t: EpochMs, s: BoundarySettings, tz: TimeZone): LocalDate {
+  const d = toLocal(t, tz).date;
+  const prev = addDays(d, -1);
+  const prevB = boundaryFor(prev, s);
+  if (prevB.end <= prevB.start && t < dayStartInstant(d, s, tz)) {
+    return prev;
+  }
+  return d;
+}
+
+/**
+ * Resolve a wall-clock `HH:MM` within `userDay`. On an overnight user day,
+ * times before `start` (e.g. 00:30 for an 08:00 start) land on the next
+ * calendar date; times at or after `start` stay on `userDay`.
+ */
+export function resolveTimeInUserDay(
+  userDay: LocalDate,
+  time: LocalTime,
+  s: BoundarySettings,
+  tz: TimeZone,
+): EpochMs {
+  const b = boundaryFor(userDay, s);
+  if (b.end <= b.start && time < b.start) {
+    return toInstant(addDays(userDay, 1), time, tz);
+  }
+  return toInstant(userDay, time, tz);
 }
 
 /** t falls in the night zone dayEnd(prev) <= t < dayStart(d) or dayEnd(d) <= t < dayStart(next). */

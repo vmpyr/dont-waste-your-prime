@@ -8,6 +8,8 @@ import {
   isNight,
   logicalDayOf,
   nightIntervals,
+  resolveTimeInUserDay,
+  userDayOf,
   weekOf,
 } from './boundaries.ts';
 import { toInstant } from './helpers.ts';
@@ -111,6 +113,71 @@ describe('logicalDayOf / isNight', () => {
     const t = toInstant('2026-11-01', '00:30', 'America/New_York');
     expect(isNight(t, s, 'America/New_York')).toBe(true);
     expect(logicalDayOf(t, s, 'America/New_York')).toBe('2026-11-01');
+  });
+});
+
+describe('userDayOf / resolveTimeInUserDay', () => {
+  const tz = 'Europe/Berlin';
+
+  it('overnight boundaries map after-midnight instants to the previous user day', () => {
+    const s = dayBoundary('08:00', '01:00');
+    const day = '2026-12-16';
+    expect(userDayOf(toInstant(day, '22:00', tz), s, tz)).toBe(day);
+    expect(userDayOf(toInstant('2026-12-17', '00:30', tz), s, tz)).toBe(day);
+    expect(userDayOf(toInstant('2026-12-17', '02:00', tz), s, tz)).toBe(day);
+    expect(userDayOf(toInstant('2026-12-17', '08:00', tz), s, tz)).toBe('2026-12-17');
+  });
+
+  it('overnight resolveTimeInUserDay places times before start on the next date', () => {
+    const s = dayBoundary('08:00', '01:00');
+    const day = '2026-12-16';
+    expect(resolveTimeInUserDay(day, '22:00', s, tz)).toBe(toInstant(day, '22:00', tz));
+    expect(resolveTimeInUserDay(day, '00:30', s, tz)).toBe(toInstant('2026-12-17', '00:30', tz));
+    expect(resolveTimeInUserDay(day, '00:00', s, tz)).toBe(toInstant('2026-12-17', '00:00', tz));
+    expect(resolveTimeInUserDay(day, '08:00', s, tz)).toBe(toInstant(day, '08:00', tz));
+  });
+
+  it('standard same-day boundaries stay on the calendar date', () => {
+    const s = dayBoundary('07:00', '23:00');
+    const day = '2026-12-16';
+    expect(userDayOf(toInstant(day, '00:30', tz), s, tz)).toBe(day);
+    expect(userDayOf(toInstant(day, '12:00', tz), s, tz)).toBe(day);
+    expect(userDayOf(toInstant(day, '23:30', tz), s, tz)).toBe(day);
+    expect(resolveTimeInUserDay(day, '00:30', s, tz)).toBe(toInstant(day, '00:30', tz));
+    expect(resolveTimeInUserDay(day, '12:00', s, tz)).toBe(toInstant(day, '12:00', tz));
+    expect(resolveTimeInUserDay(day, '23:00', s, tz)).toBe(toInstant(day, '23:00', tz));
+  });
+
+  it('per-weekday boundaries mix overnight Friday with standard Saturday', () => {
+    const friday = { start: '08:00', end: '02:00' };
+    const saturday = { start: '09:00', end: '23:00' };
+    const s: BoundarySettings = {
+      perWeekday: true,
+      default: friday,
+      days: { 1: friday, 2: friday, 3: friday, 4: friday, 5: friday, 6: saturday, 7: friday },
+    };
+    // 2026-12-18 is Friday, 2026-12-19 Saturday, 2026-12-20 Sunday.
+    expect(userDayOf(toInstant('2026-12-19', '00:30', tz), s, tz)).toBe('2026-12-18');
+    expect(userDayOf(toInstant('2026-12-19', '09:00', tz), s, tz)).toBe('2026-12-19');
+    expect(userDayOf(toInstant('2026-12-20', '00:30', tz), s, tz)).toBe('2026-12-20');
+    expect(resolveTimeInUserDay('2026-12-18', '00:30', s, tz)).toBe(toInstant('2026-12-19', '00:30', tz));
+    expect(resolveTimeInUserDay('2026-12-18', '22:00', s, tz)).toBe(toInstant('2026-12-18', '22:00', tz));
+    expect(resolveTimeInUserDay('2026-12-19', '00:30', s, tz)).toBe(toInstant('2026-12-19', '00:30', tz));
+  });
+
+  it('handles DST spring-forward and fall-back dates', () => {
+    const s = dayBoundary('08:00', '01:00');
+    // Europe/Berlin springs forward on 2026-03-29.
+    expect(userDayOf(toInstant('2026-03-29', '00:30', tz), s, tz)).toBe('2026-03-28');
+    expect(userDayOf(toInstant('2026-03-29', '08:00', tz), s, tz)).toBe('2026-03-29');
+    expect(resolveTimeInUserDay('2026-03-28', '00:30', s, tz)).toBe(toInstant('2026-03-29', '00:30', tz));
+    expect(resolveTimeInUserDay('2026-03-29', '00:30', s, tz)).toBe(toInstant('2026-03-30', '00:30', tz));
+
+    // America/New_York falls back on 2026-11-01.
+    const ny = 'America/New_York';
+    expect(userDayOf(toInstant('2026-11-01', '00:30', ny), s, ny)).toBe('2026-10-31');
+    expect(userDayOf(toInstant('2026-11-01', '08:00', ny), s, ny)).toBe('2026-11-01');
+    expect(resolveTimeInUserDay('2026-10-31', '00:30', s, ny)).toBe(toInstant('2026-11-01', '00:30', ny));
   });
 });
 
