@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { useSettings } from '../../hooks/useQueries.ts';
+import { useMe, useSettings } from '../../hooks/useQueries.ts';
 import { Button, Icon, Skeleton } from '../../ui/index.ts';
 import { ShortcutsSheet } from './ShortcutsSheet.tsx';
 import './settings.css';
@@ -45,8 +45,11 @@ interface SettingsLayoutProps {
 
 export function SettingsLayout({ section, page }: SettingsLayoutProps) {
   const { t } = useTranslation('settings');
+  const { t: ta } = useTranslation('admin');
   const navigate = useNavigate();
   const { data: settings, isLoading, refetch } = useSettings();
+  const { data: me } = useMe();
+  const isAdmin = me?.user.role === 'admin';
 
   const nav = (
     <nav className="st-nav" aria-label="Settings sections">
@@ -68,6 +71,17 @@ export function SettingsLayout({ section, page }: SettingsLayoutProps) {
           ))}
         </div>
       ))}
+      {isAdmin && (
+        <div>
+          <div className="st-nav__group">{t('nav.admin')}</div>
+          <button className="st-nav__item" onClick={() => navigate({ to: '/admin/users' })}>
+            {ta('nav.users')}
+          </button>
+          <button className="st-nav__item" onClick={() => navigate({ to: '/admin/instance' })}>
+            {ta('nav.instance')}
+          </button>
+        </div>
+      )}
     </nav>
   );
 

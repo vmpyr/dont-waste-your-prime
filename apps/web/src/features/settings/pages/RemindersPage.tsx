@@ -224,7 +224,7 @@ export function RemindersPage() {
 
       <Section title={t('reminders.channelsTitle')} />
 
-      <div className="card st-chan" style={{ marginTop: 6 }}>
+      <div className="card st-chan">
         <div className="st-chan__head">
           <span className="st-chan__icon">
             <Icon name="smartphone" />
@@ -264,17 +264,19 @@ export function RemindersPage() {
             {pushMsg.text}
           </p>
         )}
-        <div>
-          {pushChannels.map((c) => (
-            <ChannelRow
-              key={c.id}
-              channel={c}
-              onDelete={() => deleteMut.mutate(c.id)}
-              testMutate={() => testMut.mutate(c.id)}
-              testResult={testState(c)}
-            />
-          ))}
-        </div>
+        {pushChannels.length > 0 && (
+          <div>
+            {pushChannels.map((c) => (
+              <ChannelRow
+                key={c.id}
+                channel={c}
+                onDelete={() => deleteMut.mutate(c.id)}
+                testMutate={() => testMut.mutate(c.id)}
+                testResult={testState(c)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="card st-chan">
@@ -331,17 +333,19 @@ export function RemindersPage() {
             {t('reminders.enable')}
           </Button>
         </div>
-        <div>
-          {ntfyChannels.map((c) => (
-            <ChannelRow
-              key={c.id}
-              channel={c}
-              onDelete={() => deleteMut.mutate(c.id)}
-              testMutate={() => testMut.mutate(c.id)}
-              testResult={testState(c)}
-            />
-          ))}
-        </div>
+        {ntfyChannels.length > 0 && (
+          <div>
+            {ntfyChannels.map((c) => (
+              <ChannelRow
+                key={c.id}
+                channel={c}
+                onDelete={() => deleteMut.mutate(c.id)}
+                testMutate={() => testMut.mutate(c.id)}
+                testResult={testState(c)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="card st-chan">
@@ -394,17 +398,19 @@ export function RemindersPage() {
             {t('reminders.enable')}
           </Button>
         </div>
-        <div>
-          {gotifyChannels.map((c) => (
-            <ChannelRow
-              key={c.id}
-              channel={c}
-              onDelete={() => deleteMut.mutate(c.id)}
-              testMutate={() => testMut.mutate(c.id)}
-              testResult={testState(c)}
-            />
-          ))}
-        </div>
+        {gotifyChannels.length > 0 && (
+          <div>
+            {gotifyChannels.map((c) => (
+              <ChannelRow
+                key={c.id}
+                channel={c}
+                onDelete={() => deleteMut.mutate(c.id)}
+                testMutate={() => testMut.mutate(c.id)}
+                testResult={testState(c)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </>
   );

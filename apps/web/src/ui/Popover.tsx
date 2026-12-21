@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useRef, useState, type ReactNode } from 'react';
 import {
   FloatingPortal,
   arrow,
@@ -13,6 +13,9 @@ import {
   useRole,
 } from '@floating-ui/react';
 import type { Placement } from '@floating-ui/react';
+
+/** Lets content inside a popover close it (e.g. after navigation). */
+export const PopoverCloseContext = createContext<(() => void) | null>(null);
 
 export interface PopoverProps {
   trigger: ReactNode;
@@ -78,7 +81,9 @@ export function Popover({
                 top: middlewareData.arrow?.y,
               }}
             />
-            {content}
+            <PopoverCloseContext.Provider value={() => setOpen(false)}>
+              {content}
+            </PopoverCloseContext.Provider>
           </div>
         </FloatingPortal>
       )}

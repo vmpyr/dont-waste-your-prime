@@ -300,8 +300,9 @@ export function IconSprite() {
 }
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
+  const cls = className ? (/\bi\b/.test(className) ? className : `i ${className}`) : 'i';
   return (
-    <svg className={className ?? 'i'} aria-hidden="true">
+    <svg className={cls} aria-hidden="true">
       <use href={`#i-${name}`} />
     </svg>
   );

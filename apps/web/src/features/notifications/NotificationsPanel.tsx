@@ -1,6 +1,6 @@
 // Notifications panel: bell with unread badge, list (paginated),
 // read/read-all, snooze menu, actions; clicking a row opens the item (URL item=).
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,7 +14,7 @@ import { formatTime } from '@prime/core/format';
 import { api } from '../../api/client.ts';
 import { router } from '../../app/router.tsx';
 import { useMe } from '../../hooks/useQueries.ts';
-import { EmptyState, Icon, IconButton, Popover } from '../../ui/index.ts';
+import { EmptyState, Icon, IconButton, Popover, PopoverCloseContext } from '../../ui/index.ts';
 import { runAction } from '../completion/runAction.ts';
 import { openCompletion } from '../completion/store.ts';
 import { startTimerAction } from '../timer/actions.ts';
@@ -89,6 +89,7 @@ function PanelBody({
 }) {
   const { t } = useTranslation('notifications');
   const { data: meData } = useMe();
+  const closePopover = useContext(PopoverCloseContext);
   const tz = meData?.settings.timezone ?? 'UTC';
 
   return (
@@ -123,7 +124,14 @@ function PanelBody({
       </div>
 
       <div className="nt-pop__foot">
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => router.navigate({ to: '/settings/reminders' })}>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={() => {
+            closePopover?.();
+            router.navigate({ to: '/settings/reminders' });
+          }}
+        >
           {t('settings')}
         </button>
       </div>

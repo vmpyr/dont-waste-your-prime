@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/sprite.tsx';
 import { Kbd } from './Kbd.tsx';
+import { PopoverCloseContext } from './Popover.tsx';
 
 export interface MenuItem {
   id: string;
@@ -13,6 +14,7 @@ export interface MenuItem {
 }
 
 export function Menu({ items, className = '' }: { items: MenuItem[]; className?: string }) {
+  const closePopover = useContext(PopoverCloseContext);
   return (
     <div role="menu" className={['menu', className].filter(Boolean).join(' ')}>
       {items.map((item, i) => {
@@ -24,7 +26,10 @@ export function Menu({ items, className = '' }: { items: MenuItem[]; className?:
               role="menuitem"
               className={['menu__item', item.danger && 'menu__item--danger'].filter(Boolean).join(' ')}
               disabled={item.disabled}
-              onClick={item.onSelect}
+              onClick={() => {
+                item.onSelect();
+                closePopover?.();
+              }}
             >
               {item.icon && <Icon name={item.icon} />}
               <span className="menu__label">{item.label}</span>

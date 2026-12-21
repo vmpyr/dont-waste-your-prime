@@ -15,7 +15,7 @@ export { ChipSelect } from './ChipSelect.tsx';
 export { SwatchPicker } from './SwatchPicker.tsx';
 export { IconPicker } from './IconPicker.tsx';
 export { Slider } from './Slider.tsx';
-export { Popover, type PopoverProps } from './Popover.tsx';
+export { Popover, PopoverCloseContext, type PopoverProps } from './Popover.tsx';
 export { Menu, type MenuItem } from './Menu.tsx';
 export { ContextMenu } from './ContextMenu.tsx';
 export { Dialog, type DialogProps } from './Dialog.tsx';

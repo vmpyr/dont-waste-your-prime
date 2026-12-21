@@ -142,8 +142,8 @@ export function IntegrationsPage() {
   return (
     <>
       <Section title={t('integrations.icsTitle')} />
-      <div className="card" style={{ marginTop: 6 }}>
-        <div style={{ padding: '4px 0' }}>
+      <div className="card">
+        <div>
           {(spaces ?? [])
             .filter((s) => !s.archivedAt)
             .map((s) => (
@@ -194,8 +194,8 @@ export function IntegrationsPage() {
       </div>
 
       <Section title={t('integrations.importTitle')} />
-      <div className="card" style={{ marginTop: 6, padding: 14 }}>
-        <label className="st-dropzone" style={{ display: 'block', textAlign: 'center' }}>
+      <div style={{ marginTop: 10 }}>
+        <label className="st-dropzone">
           {importBusy ? (
             <span>{t('onboarding.parsing')}</span>
           ) : (
@@ -238,7 +238,7 @@ export function IntegrationsPage() {
           </Button>
         }
       />
-      <div className="card" style={{ marginTop: 6 }}>
+      <div className="card">
         {!tokens || tokens.length === 0 ? (
           <div className="st-emptyline">
             <Icon name="key" />
@@ -246,7 +246,7 @@ export function IntegrationsPage() {
           </div>
         ) : (
           (tokens ?? []).map((tok) => (
-            <div className="st-dev" key={tok.id} style={{ borderTop: 'none' }}>
+            <div className="st-dev" key={tok.id}>
               <Icon name="key" className="st-block__icon" />
               <span className="st-dev__name">
                 {tok.name} <span className="mono trunc" style={{ marginLeft: 6 }}>{tok.prefix}…</span>

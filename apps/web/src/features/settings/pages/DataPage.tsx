@@ -157,7 +157,7 @@ export function DataPage() {
           <Icon name="alert-triangle" />
           {t('data.deleteAccount')}
         </div>
-        <div className="st-row" style={{ padding: '14px 16px', borderBottom: 0 }}>
+        <div className="st-row">
           <div className="st-row__text">
             <div className="st-row__label">{t('data.deleteAccount')}</div>
             <div className="st-row__desc">{t('data.deleteAccountDesc')}</div>

@@ -128,13 +128,13 @@ export function UsersPage() {
         }
       />
       {(invites ?? []).length === 0 ? (
-        <div className="card st-emptyline" style={{ marginTop: 6 }}>
+        <div className="card st-emptyline">
           <Icon name="mail" />
           <span className="st-emptyline__title">{t('noInvites')}</span>
           <span className="st-emptyline__hint">{t('noInvitesHint')}</span>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
           {(invites ?? []).map((inv) => (
             <InviteRow key={inv.id} invite={inv} now={now} onRevoke={() => revokeMut.mutate(inv.id)} />
           ))}
@@ -142,7 +142,7 @@ export function UsersPage() {
       )}
 
       <Section title={t('usersTitle')} />
-      <div className="card" style={{ marginTop: 6 }}>
+      <div className="card">
         {isLoading ? (
           <div className="st-learn">
             {[0, 1, 2].map((i) => (
@@ -322,7 +322,7 @@ function InviteRow({ invite, now, onRevoke }: { invite: InviteDTO; now: number; 
   const used = invite.usedAt != null;
   return (
     <div className="card st-invite">
-      <Icon name="mail" className="st-invite__icon" />
+      <Icon name="mail" className="i st-invite__icon" />
       <div className="st-invite__text">
         <div className="st-invite__title">{t('inviteTitle')}</div>
         <div className="st-invite__meta">

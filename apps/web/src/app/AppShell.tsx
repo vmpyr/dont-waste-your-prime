@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { logout, type LocalDate, type ViewKind } from '@prime/contracts';
@@ -56,6 +56,10 @@ export function AppShell() {
   const sidebarOpen = useUi((s) => s.sidebarOpen);
   const setSidebarOpen = useUi((s) => s.setSidebarOpen);
   const setQuickAddOpen = useUi((s) => s.setQuickAddOpen);
+  // Track the route the menu was opened on so navigation closes it without an effect.
+  const [profileMenu, setProfileMenu] = useState({ open: false, path: location.pathname });
+  const profileMenuOpen = profileMenu.open && profileMenu.path === location.pathname;
+  const setProfileMenuOpen = (open: boolean) => setProfileMenu({ open, path: location.pathname });
 
   const tz = me?.settings.timezone ?? 'UTC';
   const locale = useResolvedLocale(me?.settings);
@@ -215,6 +219,8 @@ export function AppShell() {
 
         <Popover
           placement="bottom-end"
+          open={profileMenuOpen}
+          onOpenChange={setProfileMenuOpen}
           trigger={
             <button className={['avatar', `c-${me?.user.avatarColor ?? 'indigo'}`].filter(Boolean).join(' ')} style={{ '--avatar-bg': 'var(--c)' } as CSSProperties} aria-label={me?.user.name}>
               {initials || '?'}
@@ -223,16 +229,16 @@ export function AppShell() {
           content={
             <Menu
               items={[
-                { id: 'settings', icon: 'settings', label: t('shell.menu.settings'), onSelect: () => navigate({ to: '/settings/profile' }) },
+                { id: 'settings', icon: 'settings', label: t('shell.menu.settings'), onSelect: () => { setProfileMenuOpen(false); navigate({ to: '/settings/profile' }); } },
                 ...(isAdmin
-                  ? ([{ id: 'admin', icon: 'shield' as const, label: t('shell.menu.admin'), onSelect: () => navigate({ to: '/admin/users' }) }] as MenuItem[])
+                  ? ([{ id: 'admin', icon: 'shield' as const, label: t('shell.menu.admin'), onSelect: () => { setProfileMenuOpen(false); navigate({ to: '/admin/users' }); } }] as MenuItem[])
                   : []),
-                { id: 'reports', icon: 'bar-chart', label: t('shell.menu.reports'), onSelect: () => navigate({ to: '/reports' }) },
-                { id: 'shortcuts', icon: 'keyboard', label: t('shell.menu.shortcuts'), onSelect: () => openShortcuts() },
+                { id: 'reports', icon: 'bar-chart', label: t('shell.menu.reports'), onSelect: () => { setProfileMenuOpen(false); navigate({ to: '/reports' }); } },
+                { id: 'shortcuts', icon: 'keyboard', label: t('shell.menu.shortcuts'), onSelect: () => { setProfileMenuOpen(false); openShortcuts(); } },
                 ...(instance
-                  ? ([{ id: 'source', icon: 'code' as const, label: t('shell.menu.source'), onSelect: () => window.open(instance.sourceUrl, '_blank', 'noopener,noreferrer') }] as MenuItem[])
+                  ? ([{ id: 'source', icon: 'code' as const, label: t('shell.menu.source'), onSelect: () => { setProfileMenuOpen(false); window.open(instance.sourceUrl, '_blank', 'noopener,noreferrer'); } }] as MenuItem[])
                   : []),
-                { id: 'signout', icon: 'log-out', label: t('shell.menu.signout'), danger: true, onSelect: () => void signOut() },
+                { id: 'signout', icon: 'log-out', label: t('shell.menu.signout'), danger: true, onSelect: () => { setProfileMenuOpen(false); void signOut(); } },
               ]}
             />
           }

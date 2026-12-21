@@ -115,16 +115,16 @@ export function InstancePage() {
             {'v' + (instance?.version ?? pub?.version ?? VERSION)}
           </span>
           <a href={pub?.sourceUrl} target="_blank" rel="noreferrer" className="st-link">
-            <Icon name="external-link" className="st-link__i" />
+            <Icon name="external-link" className="i st-link__i" />
             {t('instance.source')}
           </a>
         </span>
       </Row>
 
       <Section title={t('instance.recoveryTitle')} />
-      <div className="card st-chan" style={{ marginTop: 6 }}>
+      <div className="card st-chan">
         <div className="st-chan__head">
-          <Icon name="key" className="st-chan__icon" />
+          <Icon name="key" className="i st-chan__icon" />
           <span className="st-chan__name">{t('instance.recoveryName')}</span>
           <span className="st-chan__status">
             <span className="chip chip--reason">{t('instance.recoveryChip')}</span>
