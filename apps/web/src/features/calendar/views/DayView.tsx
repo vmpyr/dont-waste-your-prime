@@ -22,14 +22,15 @@ const DAY_HOUR_PX = 72;
 export function DayView({ date, onOpenItem, overlayLayer, spaces, defaultSpaceId }: DayViewProps) {
   const breakpoint = useBreakpoint();
   const dates = useMemo(() => [date], [date]);
-  const { days, ctx, nightExpanded, query } = useCalendarDays(dates, DAY_HOUR_PX);
+  const { days, ctx, nightExpanded, hasCollapsibleSleep, query } = useCalendarDays(
+    dates,
+    DAY_HOUR_PX,
+  );
   const now = useCalendarNow(30_000);
   const elapsedByTask = useMemo(
     () => elapsedByTaskMap(query.data?.timeEntries ?? [], now),
     [query.data, now],
   );
-  const toggleNight = () => useUi.getState().toggleNight();
-  const stripVisible = ctx.nightRender !== 'hidden' || days.some((d) => d.nightItemCount > 0);
   const showRail = breakpoint !== 'mobile';
 
   if (days.length === 0) {
@@ -43,8 +44,8 @@ export function DayView({ date, onOpenItem, overlayLayer, spaces, defaultSpaceId
           days={days}
           ctx={ctx}
           nightExpanded={nightExpanded}
-          onToggleNight={toggleNight}
-          stripVisible={stripVisible}
+          hasCollapsibleSleep={hasCollapsibleSleep}
+          onToggleNight={() => useUi.getState().toggleNight(ctx.nightRender === 'expanded')}
           now={now}
           elapsedByTask={elapsedByTask}
           onOpenItem={onOpenItem}

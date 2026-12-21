@@ -139,7 +139,10 @@ registerCommand({
   shortcut: '\\',
   group: 'view',
   scope: 'global',
-  handler: () => useUi.getState().toggleNight(),
+  handler: () => {
+    const nightRender = queryClient.getQueryData<UserSettings>(queryKeys.settings())?.nightRender;
+    useUi.getState().toggleNight(nightRender === 'expanded');
+  },
 });
 
 registerCommand({

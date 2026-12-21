@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { patchSettings, type UserSettings, type UserSettingsPatch } from '@prime/contracts';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
+import { useUi } from '../../state/ui.ts';
 
 export interface SettingsPatchHandle {
   /** Apply an optimistic patch now; the network flush is debounced. */
@@ -42,13 +43,26 @@ export function useSettingsPatch(): SettingsPatchHandle {
       const current = queryClient.getQueryData<UserSettings>(queryKeys.settings());
       if (current) queryClient.setQueryData(queryKeys.settings(), { ...current, ...p });
       queue.current = { ...queue.current, ...p };
+      if ('nightRender' in p) useUi.getState().setNightExpandedOverride(null);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, 600);
     },
     [flush, queryClient],
   );
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Flush pending edits on unmount instead of silently dropping them.
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      const body = { ...queue.current };
+      queue.current = {};
+      if (Object.keys(body).length === 0) return;
+      api(patchSettings, { body })
+        .then((r) => queryClient.setQueryData(queryKeys.settings(), r.data))
+        .catch(() => queryClient.invalidateQueries({ queryKey: queryKeys.settings() }));
+    },
+    [queryClient],
+  );
 
   return { patch, saving };
 }

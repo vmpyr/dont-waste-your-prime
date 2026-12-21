@@ -3,7 +3,7 @@
 // mutation actions with a client-generated id.
 import { useState, type KeyboardEvent } from 'react';
 import { FloatingPortal } from '@floating-ui/react';
-import { formatDuration } from '@prime/core';
+import { addDays, formatDuration } from '@prime/core';
 import type { SpaceDTO, TimeZone } from '@prime/contracts';
 import { Icon, Segmented } from '../../../ui/index.ts';
 import { useAction } from '../../../api/actions.ts';
@@ -148,10 +148,11 @@ export function InlineCreatePopover({
 }
 
 function toInstantMs(date: string, minutesOfDay: number, tz: TimeZone): number {
-  const m = Math.round(minutesOfDay) % 1440;
+  const rounded = Math.round(minutesOfDay);
+  const dayOffset = Math.floor(rounded / 1440);
+  const m = ((rounded % 1440) + 1440) % 1440;
   const hh = String(Math.floor(m / 60)).padStart(2, '0');
   const mm = String(m % 60).padStart(2, '0');
-  return Temporal.PlainDateTime.from(`${date}T${hh}:${mm}`).toZonedDateTime(tz, {
-    disambiguation: 'compatible',
-  }).epochMilliseconds;
+  return Temporal.PlainDateTime.from(`${addDays(date, dayOffset)}T${hh}:${mm}`)
+    .toZonedDateTime(tz, { disambiguation: 'compatible' }).epochMilliseconds;
 }

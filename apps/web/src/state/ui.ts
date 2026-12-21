@@ -16,7 +16,8 @@ interface UiState {
   drawer: DrawerState | null;
   /** Named popovers (e.g. 'completion', 'suggest') — one open at a time is the caller's job. */
   popovers: Record<string, boolean>;
-  nightExpanded: boolean;
+  /** User override for night expansion; null follows the nightRender setting. */
+  nightExpandedOverride: boolean | null;
   paletteOpen: boolean;
   quickAddOpen: boolean;
   timerPopoverOpen: boolean;
@@ -27,7 +28,8 @@ interface UiState {
   openDrawer: (drawer: DrawerState) => void;
   closeDrawer: () => void;
   setPopover: (name: string, open: boolean) => void;
-  toggleNight: () => void;
+  toggleNight: (defaultExpanded?: boolean) => void;
+  setNightExpandedOverride: (v: boolean | null) => void;
   setPaletteOpen: (open: boolean) => void;
   setQuickAddOpen: (open: boolean) => void;
   setTimerPopoverOpen: (open: boolean) => void;
@@ -38,7 +40,7 @@ export const useUi = create<UiState>((set) => ({
   sidebarTab: 'unscheduled',
   drawer: null,
   popovers: {},
-  nightExpanded: false,
+  nightExpandedOverride: null,
   paletteOpen: false,
   quickAddOpen: false,
   timerPopoverOpen: false,
@@ -50,7 +52,11 @@ export const useUi = create<UiState>((set) => ({
   closeDrawer: () => set({ drawer: null }),
   setPopover: (name, open) =>
     set((s) => ({ popovers: { ...s.popovers, [name]: open } })),
-  toggleNight: () => set((s) => ({ nightExpanded: !s.nightExpanded })),
+  toggleNight: (defaultExpanded = false) =>
+    set((s) => ({
+      nightExpandedOverride: !(s.nightExpandedOverride ?? defaultExpanded),
+    })),
+  setNightExpandedOverride: (nightExpandedOverride) => set({ nightExpandedOverride }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setQuickAddOpen: (quickAddOpen) => set({ quickAddOpen }),
   setTimerPopoverOpen: (timerPopoverOpen) => set({ timerPopoverOpen }),

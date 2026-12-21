@@ -4,7 +4,7 @@
 // A pointer-down without movement is a click (block opens, no drop); movement
 // >4px (mouse) or a 300ms long-press (touch) arms the drag.
 import type { BoundarySettings, LocalDate, TimeZone } from '@prime/contracts';
-import { isNight, toInstant } from '@prime/core';
+import { addDays, axisYToMin, isNight, toInstant, type CalendarAxis } from '@prime/core';
 import { useDrag } from '../../../state/drag.ts';
 import { minutesToTime, snapMinute, yToDayMinutes } from './snapping.ts';
 import type { BlockSize } from '../block/blockModel.ts';
@@ -47,6 +47,8 @@ export interface DragStartConfig {
 export interface GridRef {
   bodyEl: HTMLElement | null;
   columns: Array<{ date: LocalDate; el: HTMLElement | null }>;
+  /** Segmented calendar axis for time grids; absent on month cells. */
+  axis?: CalendarAxis;
   axisStartH: number;
   hourPx: number;
   tz: TimeZone;
@@ -338,14 +340,16 @@ class DragControllerImpl {
     }
     if (!best) return null;
     const rect = best.el.getBoundingClientRect();
-    const rawMin = yToDayMinutes(this.moveY, rect, grid.axisStartH * 60, grid.hourPx);
+    const rawMin = grid.axis
+      ? axisYToMin(grid.axis, this.moveY - rect.top)
+      : yToDayMinutes(this.moveY, rect, grid.axisStartH * 60, grid.hourPx);
 
     if (config.kind === 'resize') {
       const startMin = wallMinutesOf(item.startAt, grid.tz);
       const endMin = snapMinute(rawMin, step);
       const duration = Math.max(step, endMin - startMin);
-      const from = toInstant(best.date, minutesToTime(startMin), grid.tz);
-      const to = toInstant(best.date, minutesToTime(startMin + duration), grid.tz);
+      const from = toInstantAtMin(best.date, startMin, grid.tz);
+      const to = toInstantAtMin(best.date, startMin + duration, grid.tz);
       return {
         from,
         to,
@@ -374,8 +378,11 @@ class DragControllerImpl {
 
     // move / schedule: snap the start, keep the duration.
     const grabOffset = config.grabOffsetMin ?? 0;
-    const startMin = snapMinute(rawMin - grabOffset, step);
-    const from = toInstant(best.date, minutesToTime(startMin), grid.tz);
+    const startMin = Math.min(
+      1440 - step,
+      Math.max(0, snapMinute(rawMin - grabOffset, step)),
+    );
+    const from = toInstantAtMin(best.date, startMin, grid.tz);
     const to = from + item.durationMin * 60000;
     return {
       from,
@@ -408,6 +415,13 @@ class DragControllerImpl {
 function wallMinutesOf(t: number, tz: TimeZone): number {
   const z = Temporal.Instant.fromEpochMilliseconds(t).toZonedDateTimeISO(tz);
   return z.hour * 60 + z.minute;
+}
+
+/** Instant of `date` at wall-clock minute `min`; minutes ≥ 1440 roll over. */
+function toInstantAtMin(date: LocalDate, min: number, tz: TimeZone): number {
+  const dayOffset = Math.floor(min / 1440);
+  const m = ((min % 1440) + 1440) % 1440;
+  return toInstant(addDays(date, dayOffset), minutesToTime(m), tz);
 }
 
 export const dragController = new DragControllerImpl();

@@ -35,7 +35,7 @@
       "ends": "Ends",
       "dayStarts": "Day starts {{time}}",
       "dayEnds": "Day ends {{time}}",
-      "helper": "Your day column runs from day start to the next day start — 00:30 on Tuesday shows in Monday's column.",
+      "helper": "Days run 00:00–24:00. Hours outside your start and end times are shaded as sleep.",
       "perWeekday": "Different per weekday",
       "perWeekdayHelp": "Override boundaries for individual days.",
       "nightGroup": "Night display",
@@ -49,9 +49,9 @@
         "sunday": "Sun"
       },
       "collapseTitle": "Collapsed strip",
-      "collapseDesc": "Slim bar, expandable.",
-      "hiddenTitle": "Hidden",
-      "hiddenDesc": "Night time not shown.",
+      "collapseDesc": "Condense shared sleep hours into a slim bar.",
+      "expandTitle": "Expanded (24h)",
+      "expandDesc": "Always show all 24 hours with shaded sleep.",
       "tick": "{{hour}}",
       "invalidTime": "Use 24-hour times like 07:00 — hours 00–23, minutes 00–59."
     },

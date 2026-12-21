@@ -1,4 +1,4 @@
-// TimeGrid: head → night strip → all-day lane → body
+// TimeGrid: head → expanded sleep bar → all-day lane → body
 // (gutter + day columns). Registers itself with the drag controller and owns
 // the click-drag create selection + inline create popover.
 import {
@@ -12,13 +12,20 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { boundaryFor, formatLocalTime } from '@prime/core';
+import {
+  axisMinToY,
+  buildCalendarAxis,
+  collapsibleSleepSpans,
+  formatLocalTime,
+  type AxisSegment,
+  type CalendarAxis,
+} from '@prime/core';
 import type { LocalDate, SpaceDTO } from '@prime/contracts';
 import { getCalendarKeyActions } from '../keys.ts';
 import { useSelection } from '../../../state/selection.ts';
-import type { CalendarContext, DayModel } from '../data.ts';
+import { minutesToTime, type CalendarContext, type DayModel } from '../data.ts';
 import { dragController, type GridRef } from '../drag/controller.ts';
-import { NightStrip, type NightDot } from './NightStrip.tsx';
+import { NightStrip, SleepStrip, type NightDot } from './NightStrip.tsx';
 import { AllDayLane } from './AllDayLane.tsx';
 import { DayColumn } from './DayColumn.tsx';
 import { Gutter } from './Gutter.tsx';
@@ -38,8 +45,8 @@ interface Props {
   days: DayModel[];
   ctx: CalendarContext;
   nightExpanded: boolean;
+  hasCollapsibleSleep: boolean;
   onToggleNight: () => void;
-  stripVisible: boolean;
   dayMode?: boolean;
   now: number;
   elapsedByTask: Map<string, number>;
@@ -54,8 +61,8 @@ export function TimeGrid({
   days,
   ctx,
   nightExpanded,
+  hasCollapsibleSleep,
   onToggleNight,
-  stripVisible,
   dayMode,
   now,
   elapsedByTask,
@@ -70,8 +77,16 @@ export function TimeGrid({
   const [createTarget, setCreateTarget] = useState<CreateTarget | null>(null);
 
   const firstDay = days[0];
-  const axisStartH = firstDay?.axisStartH ?? 7;
-  const axisEndH = firstDay?.axisEndH ?? 17;
+  const axis = useMemo<CalendarAxis>(
+    () =>
+      firstDay?.axis ??
+      buildCalendarAxis([], ctx.boundaries, ctx.tz, {
+        expanded: nightExpanded,
+        hourPx: ctx.hourPx,
+        stripPx: 28,
+      }),
+    [firstDay, ctx.boundaries, ctx.tz, nightExpanded, ctx.hourPx],
+  );
 
   // Register the grid geometry with the drag controller. The day columns live
   // inside `display: contents` wrappers (no box), so resolve the real columns.
@@ -80,7 +95,8 @@ export function TimeGrid({
     const ref: GridRef = {
       bodyEl: bodyRef.current,
       columns: dropColumns(bodyRef.current, days.map((d) => d.date)),
-      axisStartH,
+      axis,
+      axisStartH: 0,
       hourPx: ctx.hourPx,
       tz: ctx.tz,
       boundaries: ctx.boundaries,
@@ -88,26 +104,52 @@ export function TimeGrid({
     };
     dragController.registerGrid(ref);
     return () => dragController.unregisterGrid();
-  }, [days, axisStartH, ctx]);
+  }, [days, axis, ctx]);
 
   const onBackgroundPointerDown = useCreateSelection({
-    axisStartH,
-    hourPx: ctx.hourPx,
+    axis,
     granularityMin: ctx.granularityMin,
     onComplete: (target) => setCreateTarget(target),
   });
 
   const todayVisible = useMemo(() => days.some((d) => d.isToday), [days]);
-  const nowH =
-    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(ctx.tz).hour +
-    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(ctx.tz).minute / 60;
-  const showNowLine = todayVisible && nowH >= axisStartH && nowH <= axisEndH;
+  const nowZ = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(ctx.tz);
+  const nowMin = nowZ.hour * 60 + nowZ.minute + nowZ.second / 60;
+  const showNowLine =
+    todayVisible &&
+    axis.segments.some(
+      (seg) => seg.kind === 'hours' && nowMin >= seg.startMin && nowMin <= seg.endMin,
+    );
+  const nowV = axisMinToY(axis, nowMin) / axis.hourPx;
 
-  const nightFrom = boundaryFor(days[0]?.date ?? '1970-01-01', ctx.boundaries).end;
-  const nightTo = boundaryFor(days[0]?.date ?? '1970-01-01', ctx.boundaries).start;
+  const sleepSpans = useMemo(
+    () => collapsibleSleepSpans(days.map((d) => d.date), ctx.boundaries, ctx.tz),
+    [days, ctx.boundaries, ctx.tz],
+  );
+  const onlySleep = sleepSpans.length === 1 ? sleepSpans[0] : null;
+  const expandedLabel = onlySleep
+    ? t('night.sleepStrip', {
+        from: formatLocalTime(minutesToTime(onlySleep.startMin), ctx.hour12),
+        to: formatLocalTime(minutesToTime(onlySleep.endMin), ctx.hour12),
+      })
+    : t('night.expandedBar');
+
   const nightDots: NightDot[] = days
     .map((d) => d.nightDot)
     .filter((d): d is NonNullable<typeof d> => d != null);
+
+  const inlineSleepStrips = !nightExpanded && axis.collapsed
+    ? axis.segments
+        .filter((seg): seg is AxisSegment => seg.kind === 'sleep')
+        .map((seg) => ({
+          seg,
+          dots: days.flatMap<NightDot>((d) =>
+            d.sleepDots
+              .filter((dot) => dot.startMin < seg.endMin && dot.endMin > seg.startMin)
+              .map((dot) => ({ color: dot.color, title: dot.title })),
+          ),
+        }))
+    : [];
 
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -187,7 +229,7 @@ export function TimeGrid({
       role="grid"
       tabIndex={0}
       aria-label={t('a11y.grid', { view: '', date: days[0]?.date ?? '' })}
-      style={{ '--grid-start': axisStartH } as CSSProperties}
+      style={{ '--grid-start': 0 } as CSSProperties}
       onKeyDown={onKeyDown}
     >
       <div className="cal__head" role="row">
@@ -206,29 +248,31 @@ export function TimeGrid({
         ))}
       </div>
 
-      {stripVisible && (
+      {nightExpanded && hasCollapsibleSleep && (
         <NightStrip
-          nightFrom={nightFrom}
-          nightTo={nightTo}
+          label={expandedLabel}
           dots={nightDots}
-          expanded={nightExpanded}
+          expanded={true}
           onToggle={onToggleNight}
-          hour12={ctx.hour12}
         />
       )}
 
       <AllDayLane days={days} onOpen={onOpenItem} />
 
       <div className="cal__body" ref={bodyRef}>
-        {showNowLine && <NowLine now={now} tz={ctx.tz} hour12={ctx.hour12} />}
+        {showNowLine && <NowLine now={now} tz={ctx.tz} hour12={ctx.hour12} nowV={nowV} />}
         <div
           className="cal__gutter"
-          style={{ minHeight: `${(axisEndH - axisStartH) * ctx.hourPx}px` } as CSSProperties}
+          style={
+            {
+              minHeight: `${axis.totalHeightPx}px`,
+              height: `${axis.totalHeightPx}px`,
+            } as CSSProperties
+          }
         >
           <Gutter
-            axisStartH={axisStartH}
-            axisEndH={axisEndH}
-            nowH={showNowLine ? nowH : null}
+            axis={axis}
+            nowMin={showNowLine ? nowMin : null}
             formatHour={(h) => formatLocalTime(hourLabel(h), ctx.hour12)}
           />
         </div>
@@ -237,7 +281,6 @@ export function TimeGrid({
             <DayColumn
               day={day}
               ctx={ctx}
-              nightExpanded={nightExpanded}
               now={now}
               elapsedByTask={elapsedByTask}
               onOpenItem={onOpenItem}
@@ -245,6 +288,18 @@ export function TimeGrid({
               onBackgroundPointerDown={onBackgroundPointerDown}
             />
           </div>
+        ))}
+        {inlineSleepStrips.map(({ seg, dots }) => (
+          <SleepStrip
+            key={`sleep-${seg.startMin}-${seg.endMin}`}
+            fromMin={seg.startMin}
+            toMin={seg.endMin}
+            topPx={seg.topPx}
+            heightPx={seg.heightPx}
+            dots={dots}
+            onToggle={onToggleNight}
+            hour12={ctx.hour12}
+          />
         ))}
       </div>
 

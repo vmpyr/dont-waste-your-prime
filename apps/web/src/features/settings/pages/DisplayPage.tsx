@@ -84,26 +84,46 @@ export function DisplayPage() {
       )}
       <Row label={t('display.nightRender')} desc={t('display.nightRenderDesc')}>
         <div className="st-night">
-          {(['collapsed', 'hidden'] as NightRender[]).map((mode) => (
-            <label key={mode} className={['st-night__opt', (settings?.nightRender ?? 'collapsed') === mode && 'is-active'].filter(Boolean).join(' ')}>
-              <span className={['st-night__prev', mode === 'collapsed' && 'st-night__prev--strip'].filter(Boolean).join(' ')} />
-              <span className="st-night__row">
-                <span className="radio">
-                  <input
-                    type="radio"
-                    name="night"
-                    checked={(settings?.nightRender ?? 'collapsed') === mode}
-                    disabled={!online}
-                    aria-label={t(`display.night${mode === 'collapsed' ? 'Collapsed' : 'Hidden'}`)}
-                    onChange={() => patch({ nightRender: mode })}
-                  />
-                  <span className="radio__box" />
+          {(['collapsed', 'expanded'] as NightRender[]).map((mode) => {
+            const titleKey = mode === 'collapsed' ? 'nightCollapsed' : 'nightExpanded';
+            const descKey = mode === 'collapsed' ? 'nightCollapsedDesc' : 'nightExpandedDesc';
+            return (
+              <label
+                key={mode}
+                className={[
+                  'st-night__opt',
+                  (settings?.nightRender ?? 'collapsed') === mode && 'is-active',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <span
+                  className={[
+                    'st-night__prev',
+                    mode === 'collapsed' && 'st-night__prev--strip',
+                    mode === 'expanded' && 'st-night__prev--expanded',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+                <span className="st-night__row">
+                  <span className="radio">
+                    <input
+                      type="radio"
+                      name="night"
+                      checked={(settings?.nightRender ?? 'collapsed') === mode}
+                      disabled={!online}
+                      aria-label={t(`display.${titleKey}`)}
+                      onChange={() => patch({ nightRender: mode })}
+                    />
+                    <span className="radio__box" />
+                  </span>
+                  <span className="st-night__title">{t(`display.${titleKey}`)}</span>
                 </span>
-                <span className="st-night__title">{mode === 'collapsed' ? t('display.nightCollapsed') : t('display.nightHidden')}</span>
-              </span>
-              <span className="st-row__desc">{mode === 'collapsed' ? t('display.nightCollapsedDesc') : t('display.nightHiddenDesc')}</span>
-            </label>
-          ))}
+                <span className="st-row__desc">{t(`display.${descKey}`)}</span>
+              </label>
+            );
+          })}
         </div>
       </Row>
 

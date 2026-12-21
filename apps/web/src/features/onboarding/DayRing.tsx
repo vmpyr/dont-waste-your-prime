@@ -17,7 +17,6 @@ export interface DayRingProps {
 }
 
 const SNAP = 15;
-const MIDNIGHT = '00:00';
 
 function toMin(t: string): number {
   const [h, m] = t.split(':').map(Number) as [number, number];
@@ -29,10 +28,9 @@ function toTime(min: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** Position % (0–100) of a LocalTime on the 24h bar; 00:00 = 100 (next midnight). */
+/** Position % (0–100) of a LocalTime on the 24h bar. */
 function posOf(t: string): number {
-  const m = toMin(t);
-  return m === 0 ? 100 : (m / 1440) * 100;
+  return (toMin(t) / 1440) * 100;
 }
 
 export function DayRing({ start, end, onChange, disabled = false, variant = 'ob' }: DayRingProps) {
@@ -43,7 +41,8 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
 
   const startPos = posOf(start);
   const endRaw = toMin(end);
-  const endPos = endRaw === 0 ? 100 : (endRaw / 1440) * 100;
+  const endPos = endRaw === 0 ? 100 : posOf(end);
+  const handleLeft = (pos: number): string => `clamp(8px, ${pos}%, calc(100% - 8px))`;
 
   // Day spans [startPos, endPos]; when end <= start (excluding 00:00) it wraps
   // past midnight, rendered as two segments.
@@ -160,28 +159,19 @@ export function DayRing({ start, end, onChange, disabled = false, variant = 'ob'
       <div className="st-daybar" ref={barRef}>
         <span className="st-daybar__night" />
         <span className="st-daybar__day" style={daySegments[0] as CSSProperties} />
-        {wraps && daySegments[1] && <span className="st-daybar__day" style={daySegments[1] as CSSProperties} />}
-        <span className="st-daybar__label" style={{ left: 8 }}>
-          <Icon name="moon" />
-          {MIDNIGHT}
-        </span>
-        <span className="st-daybar__label" style={{ left: `calc(${startPos}% + 22px)` }}>
-          {start}
-        </span>
-        <span className="st-daybar__label" style={{ right: 26 }}>
-          <Icon name="sun" />
-          {end}
-        </span>
+        {wraps && daySegments[1] && (
+          <span className="st-daybar__day" style={daySegments[1] as CSSProperties} />
+        )}
         <span
           className="st-daybar__handle"
-          style={{ left: `calc(${startPos}% - 7px)` }}
+          style={{ left: handleLeft(startPos) }}
           {...sliderProps('start')}
           onPointerDown={onPointerDown('start')}
           onPointerMove={(e) => e.buttons > 0 && moveHandle('start')(e)}
         />
         <span
           className="st-daybar__handle"
-          style={{ left: `calc(${endPos}% - 14px)` }}
+          style={{ left: handleLeft(endPos) }}
           {...sliderProps('end')}
           onPointerDown={onPointerDown('end')}
           onPointerMove={(e) => e.buttons > 0 && moveHandle('end')(e)}

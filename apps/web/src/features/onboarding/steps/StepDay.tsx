@@ -118,24 +118,43 @@ export function StepDay({ value, onChange }: StepDayProps) {
       <div className="ob-group">
         <span className="ob-group__title">{t('step.day.nightGroup')}</span>
         <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
-          {(['collapsed', 'hidden'] as NightRender[]).map((mode) => (
-            <label key={mode} className="ob-opt">
-              <input className="ob-opt__input" type="radio" name="night-render" aria-label={t(`step.day.${mode === 'collapsed' ? 'collapseTitle' : 'hiddenTitle'}`)} checked={nightRender === mode} onChange={() => onChange({ ...value, nightRender: mode })} />
-              <span className="ob-opt__box">
-                <span className="ob-opt__body">
-                  <span className={['ob-opt__prev', mode === 'collapsed' && 'ob-opt__prev--strip'].filter(Boolean).join(' ')}>
-                    <svg className="i">
-                      <use href="#i-moon" />
-                    </svg>
-                    {t('step.day.night')}
+          {(['collapsed', 'expanded'] as NightRender[]).map((mode) => {
+            const titleKey = mode === 'collapsed' ? 'collapseTitle' : 'expandTitle';
+            const descKey = mode === 'collapsed' ? 'collapseDesc' : 'expandDesc';
+            return (
+              <label key={mode} className="ob-opt">
+                <input
+                  className="ob-opt__input"
+                  type="radio"
+                  name="night-render"
+                  aria-label={t(`step.day.${titleKey}`)}
+                  checked={nightRender === mode}
+                  onChange={() => onChange({ ...value, nightRender: mode })}
+                />
+                <span className="ob-opt__box">
+                  <span className="ob-opt__body">
+                    <span
+                      className={[
+                        'ob-opt__prev',
+                        mode === 'collapsed' && 'ob-opt__prev--strip',
+                        mode === 'expanded' && 'ob-opt__prev--expanded',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    >
+                      <svg className="i">
+                        <use href="#i-moon" />
+                      </svg>
+                      {t('step.day.night')}
+                    </span>
+                    <span className="ob-opt__title">{t(`step.day.${titleKey}`)}</span>
+                    <span className="ob-opt__desc">{t(`step.day.${descKey}`)}</span>
                   </span>
-                  <span className="ob-opt__title">{mode === 'collapsed' ? t('step.day.collapseTitle') : t('step.day.hiddenTitle')}</span>
-                  <span className="ob-opt__desc">{mode === 'collapsed' ? t('step.day.collapseDesc') : t('step.day.hiddenDesc')}</span>
+                  <span className="ob-opt__radio" />
                 </span>
-                <span className="ob-opt__radio" />
-              </span>
-            </label>
-          ))}
+              </label>
+            );
+          })}
         </div>
       </div>
     </>

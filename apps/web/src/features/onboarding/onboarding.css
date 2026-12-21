@@ -251,7 +251,13 @@
   background-image: repeating-linear-gradient(45deg, color-mix(in oklab, var(--text-3) 12%, transparent) 0 1px, transparent 1px 6px);
   color: var(--text-3);
 }
-.ob-opt__prev--hidden { background: var(--surface-2); color: var(--text-3); }
+.ob-opt__prev--expanded {
+  background:
+    repeating-linear-gradient(45deg, color-mix(in oklab, var(--text-3) 12%, transparent) 0 1px, transparent 1px 6px) top / 100% 7px no-repeat,
+    repeating-linear-gradient(45deg, color-mix(in oklab, var(--text-3) 12%, transparent) 0 1px, transparent 1px 6px) bottom / 100% 7px no-repeat,
+    var(--accent-soft);
+  color: var(--text-2);
+}
 .ob-opt__title { font-size: var(--fs-13); font-weight: 600; color: var(--text); }
 .ob-opt__desc { font-size: var(--fs-12); color: var(--text-2); line-height: 16px; }
 .ob-opt__radio {

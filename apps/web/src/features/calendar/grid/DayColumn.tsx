@@ -1,9 +1,14 @@
-// Day column: one logical day spanning day-start → next day-start.
-// Renders blocks (packed into lanes), actual bars, conflict rails, the night
-// zone hatch, learned-break overlay bands, and the overlay layer slot.
+// Day column: one calendar day [00:00, next 00:00), rendered on the shared
+// segmented axis. Renders blocks (packed into lanes), actual bars, conflict
+// rails, night zones, learned-break bands, and the overlay layer slot.
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDuration } from '@prime/core';
+import {
+  axisMinToY,
+  formatDuration,
+  projectIntervalToAxis,
+  wallMinutesFrom,
+} from '@prime/core';
 import { useDrag } from '../../../state/drag.ts';
 import { useSelection, type Selection } from '../../../state/selection.ts';
 import type { CalendarContext, DayBlock, DayModel } from '../data.ts';
@@ -24,7 +29,6 @@ import { NowLineToday } from './NowLine.tsx';
 interface Props {
   day: DayModel;
   ctx: CalendarContext;
-  nightExpanded: boolean;
   now: number;
   elapsedByTask: Map<string, number>;
   onOpenItem: (type: 'task' | 'event', id: string) => void;
@@ -35,7 +39,6 @@ interface Props {
 export function DayColumn({
   day,
   ctx,
-  nightExpanded,
   now,
   elapsedByTask,
   onOpenItem,
@@ -46,16 +49,28 @@ export function DayColumn({
   const dragSession = useDrag((s) => s.session);
   const gridSel = useGridSelection((s) => s.sel);
   const selection = useSelection((s) => s.selection);
-  const spanH = day.axisEndH - day.axisStartH;
 
-  const selectionRect =
-    gridSel && gridSel.date === day.date ? (
+  const nowZ = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(ctx.tz);
+  const nowMin = nowZ.hour * 60 + nowZ.minute + nowZ.second / 60;
+  const nowVisible =
+    day.isToday &&
+    now >= day.dayStart &&
+    now < day.nextStart &&
+    day.axis.segments.some(
+      (seg) => seg.kind === 'hours' && nowMin >= seg.startMin && nowMin <= seg.endMin,
+    );
+
+  let selectionRect: ReactNode = null;
+  if (gridSel && gridSel.date === day.date) {
+    const top = axisMinToY(day.axis, gridSel.fromMin);
+    const bottom = axisMinToY(day.axis, gridSel.toMin);
+    selectionRect = (
       <span
         className="cal-sel"
         style={
           {
-            '--start': gridSel.fromMin / 60,
-            '--dur': Math.max(0.25, (gridSel.toMin - gridSel.fromMin) / 60),
+            '--start': top / day.axis.hourPx,
+            '--dur': Math.max(0.25, (bottom - top) / day.axis.hourPx),
           } as CSSProperties
         }
       >
@@ -67,7 +82,15 @@ export function DayColumn({
           })}
         </span>
       </span>
-    ) : null;
+    );
+  }
+
+  const seenActual = new Set<string>();
+  const actualBlocks = day.blocks.filter((b) => {
+    if (b.hidden || !b.item.actual || seenActual.has(b.item.id)) return false;
+    seenActual.add(b.item.id);
+    return true;
+  });
 
   return (
     <div
@@ -79,30 +102,37 @@ export function DayColumn({
         day: dayNumber(day),
         month: monthOf(day),
       })}
-      style={{ minHeight: `${spanH * ctx.hourPx}px` } as CSSProperties}
+      style={
+        {
+          minHeight: `${day.axis.totalHeightPx}px`,
+          height: `${day.axis.totalHeightPx}px`,
+        } as CSSProperties
+      }
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onBackgroundPointerDown(day.date, e, e.currentTarget);
       }}
     >
-      {selectionRect}
-      {day.isToday && now >= day.dayStart && now < day.nextStart && (
-        <NowLineToday now={now} tz={ctx.tz} />
-      )}
-
-      {nightExpanded &&
-        day.nightSpans.map((span, i) => (
+      {day.axis.segments
+        .filter((seg) => seg.kind === 'hours')
+        .map((seg) => (
           <span
-            key={`night-${i}`}
-            className="night-zone"
-            style={{ '--start': span.startH, '--dur': span.durH } as CSSProperties}
-          >
-            {span.boundaryLabel && (
-              <span className="night-zone__end">
-                {t('night.boundary', { time: span.boundaryLabel })}
-              </span>
-            )}
-          </span>
+            key={`grid-${seg.startMin}`}
+            className="cal-grid-band"
+            style={{ top: `${seg.topPx}px`, height: `${seg.heightPx}px` }}
+            aria-hidden="true"
+          />
         ))}
+
+      {selectionRect}
+      {nowVisible && <NowLineToday nowV={axisMinToY(day.axis, nowMin) / day.axis.hourPx} />}
+
+      {day.nightSpans.map((span, i) => (
+        <span
+          key={`night-${i}`}
+          className="night-zone"
+          style={{ '--start': span.startH, '--dur': span.durH } as CSSProperties}
+        />
+      ))}
 
       {ctx.breakOverlay &&
         day.bands.map((band, i) => (
@@ -128,7 +158,7 @@ export function DayColumn({
       {day.blocks.map((block) =>
         block.hidden ? null : (
           <BlockSlot
-            key={block.item.id}
+            key={block.key}
             block={block}
             ctx={ctx}
             selected={isSelected(block.item.id, block.item.type, selection)}
@@ -153,28 +183,33 @@ export function DayColumn({
         />
       )}
 
-      {day.blocks.map((block) => {
-        if (block.hidden || !block.item.actual) return null;
-        const start = Math.max(block.item.actual.start, day.dayStart);
-        const end = Math.min(block.item.actual.end, day.nextStart);
-        if (start >= end) return null;
-        const startH = (start - day.dayStart) / 3600000 + day.axisStartH;
-        const endH = (end - day.dayStart) / 3600000 + day.axisStartH;
-        return (
+      {actualBlocks.flatMap((block) => {
+        const actual = block.item.actual;
+        if (!actual) return [];
+        const start = Math.max(actual.start, day.dayStart);
+        const end = Math.min(actual.end, day.nextStart);
+        if (start >= end) return [];
+        const startMin = clampMin(wallMinutesFrom(day.date, '00:00', start, ctx.tz));
+        const endMin = clampMin(wallMinutesFrom(day.date, '00:00', end, ctx.tz));
+        return projectIntervalToAxis(day.axis, startMin, endMin).map((slice, i) => (
           <ActualBar
-            key={`actual-${block.item.id}`}
-            startH={startH}
-            durH={Math.max(0.08, endH - startH)}
+            key={`actual-${block.item.id}-${i}`}
+            startH={slice.topPx / day.axis.hourPx}
+            durH={Math.max(0.08, slice.heightPx / day.axis.hourPx)}
             color={block.item.color}
-            actualStart={block.item.actual.start}
-            actualEnd={block.item.actual.end}
+            actualStart={actual.start}
+            actualEnd={actual.end}
             tz={ctx.tz}
             hour12={ctx.hour12}
           />
-        );
+        ));
       })}
     </div>
   );
+}
+
+function clampMin(min: number): number {
+  return Math.max(0, Math.min(1440, min));
 }
 
 interface BlockSlotProps {

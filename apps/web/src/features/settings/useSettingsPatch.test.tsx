@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type UserSettings } from '@prime/contracts';
 import { useSettingsPatch } from './useSettingsPatch.ts';
+import { useUi } from '../../state/ui.ts';
 
 const apiMock = vi.fn();
 
@@ -57,5 +58,36 @@ describe('useSettingsPatch', () => {
       theme: 'dark',
       weekStart: 7,
     });
+  });
+
+  it('flushes pending edits on unmount instead of dropping them', () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    client.setQueryData(['settings'], DEFAULT_SETTINGS);
+    apiMock.mockResolvedValue({
+      data: { ...DEFAULT_SETTINGS, theme: 'dark' },
+      conflict: false,
+      headers: new Headers(),
+    });
+
+    const { result, unmount } = renderHook(() => useSettingsPatch(), { wrapper: wrapper(client) });
+    act(() => result.current.patch({ theme: 'dark' }));
+    act(() => unmount());
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    expect((apiMock.mock.calls[0]?.[1] as { body: { theme?: string } }).body).toMatchObject({
+      theme: 'dark',
+    });
+  });
+
+  it('clears the local night override when nightRender is patched', () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    client.setQueryData(['settings'], DEFAULT_SETTINGS);
+    apiMock.mockResolvedValue({ data: DEFAULT_SETTINGS, conflict: false, headers: new Headers() });
+    useUi.setState({ nightExpandedOverride: true });
+
+    const { result } = renderHook(() => useSettingsPatch(), { wrapper: wrapper(client) });
+    act(() => result.current.patch({ nightRender: 'collapsed' }));
+    expect(useUi.getState().nightExpandedOverride).toBeNull();
   });
 });

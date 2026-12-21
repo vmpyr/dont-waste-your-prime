@@ -189,14 +189,17 @@
   overflow: hidden;
 }
 .st-daybar__night {
-  position: absolute; left: 0; top: 0; bottom: 0;
-  width: 29.17%;
-  border-right: 1px solid var(--border);
+  position: absolute; inset: 0;
+  width: auto;
+  border-right: 0;
   background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in oklab, var(--text-3) 16%, transparent) 5px 6px);
 }
 .st-daybar__day {
-  position: absolute; left: 29.17%; right: 0; top: 0; bottom: 0;
+  position: absolute; top: 0; bottom: 0;
+  z-index: 1;
   background: color-mix(in oklab, var(--accent) 5%, var(--surface));
+  border-left: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  border-right: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
 }
 .st-daybar__label {
   position: absolute; top: 0; bottom: 0;
@@ -209,7 +212,7 @@
 .st-daybar__label .i { width: 11px; height: 11px; }
 .st-daybar__handle {
   position: absolute; top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   width: 14px; height: 14px;
   border-radius: 50%;
   background: var(--surface);
@@ -248,6 +251,17 @@
   border-bottom: 1px solid var(--border);
   background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in oklab, var(--text-3) 22%, transparent) 4px 5px);
 }
+.st-night__prev--expanded {
+  background: color-mix(in oklab, var(--accent) 6%, var(--surface));
+}
+.st-night__prev--expanded::before,
+.st-night__prev--expanded::after {
+  content: "";
+  position: absolute; left: 0; right: 0; height: 9px;
+  background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in oklab, var(--text-3) 22%, transparent) 4px 5px);
+}
+.st-night__prev--expanded::before { top: 0; border-bottom: 1px solid var(--border); }
+.st-night__prev--expanded::after { bottom: 0; border-top: 1px solid var(--border); }
 .st-night__row { display: flex; align-items: center; gap: 8px; }
 .st-night__title { font-size: var(--fs-12); font-weight: 600; }
 
@@ -259,7 +273,7 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 .st-perday__row:last-child { border-bottom: 0; }
-.st-perday__day { width: 44px; font-size: var(--fs-12); font-weight: 600; color: var(--text); }
+.st-perday__day { width: 84px; flex: none; font-size: var(--fs-12); font-weight: 600; color: var(--text); }
 .st-perday__sep { color: var(--text-3); }
 
 /* ---- default view row ---- */

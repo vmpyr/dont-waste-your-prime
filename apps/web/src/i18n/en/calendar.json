@@ -19,8 +19,11 @@
   },
   "night": {
     "strip": "Night {{from}}\u2013{{to}}",
+    "sleepStrip": "Sleep {{from}}\u2013{{to}}",
+    "expandedBar": "Sleep hours shown",
     "expand": "Expand night",
     "collapse": "Collapse night",
+    "collapseAction": "Collapse sleep",
     "boundary": "{{time}} · next day",
     "dot": "{{count}} item in night",
     "placed": "Placed during night"

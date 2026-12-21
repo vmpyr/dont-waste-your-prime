@@ -1,48 +1,90 @@
-// Collapsed night strip: sticky toggle with a dot per column
-// that has night-placed items; click expands the night zone.
+// Night controls: the top-bar toggle shown when sleep hours are expanded and
+// the inline strip rendered inside the grid when sleep hours are collapsed.
 import type { PaletteColor } from '@prime/contracts';
 import { formatLocalTime } from '@prime/core';
 import { Icon } from '../../../ui/index.ts';
 import { useTranslation } from 'react-i18next';
+import { minutesToTime } from '../data.ts';
 
 export interface NightDot {
   color: PaletteColor;
   title: string;
 }
 
-interface Props {
-  nightFrom: string;
-  nightTo: string;
+interface NightStripProps {
+  label: string;
   dots: NightDot[];
   expanded: boolean;
   onToggle: () => void;
-  hour12: boolean;
 }
 
-export function NightStrip({ nightFrom, nightTo, dots, expanded, onToggle, hour12 }: Props) {
+export function NightStrip({ label, dots, expanded, onToggle }: NightStripProps) {
   const { t } = useTranslation('calendar');
-  const label = t('night.strip', {
-    from: formatLocalTime(nightFrom, hour12),
-    to: formatLocalTime(nightTo, hour12),
-  });
   return (
     <button
       type="button"
       className="night-strip"
       aria-expanded={expanded}
-      aria-label={expanded ? t('night.collapse') : t('night.expand')}
+      aria-label={expanded ? t('night.collapseAction') : t('night.expand')}
       onClick={onToggle}
     >
       <Icon name="moon" />
       <span className="night-strip__label">{label}</span>
       {dots.length > 0 && (
-        <span className="night-strip__dots">
+        <span className="night-strip__dots" title={t('night.dot', { count: dots.length })}>
           {dots.slice(0, 8).map((d, i) => (
             <span key={`${d.title}-${i}`} className={`dot c-${d.color}`} title={d.title} />
           ))}
         </span>
       )}
       <Icon name={expanded ? 'chevron-up' : 'chevron-down'} className="i night-strip__chev" />
+    </button>
+  );
+}
+
+interface SleepStripProps {
+  fromMin: number;
+  toMin: number;
+  topPx: number;
+  heightPx: number;
+  dots: NightDot[];
+  onToggle: () => void;
+  hour12: boolean;
+}
+
+export function SleepStrip({
+  fromMin,
+  toMin,
+  topPx,
+  heightPx,
+  dots,
+  onToggle,
+  hour12,
+}: SleepStripProps) {
+  const { t } = useTranslation('calendar');
+  const label = t('night.sleepStrip', {
+    from: formatLocalTime(minutesToTime(fromMin), hour12),
+    to: formatLocalTime(minutesToTime(toMin), hour12),
+  });
+  return (
+    <button
+      type="button"
+      className="cal-sleep-strip"
+      style={{ top: `${topPx}px`, height: `${heightPx}px` }}
+      aria-expanded={false}
+      aria-label={t('night.expand')}
+      onClick={onToggle}
+    >
+      <Icon name="moon" />
+      <span className="night-strip__label">{label}</span>
+      {dots.length > 0 && (
+        <span className="night-strip__dots" title={t('night.dot', { count: dots.length })}>
+          {dots.slice(0, 8).map((d, i) => (
+            <span key={`${d.title}-${i}`} className={`dot c-${d.color}`} title={d.title} />
+          ))}
+        </span>
+      )}
+      <Icon name="chevron-down" className="i night-strip__chev" />
     </button>
   );
 }

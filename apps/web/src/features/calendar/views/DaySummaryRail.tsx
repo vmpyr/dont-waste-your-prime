@@ -18,32 +18,31 @@ export function DaySummaryRail({ day, now, tz, hour12, onOpenItem }: Props) {
   const { t } = useTranslation('calendar');
   const items = useMemo(() => {
     if (!day) return [];
-    return day.blocks
-      .filter((b) => !b.hidden)
-      .map((b) => ({
-        type: b.item.type,
-        id: b.item.id,
-        title: b.item.title,
-        from: b.from,
-        color: b.item.color,
-        done: b.item.status === 'done' || b.item.status === 'skipped',
+    return day.dayItems
+      .map((item) => ({
+        type: item.type,
+        id: item.id,
+        title: item.title,
+        from: item.startAt,
+        color: item.color,
+        done: item.status === 'done' || item.status === 'skipped',
       }))
       .sort((a, b) => a.from - b.from);
   }, [day]);
 
   if (!day) return <aside className="cal-summary" />;
 
-  const planned = day.blocks
-    .filter((b) => !b.hidden && b.item.status !== 'done' && b.item.status !== 'skipped')
-    .reduce((sum, b) => sum + (b.to - b.from) / 60000, 0);
-  const done = day.blocks
-    .filter((b) => !b.hidden && b.item.status === 'done')
+  const planned = day.dayItems
+    .filter((item) => item.status !== 'done' && item.status !== 'skipped')
+    .reduce((sum, item) => sum + (item.endAt - item.startAt) / 60000, 0);
+  const done = day.dayItems
+    .filter((item) => item.status === 'done')
     .reduce(
-      (sum, b) =>
+      (sum, item) =>
         sum +
-        (b.item.actual
-          ? (b.item.actual.end - b.item.actual.start) / 60000
-          : (b.to - b.from) / 60000),
+        (item.actual
+          ? (item.actual.end - item.actual.start) / 60000
+          : (item.endAt - item.startAt) / 60000),
       0,
     );
   const percent = planned > 0 ? Math.round((done / planned) * 100) : 0;

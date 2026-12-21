@@ -115,42 +115,76 @@ function ctx(): ReturnType<typeof calendarContext> {
 }
 
 describe('buildDayModels — axis', () => {
-  it('computes a 07:00 → 24:00 collapsed axis', () => {
+  it('builds a calendar-true collapsed axis with a sleep strip', () => {
     const days = buildDayModels(['2026-12-16'], response([task('a', '10:00', '11:00')]), SPACES, {
       ctx: ctx(),
       nightExpanded: false,
     });
-    expect(days[0]?.axisStartH).toBe(7);
-    expect(days[0]?.axisEndH).toBe(24);
+    const day = days[0];
+    expect(day?.dayStart).toBe(at('2026-12-16', '00:00'));
+    expect(day?.nextStart).toBe(at('2026-12-17', '00:00'));
+    expect(day?.axisStartH).toBe(0);
+    expect(day?.axis.collapsed).toBe(true);
+    expect(day?.hasCollapsibleSleep).toBe(true);
+    expect(day?.axis.segments[0]).toMatchObject({
+      kind: 'sleep',
+      startMin: 0,
+      endMin: 7 * 60,
+      topPx: 0,
+      heightPx: 28,
+    });
+    expect(day?.axisEndH).toBeCloseTo(844 / 48, 5);
   });
 });
 
 describe('buildDayModels — night collapsing', () => {
-  it('hides night items when collapsed and reports them for the strip dot', () => {
+  it('hides items inside collapsed sleep strips and reports them as sleep dots', () => {
     const data = response([
       task('day', '10:00', '11:00'),
-      task('night', '22:00', '23:00', { nightPlaced: true }),
-      task('zone', '00:30', '01:30', {}, '2026-12-17'),
+      task('sleepy', '00:30', '01:30'),
+      task('nightPlaced', '22:00', '23:00', { nightPlaced: true }),
     ]);
     const days = buildDayModels(['2026-12-16'], data, SPACES, { ctx: ctx(), nightExpanded: false });
     const day = days[0];
-    expect(day?.blocks.map((b) => b.item.id)).toEqual(['day', 'night']);
-    expect(day?.nightItemCount).toBe(2);
-    expect(day?.nightDot?.title).toBe('Task night');
+    expect(day?.blocks.map((b) => b.item.id)).toEqual(['day', 'nightPlaced']);
+    expect(day?.sleepDots).toEqual([
+      { startMin: 0, endMin: 7 * 60, color: 'indigo', title: 'Task sleepy' },
+    ]);
     expect(day?.nightSpans).toHaveLength(0);
+    expect(day?.nightItemCount).toBe(2);
+    expect(day?.nightDot?.title).toBe('Task sleepy');
   });
 
-  it('renders night items and the hatched zone when expanded', () => {
+  it('renders night items and the projected night zone when expanded', () => {
     const data = response([
-      task('zone', '00:30', '01:30', {}, '2026-12-17'),
+      task('zone', '00:30', '01:30'),
       task('day', '10:00', '11:00'),
     ]);
     const days = buildDayModels(['2026-12-16'], data, SPACES, { ctx: ctx(), nightExpanded: true });
     const day = days[0];
+    expect(day?.axis.collapsed).toBe(false);
     const zone = day?.blocks.find((b) => b.item.id === 'zone');
-    expect(zone?.startH).toBeCloseTo(24.5, 1);
-    expect(day?.nightSpans.length).toBeGreaterThan(0);
-    expect(day?.nightSpans[0]?.boundaryLabel).toBe('07:00');
+    expect(zone?.startH).toBeCloseTo(0.5, 5);
+    expect(zone?.durH).toBeCloseTo(1, 5);
+    expect(day?.nightSpans).toEqual([{ startH: 0, durH: 7 }]);
+  });
+
+  it('clips timed items to the calendar date across midnight', () => {
+    const late = task('late', '22:00', '23:00', {
+      endAt: at('2026-12-17', '02:00'),
+    });
+    const days = buildDayModels(
+      ['2026-12-16', '2026-12-17'],
+      response([late]),
+      SPACES,
+      { ctx: ctx(), nightExpanded: false },
+    );
+    const [dec16, dec17] = days;
+    expect(dec16?.blocks).toHaveLength(1);
+    expect(dec16?.blocks[0]?.to).toBe(dec16?.nextStart);
+    expect(dec17?.blocks).toHaveLength(0);
+    expect(dec17?.sleepDots).toHaveLength(1);
+    expect(dec17?.sleepDots[0]?.title).toBe('Task late');
   });
 });
 
@@ -196,20 +230,20 @@ describe('buildDayModels — overlap lanes + stack chip', () => {
 describe('block top-px axis math', () => {
   const HOUR_PX = 48;
 
-  it('positions a 09:00 block 96px below the 07:00 origin', () => {
+  it('positions a 09:00 block below the collapsed 07:00 sleep strip', () => {
     const days = buildDayModels(['2026-12-16'], response([task('a', '09:00', '10:00')]), SPACES, {
       ctx: ctx(),
       nightExpanded: false,
     });
     const day = days[0];
     const block = day?.blocks.find((b) => b.item.id === 'a');
-    expect(day?.axisStartH).toBe(7);
-    const topPx = ((block?.startH ?? 0) - (day?.axisStartH ?? 0)) * HOUR_PX;
-    expect(topPx).toBe(96);
-    expect((block?.durH ?? 0) * HOUR_PX).toBe(48);
+    expect(day?.axisStartH).toBe(0);
+    const topPx = (block?.startH ?? 0) * HOUR_PX;
+    expect(topPx).toBe(28 + 2 * HOUR_PX);
+    expect((block?.durH ?? 0) * HOUR_PX).toBe(HOUR_PX);
   });
 
-  it('uses the earliest day start as the global origin with per-weekday boundaries', () => {
+  it('collapses the common sleep span with per-weekday boundaries', () => {
     const mixed: BoundarySettings = {
       perWeekday: true,
       default: { start: '08:00', end: '00:00' },
@@ -230,11 +264,15 @@ describe('block top-px axis math', () => {
       SPACES,
       { ctx: calendarContext(settings), nightExpanded: false },
     );
-    expect(days[0]?.axisStartH).toBe(7); // Sunday's 07:00 wins
     const mon = days[0];
+    expect(mon?.axis.segments[0]).toMatchObject({
+      kind: 'sleep',
+      startMin: 0,
+      endMin: 7 * 60,
+    });
     const block = mon?.blocks.find((b) => b.item.id === 'mon');
-    const topPx = ((block?.startH ?? 0) - (mon?.axisStartH ?? 0)) * HOUR_PX;
-    expect(topPx).toBe(96); // 09:00 is 2h after the 07:00 origin
+    const topPx = (block?.startH ?? 0) * HOUR_PX;
+    expect(topPx).toBe(28 + 2 * HOUR_PX); // 09:00 is 2h after the 07:00 common start
   });
 });
 

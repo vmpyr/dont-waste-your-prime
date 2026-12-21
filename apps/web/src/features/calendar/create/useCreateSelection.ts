@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { LocalDate } from '@prime/contracts';
+import { axisMinToY, axisYToMin, type CalendarAxis } from '@prime/core';
 import { snapMinute } from '../drag/snapping.ts';
 import { useGridSelection } from './selection.ts';
 import type { AnchorRect } from './InlineCreatePopover.tsx';
@@ -15,24 +16,23 @@ export interface CreateComplete {
 }
 
 interface Options {
-  axisStartH: number;
-  hourPx: number;
+  axis: CalendarAxis;
   granularityMin: number;
   onComplete: (target: CreateComplete) => void;
 }
 
-export function useCreateSelection({ axisStartH, hourPx, granularityMin, onComplete }: Options) {
+export function useCreateSelection({ axis, granularityMin, onComplete }: Options) {
   return useCallback(
     (date: LocalDate, e: ReactPointerEvent, el: HTMLElement) => {
       if (e.pointerType === 'touch') return;
       e.preventDefault();
-      const startMin = minutesFromClientY(e.clientY, el, axisStartH, hourPx);
+      const startMin = minutesFromClientY(e.clientY, el, axis);
       useGridSelection.getState().set({ date, fromMin: startMin, toMin: startMin });
       el.setPointerCapture(e.pointerId);
       let moved = false;
 
       const onMove = (ev: PointerEvent) => {
-        const cur = minutesFromClientY(ev.clientY, el, axisStartH, hourPx);
+        const cur = minutesFromClientY(ev.clientY, el, axis);
         if (Math.abs(ev.clientY - e.clientY) > 6) moved = true;
         useGridSelection.getState().set({
           date,
@@ -55,8 +55,6 @@ export function useCreateSelection({ axisStartH, hourPx, granularityMin, onCompl
         useGridSelection.getState().clear();
         if (!moved || !sel || duration < granularityMin) return;
         ev.preventDefault();
-        const fromAxis = sel.fromMin / 60 - axisStartH;
-        const toAxis = sel.toMin / 60 - axisStartH;
         const rect = el.getBoundingClientRect();
         onComplete({
           date,
@@ -65,8 +63,8 @@ export function useCreateSelection({ axisStartH, hourPx, granularityMin, onCompl
           anchor: {
             left: rect.left,
             right: rect.right,
-            top: rect.top + fromAxis * hourPx,
-            bottom: rect.top + toAxis * hourPx,
+            top: rect.top + axisMinToY(axis, sel.fromMin),
+            bottom: rect.top + axisMinToY(axis, sel.toMin),
           },
         });
       };
@@ -75,16 +73,11 @@ export function useCreateSelection({ axisStartH, hourPx, granularityMin, onCompl
       el.addEventListener('pointerup', onUp);
       el.addEventListener('pointercancel', onUp);
     },
-    [axisStartH, hourPx, granularityMin, onComplete],
+    [axis, granularityMin, onComplete],
   );
 }
 
-function minutesFromClientY(
-  clientY: number,
-  el: HTMLElement,
-  axisStartH: number,
-  hourPx: number,
-): number {
+function minutesFromClientY(clientY: number, el: HTMLElement, axis: CalendarAxis): number {
   const rect = el.getBoundingClientRect();
-  return axisStartH * 60 + ((clientY - rect.top) / hourPx) * 60;
+  return axisYToMin(axis, clientY - rect.top);
 }

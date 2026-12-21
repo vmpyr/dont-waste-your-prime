@@ -69,16 +69,16 @@ export function CalendarBlock({
     kind: t(`kind.${item.type}`),
     title: item.title,
     day: dayAbbr,
-    from: formatTime(block.from, tz, hour12),
-    to: formatTime(block.to, tz, hour12),
+    from: formatTime(item.startAt, tz, hour12),
+    to: formatTime(item.endAt, tz, hour12),
     state: state ? `, ${state}` : '',
   });
 
   const compact = durationMin < 30;
   const short = durationMin >= 30 && durationMin < 45;
   const time = compact
-    ? formatTime(block.from, tz, hour12)
-    : formatRange(block.from, block.to, tz, hour12);
+    ? formatTime(item.startAt, tz, hour12)
+    : formatRange(item.startAt, item.endAt, tz, hour12);
   const metaIcons = metaIconsFor(block, t);
   const hasMeta = metaIcons.length > 0 || item.status === 'in_progress';
   const showTimeSpan = compact || short;
@@ -130,9 +130,11 @@ export function CalendarBlock({
         <span className="blk__drag-label">
           {t('block.dragLabel', {
             day: dayAbbr,
-            from: formatTime(block.from, tz, hour12),
-            to: formatTime(block.to, tz, hour12),
-            duration: formatDuration(durationMin),
+            from: formatTime(item.startAt, tz, hour12),
+            to: formatTime(item.endAt, tz, hour12),
+            duration: formatDuration(
+              Math.max(1, Math.round((item.endAt - item.startAt) / 60000)),
+            ),
           })}
         </span>
       )}

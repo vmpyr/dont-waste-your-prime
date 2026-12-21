@@ -24,17 +24,17 @@ import {
 import type { IconName } from '../../ui/index.ts';
 import {
   addDays,
-  axisOrigin,
-  boundaryFor,
-  collapsedAxisEnd,
+  buildCalendarAxis,
+  collapsibleSleepSpans,
   conflictRanges,
-  dayEndInstant,
-  dayStartInstant,
-  formatLocalTime,
+  dayNightMinuteSpans,
   isNight,
-  nightIntervals,
   packColumn,
+  projectIntervalToAxis,
+  startOfLocalDate,
+  toInstant,
   wallMinutesFrom,
+  type CalendarAxis,
 } from '@prime/core';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
@@ -253,6 +253,8 @@ export function visibleResponse(
 
 /** One block laid out in a day column (lane + axis position). */
 export interface DayBlock {
+  /** Unique render key; differs from `item.id` when split across a sleep strip. */
+  key: string;
   item: GridItem;
   from: number;
   to: number;
@@ -264,6 +266,14 @@ export interface DayBlock {
   hiddenCount: number;
   night: boolean;
   conflict: boolean;
+}
+
+/** Dot inside a collapsed sleep strip for an item hidden beneath it. */
+export interface SleepDot {
+  startMin: number;
+  endMin: number;
+  color: PaletteColor;
+  title: string;
 }
 
 export interface AllDayItem {
@@ -280,12 +290,19 @@ export interface DayModel {
   date: LocalDate;
   dayStart: number;
   nextStart: number;
-  /** Axis start/end as decimal hours since midnight (e.g. 7 and 24). */
+  /** Virtual axis hours with `--grid-start: 0` (0 → axisEndH). */
   axisStartH: number;
   axisEndH: number;
+  /** Shared segmented axis for the visible date range. */
+  axis: CalendarAxis;
+  hasCollapsibleSleep: boolean;
+  /** Every timed item intersecting this date, clipped to [dayStart, nextStart). */
+  dayItems: GridItem[];
   blocks: DayBlock[];
   hiddenCount: number;
-  nightSpans: Array<{ startH: number; durH: number; boundaryLabel?: string }>;
+  nightSpans: Array<{ startH: number; durH: number }>;
+  /** Items hidden inside collapsed sleep strips on this date. */
+  sleepDots: SleepDot[];
   nightItemCount: number;
   /** Representative night item (color/title) for the strip dot. */
   nightDot: { color: PaletteColor; title: string } | null;
@@ -304,11 +321,15 @@ export function buildDayModels(
   opts: BuildOptions,
 ): DayModel[] {
   const { ctx, nightExpanded } = opts;
-  const { tz, boundaries: s, weekStart } = ctx;
-  void weekStart;
-  const axisStartH = hourOf(axisOrigin(dates, s));
-  const collapsedSpanH = collapsedAxisEnd(dates, s, tz) / 60;
-  const axisEndH = nightExpanded ? axisStartH + 24 : axisStartH + collapsedSpanH;
+  const { tz, boundaries: s } = ctx;
+  const axis = buildCalendarAxis(dates, s, tz, {
+    expanded: nightExpanded,
+    hourPx: ctx.hourPx,
+    stripPx: 28,
+  });
+  const hasCollapsibleSleep = collapsibleSleepSpans(dates, s, tz).length > 0;
+  const axisStartH = 0;
+  const axisEndH = axis.totalHeightPx / axis.hourPx;
 
   const all = [
     ...data.tasks.map((t) => gridItemFromTask(t, spaces)),
@@ -320,87 +341,137 @@ export function buildDayModels(
   const today = Temporal.Now.zonedDateTimeISO(tz).toPlainDate().toString();
 
   return dates.map((date) => {
-    const dayStart = dayStartInstant(date, s, tz);
-    const nextStart = dayStartInstant(addDays(date, 1), s, tz);
-    const nightStart = dayEndInstant(date, s, tz);
-    const axisFrom = dayStart;
-    // Axis end: wall-clock `axisEndH` on this date (24 = next midnight).
-    const axisTo = dayStart + (axisEndH - axisStartH) * 3_600_000;
+    const dayStart = startOfLocalDate(date, tz);
+    const nextStart = startOfLocalDate(addDays(date, 1), tz);
 
-    // Night spans inside the axis (hatch).
-    const rawNights = nightIntervals(axisFrom, axisTo, s, tz);
-    const nightSpans = rawNights.map((n, idx) => ({
-      startH: hoursSinceMidnight(date, n.from, tz),
-      durH:
-        (wallMinutesFrom(date, '00:00', n.to, tz) - wallMinutesFrom(date, '00:00', n.from, tz)) /
-        60,
-      boundaryLabel:
-        idx === rawNights.length - 1
-          ? formatLocalTime(boundaryFor(addDays(date, 1), s).start)
-          : undefined,
+    // Night spans within this calendar date, projected onto the axis.
+    const nightSpans = dayNightMinuteSpans(date, s, tz).flatMap((span) =>
+      projectIntervalToAxis(axis, span.startMin, span.endMin).map((slice) => ({
+        startH: slice.topPx / axis.hourPx,
+        durH: slice.heightPx / axis.hourPx,
+      })),
+    );
+
+    // Clip timed items to the calendar-true [00:00, next 00:00) window.
+    interface ClippedItem {
+      item: GridItem;
+      from: number;
+      to: number;
+      fromMin: number;
+      toMin: number;
+    }
+    const clipped: ClippedItem[] = timed.flatMap((item) => {
+      const from = Math.max(item.startAt, dayStart);
+      const to = Math.min(item.endAt, nextStart);
+      if (from >= to) return [];
+      const fromMin = clampMin(wallMinutesFrom(date, '00:00', from, tz));
+      const toMin = clampMin(wallMinutesFrom(date, '00:00', to, tz));
+      if (fromMin >= toMin) return [];
+      return [{ item, from, to, fromMin, toMin }];
+    });
+
+    const dayItems: GridItem[] = clipped.map((c) => ({
+      ...c.item,
+      startAt: c.from,
+      endAt: c.to,
     }));
 
-    // Clip timed items to the axis.
-    const clipped = timed
-      .map((item) => {
-        const from = Math.max(item.startAt, axisFrom);
-        const to = Math.min(item.endAt, axisTo);
-        if (from >= to) return null;
-        const night = isNight(from, s, tz) || isNight(Math.max(to - 1, from), s, tz);
-        return { item, from, to, night };
-      })
-      .filter((x): x is NonNullable<typeof x> => x != null);
+    // Items hidden inside collapsed sleep strips get strip dots.
+    const sleepDots: SleepDot[] = [];
+    for (const seg of axis.segments) {
+      if (seg.kind !== 'sleep') continue;
+      for (const c of clipped) {
+        if (c.fromMin < seg.endMin && c.toMin > seg.startMin) {
+          sleepDots.push({
+            startMin: seg.startMin,
+            endMin: seg.endMin,
+            color: c.item.color,
+            title: c.item.title,
+          });
+        }
+      }
+    }
 
-    const dayItems = nightExpanded ? clipped : clipped.filter((c) => !c.night);
+    interface VisibleSlice {
+      key: string;
+      item: GridItem;
+      from: number;
+      to: number;
+      startH: number;
+      durH: number;
+      night: boolean;
+    }
+    const slices: VisibleSlice[] = [];
+    for (const c of clipped) {
+      const night = isNight(c.from, s, tz) || isNight(Math.max(c.to - 1, c.from), s, tz);
+      const projected = projectIntervalToAxis(axis, c.fromMin, c.toMin);
+      projected.forEach((slice, idx) => {
+        slices.push({
+          key: projected.length > 1 ? `${c.item.id}#${idx}` : c.item.id,
+          item: c.item,
+          from: instantAtMinute(date, slice.startMin, tz),
+          to: instantAtMinute(date, slice.endMin, tz),
+          startH: slice.topPx / axis.hourPx,
+          durH: slice.heightPx / axis.hourPx,
+          night,
+        });
+      });
+    }
 
     const packed = packColumn(
-      dayItems.map((c) => ({
-        id: c.item.id,
-        from: c.from,
-        to: c.to,
-        busy: c.item.busy,
-        done: c.item.status === 'done' || c.item.status === 'skipped',
+      slices.map((sl) => ({
+        id: sl.key,
+        from: sl.from,
+        to: sl.to,
+        busy: sl.item.busy,
+        done: sl.item.status === 'done' || sl.item.status === 'skipped',
       })),
       3,
     );
-    const laneById = new Map(packed.items.map((p) => [p.id, p]));
+    const laneByKey = new Map(packed.items.map((p) => [p.id, p]));
 
-    const blocks: DayBlock[] = dayItems.map((c) => {
-      const p = laneById.get(c.item.id);
+    const blocks: DayBlock[] = slices.map((sl) => {
+      const p = laneByKey.get(sl.key);
       return {
-        item: c.item,
-        from: c.from,
-        to: c.to,
-        startH: hoursSinceMidnight(date, c.from, tz),
-        durH:
-          (wallMinutesFrom(date, '00:00', c.to, tz) - wallMinutesFrom(date, '00:00', c.from, tz)) /
-          60,
+        key: sl.key,
+        item: sl.item,
+        from: sl.from,
+        to: sl.to,
+        startH: sl.startH,
+        durH: sl.durH,
         lane: p?.lane ?? 0,
         lanes: p?.lanes ?? 1,
         hidden: p?.hidden ?? false,
         hiddenCount: p?.hiddenCount ?? 0,
-        night: c.night,
-        conflict: dayItems.some(
-          (o) => o.item.id !== c.item.id && o.item.busy && c.from < o.to && c.to > o.from,
+        night: sl.night,
+        conflict: slices.some(
+          (o) =>
+            o.key !== sl.key &&
+            o.item.id !== sl.item.id &&
+            o.item.busy &&
+            sl.from < o.to &&
+            sl.to > o.from,
         ),
       };
     });
 
-    // Conflict rails over the overlap ranges.
+    // Conflict rails over the overlap ranges, projected onto the axis.
     const rails = conflictRanges(
-      dayItems.map((c) => ({
-        id: c.item.id,
-        from: c.from,
-        to: c.to,
-        busy: c.item.busy,
-        done: c.item.status === 'done',
+      slices.map((sl) => ({
+        id: sl.key,
+        from: sl.from,
+        to: sl.to,
+        busy: sl.item.busy,
+        done: sl.item.status === 'done',
       })),
-    ).map((r) => ({
-      startH: hoursSinceMidnight(date, r.from, tz),
-      durH:
-        (wallMinutesFrom(date, '00:00', r.to, tz) - wallMinutesFrom(date, '00:00', r.from, tz)) /
-        60,
-    }));
+    ).flatMap((r) => {
+      const startMin = clampMin(wallMinutesFrom(date, '00:00', r.from, tz));
+      const endMin = clampMin(wallMinutesFrom(date, '00:00', r.to, tz));
+      return projectIntervalToAxis(axis, startMin, endMin).map((slice) => ({
+        startH: slice.topPx / axis.hourPx,
+        durH: slice.heightPx / axis.hourPx,
+      }));
+    });
 
     // All-day events for this calendar date.
     const allDay: AllDayItem[] = data.eventInstances
@@ -437,32 +508,36 @@ export function buildDayModels(
         color: colorsFor(spaces, t.spaceId, t.projectId).color,
       }));
 
-    // Learned-break overlay bands (learned kind only).
+    // Learned-break overlay bands (learned kind only), projected onto the axis.
     const bands = data.blocks
-      .filter((b) => b.kind === 'learned' && b.startAt >= axisFrom && b.startAt < axisTo)
-      .map((b) => ({
-        startH: hoursSinceMidnight(date, Math.max(b.startAt, axisFrom), tz),
-        durH:
-          (wallMinutesFrom(date, '00:00', Math.min(b.endAt, axisTo), tz) -
-            wallMinutesFrom(date, '00:00', Math.max(b.startAt, axisFrom), tz)) /
-          60,
-        quality: 'break' as const,
-        label:
-          b.confidence != null ? `${b.name} · learned ${Math.round(b.confidence * 100)}%` : b.name,
-      }));
+      .filter((b) => b.kind === 'learned' && b.startAt < nextStart && b.endAt > dayStart)
+      .flatMap((b) => {
+        const from = Math.max(b.startAt, dayStart);
+        const to = Math.min(b.endAt, nextStart);
+        if (from >= to) return [];
+        const startMin = clampMin(wallMinutesFrom(date, '00:00', from, tz));
+        const endMin = clampMin(wallMinutesFrom(date, '00:00', to, tz));
+        const label =
+          b.confidence != null ? `${b.name} · learned ${Math.round(b.confidence * 100)}%` : b.name;
+        return projectIntervalToAxis(axis, startMin, endMin).map((slice) => ({
+          startH: slice.topPx / axis.hourPx,
+          durH: slice.heightPx / axis.hourPx,
+          quality: 'break' as const,
+          label,
+        }));
+      });
 
-    // Night dots: items intersecting the night zone [nightStart, nextStart)
-    // plus night-placed tasks in this column ( — collapsed night).
+    // Night dots: items overlapping the night spans or placed during night.
+    const nightRanges = dayNightMinuteSpans(date, s, tz);
     const nightIds = new Set<string>();
     let nightDot: { color: PaletteColor; title: string } | null = null;
-    for (const item of all) {
-      if (item.startAt <= 0 || item.endAt <= item.startAt) continue;
-      const inColumn = item.startAt >= dayStart && item.startAt < nextStart;
-      const inNightZone = item.startAt < nextStart && item.endAt > nightStart;
-      const isNightItem = (item.nightPlaced && inColumn) || inNightZone;
-      if (!isNightItem) continue;
-      nightIds.add(item.id);
-      if (!nightDot) nightDot = { color: item.color, title: item.title };
+    for (const c of clipped) {
+      const inNight =
+        c.item.nightPlaced ||
+        nightRanges.some((n) => c.fromMin < n.endMin && c.toMin > n.startMin);
+      if (!inNight) continue;
+      nightIds.add(c.item.id);
+      if (!nightDot) nightDot = { color: c.item.color, title: c.item.title };
     }
 
     return {
@@ -471,9 +546,13 @@ export function buildDayModels(
       nextStart,
       axisStartH,
       axisEndH,
+      axis,
+      hasCollapsibleSleep,
+      dayItems,
       blocks,
       hiddenCount: packed.hiddenCount,
       nightSpans,
+      sleepDots,
       nightItemCount: nightIds.size,
       nightDot,
       allDay,
@@ -490,15 +569,16 @@ interface BuildOptions {
   nightExpanded: boolean;
 }
 
-/** Decimal hours of a wall-clock LocalTime. */
-function hourOf(t: string): number {
-  const [hh, mm] = t.split(':').map(Number) as [number, number];
-  return hh + mm / 60;
+function clampMin(min: number): number {
+  return Math.max(0, Math.min(1440, min));
 }
 
-/** Decimal hours since midnight of `date` at instant `t` (wall clock). */
-function hoursSinceMidnight(date: LocalDate, t: number, tz: TimeZone): number {
-  return wallMinutesFrom(date, '00:00', t, tz) / 60;
+/** Instant of `date` at wall-clock minute `min` (1440 → next midnight). */
+function instantAtMinute(date: LocalDate, min: number, tz: TimeZone): number {
+  if (min >= 1440) return startOfLocalDate(addDays(date, 1), tz);
+  const m = Math.max(0, Math.round(min));
+  const time = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return toInstant(date, time, tz);
 }
 
 /** The calendar date an all-day event belongs to. */
@@ -524,7 +604,8 @@ export function minutesToTime(min: number): string {
 export function useCalendarDays(dates: LocalDate[], hourPx = 48): CalendarDaysResult {
   const { data: settings } = useSettings();
   const ctx = useMemo(() => calendarContext(settings, hourPx), [settings, hourPx]);
-  const nightExpanded = useUiStore((s) => s.nightExpanded);
+  const nightExpandedOverride = useUiStore((s) => s.nightExpandedOverride);
+  const nightExpanded = nightExpandedOverride ?? (ctx.nightRender === 'expanded');
   const range = useMemo(
     () =>
       dates.length > 0
@@ -540,13 +621,18 @@ export function useCalendarDays(dates: LocalDate[], hourPx = 48): CalendarDaysRe
     () => (dates.length > 0 ? buildDayModels(dates, visible, spaces, { ctx, nightExpanded }) : []),
     [dates, visible, spaces, ctx, nightExpanded],
   );
-  return { days, ctx, nightExpanded, query, spaces };
+  const hasCollapsibleSleep = useMemo(
+    () => days[0]?.hasCollapsibleSleep ?? false,
+    [days],
+  );
+  return { days, ctx, nightExpanded, hasCollapsibleSleep, query, spaces };
 }
 
 export interface CalendarDaysResult {
   days: DayModel[];
   ctx: CalendarContext;
   nightExpanded: boolean;
+  hasCollapsibleSleep: boolean;
   query: ReturnType<typeof useCalendarRange>;
   spaces: SpaceDTO[] | undefined;
 }

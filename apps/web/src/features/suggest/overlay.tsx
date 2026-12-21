@@ -3,7 +3,7 @@
 // overlay slot. Registered once by register().
 import type { CSSProperties } from 'react';
 import type { EpochMs, TimeZone } from '@prime/contracts';
-import { wallMinutesFrom } from '@prime/core';
+import { projectIntervalToAxis, wallMinutesFrom } from '@prime/core';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../hooks/useQueries.ts';
 import { useDrag } from '../../state/drag.ts';
@@ -16,8 +16,26 @@ import { useSuggestUi } from './store.ts';
 import { usePlanSession } from './planSession.ts';
 import { bandClass } from './bands.ts';
 
-function wallHour(date: string, t: EpochMs, tz: TimeZone): number {
-  return wallMinutesFrom(date, '00:00', t, tz) / 60;
+function clampMin(min: number): number {
+  return Math.max(0, Math.min(1440, min));
+}
+
+/** Project an instant interval onto the day's segmented axis (visible slices). */
+function projectedSpans(
+  day: DayModel,
+  from: EpochMs,
+  to: EpochMs,
+  tz: TimeZone,
+): Array<{ startH: number; durH: number }> {
+  const a = Math.max(from, day.dayStart);
+  const b = Math.min(to, day.nextStart);
+  if (a >= b) return [];
+  const startMin = clampMin(wallMinutesFrom(day.date, '00:00', a, tz));
+  const endMin = clampMin(wallMinutesFrom(day.date, '00:00', b, tz));
+  return projectIntervalToAxis(day.axis, startMin, endMin).map((slice) => ({
+    startH: slice.topPx / day.axis.hourPx,
+    durH: slice.heightPx / day.axis.hourPx,
+  }));
 }
 
 /** Register the single overlay-layer renderer. Call once at boot. */
@@ -43,60 +61,73 @@ function OverlayContent({ day }: { day: DayModel }) {
 
   return (
     <>
-      {dayBands.map((b, i) => (
-        <span
-          key={`hint-${i}`}
-          className={`band ${bandClass(b.quality)}`}
-          style={
-            {
-              '--start': wallHour(day.date, Math.max(b.from, day.dayStart), tz),
-              '--dur': (Math.min(b.to, day.nextStart) - Math.max(b.from, day.dayStart)) / 3_600_000,
-            } as CSSProperties
-          }
-        >
-          {b.label && <span className="band__label">{b.label}</span>}
-        </span>
-      ))}
-
-      {hover && hover.to > day.dayStart && hover.from < day.nextStart && (
-        <span
-          className="sg-hover-ghost"
-          style={
-            {
-              '--start': wallHour(day.date, Math.max(hover.from, day.dayStart), tz),
-              '--dur': (Math.min(hover.to, day.nextStart) - Math.max(hover.from, day.dayStart)) / 3_600_000,
-            } as CSSProperties
-          }
-          aria-hidden="true"
-        />
+      {dayBands.flatMap((b, i) =>
+        projectedSpans(day, b.from, b.to, tz).map((span, si) => (
+          <span
+            key={`hint-${i}-${si}`}
+            className={`band ${bandClass(b.quality)}`}
+            style={
+              {
+                '--start': span.startH,
+                '--dur': span.durH,
+              } as CSSProperties
+            }
+          >
+            {si === 0 && b.label && <span className="band__label">{b.label}</span>}
+          </span>
+        )),
       )}
 
-      {dayGhosts.map((g) => {
+      {hover &&
+        projectedSpans(day, hover.from, hover.to, tz).map((span, i) => (
+          <span
+            key={`hover-${i}`}
+            className="sg-hover-ghost"
+            style={
+              {
+                '--start': span.startH,
+                '--dur': span.durH,
+              } as CSSProperties
+            }
+            aria-hidden="true"
+          />
+        ))}
+
+      {dayGhosts.flatMap((g) => {
         const row = rows.find((r) => r.taskId === g.taskId);
         const color = row?.color ?? 'graphite';
         const projectColor = row?.projectColor ?? null;
         const title = row?.title ?? '';
-        return (
+        return projectedSpans(day, g.startAt, g.endAt, tz).map((span, si) => (
           <span
-            key={`ghost-${g.taskId}`}
-            className={['blk', 'blk--full', 'blk--project', 'is-ghost', `c-${color}`, projectColor && `p-${projectColor}`]
+            key={`ghost-${g.taskId}-${si}`}
+            className={[
+              'blk',
+              'blk--full',
+              'blk--project',
+              'is-ghost',
+              `c-${color}`,
+              projectColor && `p-${projectColor}`,
+            ]
               .filter(Boolean)
               .join(' ')}
             style={
               {
-                '--start': wallHour(day.date, Math.max(g.startAt, day.dayStart), tz),
-                '--dur': (Math.min(g.endAt, day.nextStart) - Math.max(g.startAt, day.dayStart)) / 3_600_000,
+                '--start': span.startH,
+                '--dur': span.durH,
               } as CSSProperties
             }
             aria-hidden="true"
           >
-            <span className="blk__ghost-label">
-              <Icon name="sparkles" />
-              {t('ghost.suggested')}
-            </span>
+            {si === 0 && (
+              <span className="blk__ghost-label">
+                <Icon name="sparkles" />
+                {t('ghost.suggested')}
+              </span>
+            )}
             <p className="blk__title">{title}</p>
           </span>
-        );
+        ));
       })}
     </>
   );
