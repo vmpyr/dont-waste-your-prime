@@ -15,8 +15,8 @@ import type {
   WeeklyReportData,
 } from '@prime/contracts';
 import { adherence, bestStreak, currentStreak } from '../domain/adherence.ts';
-import { dayStartInstant, logicalDayOf } from '../time/boundaries.ts';
-import { addDays, weekdayOf } from '../time/helpers.ts';
+import { logicalDayOf } from '../time/boundaries.ts';
+import { addDays, startOfLocalDate, weekdayOf } from '../time/helpers.ts';
 
 export const ESTIMATION_BUCKETS: EstimationBucketLabel[] = ['<0.5', '0.5-0.8', '0.8-1.2', '1.2-1.5', '>1.5'];
 
@@ -110,7 +110,7 @@ export function countedSet(input: CountedSetInput, tasks: CountedTaskLike[]): { 
     if (t.startAt != null) return inWindow(t.startAt);
     if (t.routineId != null) {
       if (t.periodEndAt == null) return false;
-      return (t.periodEndAt >= from && t.periodEndAt < to) || (partial && t.periodEndAt > now);
+      return (t.periodEndAt > from && t.periodEndAt <= to) || (partial && t.periodEndAt > now);
     }
     if (t.status !== 'unscheduled' && t.status !== 'skipped') return false;
     if (t.deadlineAt == null) return false;
@@ -302,8 +302,8 @@ function buildHeatmap(done: CountedTaskLike[], input: ComputeWeeklyReportInput):
     // the block from startAt forward. Clipped to the logical day.
     const from = d.finishedAt != null && d.startAt != null ? Math.min(d.startAt, d.finishedAt) : anchor;
     const to = d.finishedAt != null && d.startAt != null ? d.finishedAt : anchor + minutes * 60000;
-    const dayStart = dayStartInstant(lday, input.settings.dayBoundaries, input.tz);
-    const dayEnd = dayStartInstant(addDays(lday, 1), input.settings.dayBoundaries, input.tz);
+    const dayStart = startOfLocalDate(lday, input.tz);
+    const dayEnd = startOfLocalDate(addDays(lday, 1), input.tz);
     const a = Math.max(from, dayStart);
     const b = Math.min(to, dayEnd);
     if (a >= b) continue;

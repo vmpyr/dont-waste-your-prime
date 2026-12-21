@@ -77,11 +77,11 @@ describe('boundaryFor (per-weekday)', () => {
 });
 
 describe('logicalDayOf / isNight', () => {
-  it('maps before-start wall time to the previous logical day', () => {
+  it('returns the calendar date before the day-start boundary', () => {
     const s = d0800;
-    // 03:00 Berlin is before 08:00 day start → previous logical day
+    // 03:00 Berlin is before 08:00 day start, but still the same calendar date
     const t = toInstant('2026-12-16', '03:00', 'Europe/Berlin');
-    expect(logicalDayOf(t, s, 'Europe/Berlin')).toBe('2026-12-15');
+    expect(logicalDayOf(t, s, 'Europe/Berlin')).toBe('2026-12-16');
   });
 
   it('maps within-day to the same logical day', () => {
@@ -95,11 +95,11 @@ describe('logicalDayOf / isNight', () => {
     // 00:30 on 2026-01-15 is inside the day zone of logical day 2026-01-14 (day extends to 01:00)
     const t = toInstant('2026-01-15', '00:30', 'Europe/Berlin');
     expect(isNight(t, s, 'Europe/Berlin')).toBe(false);
-    expect(logicalDayOf(t, s, 'Europe/Berlin')).toBe('2026-01-14');
+    expect(logicalDayOf(t, s, 'Europe/Berlin')).toBe('2026-01-15');
     // 02:00 and 06:00 are night (01:00..07:00)
     expect(isNight(toInstant('2026-01-15', '02:00', 'Europe/Berlin'), s, 'Europe/Berlin')).toBe(true);
     expect(isNight(toInstant('2026-01-15', '06:00', 'Europe/Berlin'), s, 'Europe/Berlin')).toBe(true);
-    expect(logicalDayOf(toInstant('2026-01-15', '02:00', 'Europe/Berlin'), s, 'Europe/Berlin')).toBe('2026-01-14');
+    expect(logicalDayOf(toInstant('2026-01-15', '02:00', 'Europe/Berlin'), s, 'Europe/Berlin')).toBe('2026-01-15');
     // 08:00 is day
     expect(isNight(toInstant('2026-01-15', '08:00', 'Europe/Berlin'), s, 'Europe/Berlin')).toBe(false);
   });
@@ -110,7 +110,7 @@ describe('logicalDayOf / isNight', () => {
     // 00:30 EST on 2026-11-01 is night
     const t = toInstant('2026-11-01', '00:30', 'America/New_York');
     expect(isNight(t, s, 'America/New_York')).toBe(true);
-    expect(logicalDayOf(t, s, 'America/New_York')).toBe('2026-10-31');
+    expect(logicalDayOf(t, s, 'America/New_York')).toBe('2026-11-01');
   });
 });
 
@@ -119,8 +119,8 @@ describe('weekOf', () => {
   it('Monday weekStart: returns Mon..Mon', () => {
     const w = weekOf(toInstant('2026-12-17', '12:00', 'Europe/Berlin'), s, 'Europe/Berlin', 1);
     expect(w.weekStartDate).toBe('2026-12-14');
-    expect(w.from).toBe(toInstant('2026-12-14', '08:00', 'Europe/Berlin'));
-    expect(w.to).toBe(toInstant('2026-12-21', '08:00', 'Europe/Berlin'));
+    expect(w.from).toBe(toInstant('2026-12-14', '00:00', 'Europe/Berlin'));
+    expect(w.to).toBe(toInstant('2026-12-21', '00:00', 'Europe/Berlin'));
   });
 
   it('Sunday weekStart: returns Sun..Sun', () => {

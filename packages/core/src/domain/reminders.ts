@@ -59,7 +59,9 @@ export function fireTimes(item: ReminderItemLike, rule: ReminderRule, _s: Remind
 /** Defer to next day start when a quiet-night rule would fire at night. */
 export function applyQuietNight(t: EpochMs, rule: ReminderRule, s: ReminderSettingsLike, tz: TimeZone): EpochMs {
   if (s.quietNight && !rule.allowAtNight && isNight(t, s.dayBoundaries, tz)) {
-    return dayStartInstant(addDays(logicalDayOf(t, s.dayBoundaries, tz), 1), s.dayBoundaries, tz);
+    const d = toLocal(t, tz).date;
+    const todayWake = dayStartInstant(d, s.dayBoundaries, tz);
+    return t < todayWake ? todayWake : dayStartInstant(addDays(d, 1), s.dayBoundaries, tz);
   }
   return t;
 }

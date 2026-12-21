@@ -1,5 +1,5 @@
 import type { BoundarySettings, DayBoundary, EpochMs, Interval, LocalDate, TimeZone, Weekday } from '@prime/contracts';
-import { addDays, toInstant, weekdayOf } from './helpers.ts';
+import { addDays, startOfLocalDate, toInstant, toLocal, weekdayOf } from './helpers.ts';
 
 /** Boundary for a calendar date (per-weekday or default). */
 export function boundaryFor(date: LocalDate, s: BoundarySettings): DayBoundary {
@@ -27,39 +27,41 @@ export function dayEndInstant(date: LocalDate, s: BoundarySettings, tz: TimeZone
   return dayEndFor(date, s, tz);
 }
 
-/** The logical day D with dayStart(D) <= t < dayStart(D+1). */
-export function logicalDayOf(t: EpochMs, s: BoundarySettings, tz: TimeZone): LocalDate {
-  const date = Temporal.Instant.fromEpochMilliseconds(t).toZonedDateTimeISO(tz).toPlainDate().toString();
-  if (t < dayStartFor(date, s, tz)) return addDays(date, -1);
-  return date;
+/** Calendar-true local date of `t`. */
+export function logicalDayOf(t: EpochMs, _s: BoundarySettings, tz: TimeZone): LocalDate {
+  return toLocal(t, tz).date;
 }
 
-/** t falls in the night zone dayEnd(D) <= t < dayStart(D+1). */
+/** t falls in the night zone dayEnd(prev) <= t < dayStart(d) or dayEnd(d) <= t < dayStart(next). */
 export function isNight(t: EpochMs, s: BoundarySettings, tz: TimeZone): boolean {
-  const d = logicalDayOf(t, s, tz);
-  return t >= dayEndFor(d, s, tz) && t < dayStartFor(addDays(d, 1), s, tz);
+  const d = toLocal(t, tz).date;
+  const prev = addDays(d, -1);
+  return (
+    (t >= dayEndFor(prev, s, tz) && t < dayStartFor(d, s, tz)) ||
+    (t >= dayEndFor(d, s, tz) && t < dayStartFor(addDays(d, 1), s, tz))
+  );
 }
 
-/** Week (from the first logical day whose weekday == weekStart) containing t. */
+/** Calendar week (from the first day whose weekday == weekStart) containing t. */
 export function weekOf(
   t: EpochMs,
-  s: BoundarySettings,
+  _s: BoundarySettings,
   tz: TimeZone,
   weekStart: Weekday,
 ): { weekStartDate: LocalDate; from: EpochMs; to: EpochMs } {
-  const d = logicalDayOf(t, s, tz);
+  const d = toLocal(t, tz).date;
   const delta = (weekdayOf(d) - weekStart + 7) % 7;
   const weekStartDate = addDays(d, -delta);
-  const from = dayStartFor(weekStartDate, s, tz);
-  const to = dayStartFor(addDays(weekStartDate, 7), s, tz);
+  const from = startOfLocalDate(weekStartDate, tz);
+  const to = startOfLocalDate(addDays(weekStartDate, 7), tz);
   return { weekStartDate, from, to };
 }
 
 /** Night intervals within [from, to), clipped. */
 export function nightIntervals(from: EpochMs, to: EpochMs, s: BoundarySettings, tz: TimeZone): Interval[] {
   const out: Interval[] = [];
-  let d = logicalDayOf(from, s, tz);
-  while (dayStartFor(d, s, tz) < to) {
+  let d = addDays(toLocal(from, tz).date, -1);
+  while (startOfLocalDate(d, tz) < to) {
     const a = Math.max(dayEndFor(d, s, tz), from);
     const b = Math.min(dayStartFor(addDays(d, 1), s, tz), to);
     if (a < b) out.push({ from: a, to: b });
@@ -71,8 +73,8 @@ export function nightIntervals(from: EpochMs, to: EpochMs, s: BoundarySettings, 
 /** Day-zone intervals within [from, to), clipped. */
 export function dayZoneIntervals(from: EpochMs, to: EpochMs, s: BoundarySettings, tz: TimeZone): Interval[] {
   const out: Interval[] = [];
-  let d = logicalDayOf(from, s, tz);
-  while (dayStartFor(d, s, tz) < to) {
+  let d = addDays(toLocal(from, tz).date, -1);
+  while (startOfLocalDate(d, tz) < to) {
     const a = Math.max(dayStartFor(d, s, tz), from);
     const b = Math.min(dayEndFor(d, s, tz), to);
     if (a < b) out.push({ from: a, to: b });

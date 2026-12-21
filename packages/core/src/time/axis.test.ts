@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { BoundarySettings } from '@prime/contracts';
-import { axisOrigin, collapsedAxisEnd, wallMinutesFrom } from './axis.ts';
+import {
+  axisMinToY,
+  axisOrigin,
+  axisYToMin,
+  buildCalendarAxis,
+  collapsedAxisEnd,
+  collapsibleSleepSpans,
+  commonNightMinuteSpans,
+  dayNightMinuteSpans,
+  projectIntervalToAxis,
+  wallMinutesFrom,
+} from './axis.ts';
 import { toInstant } from './helpers.ts';
 
 const dayBoundary = (start: string, end: string): BoundarySettings => {
@@ -50,5 +61,122 @@ describe('collapsedAxisEnd', () => {
     const s = dayBoundary('08:00', '00:00');
     // dayEnd = next midnight; from 08:00 origin → 16h
     expect(collapsedAxisEnd(['2026-12-16'], s, 'Europe/Berlin')).toBe(16 * 60);
+  });
+});
+
+describe('dayNightMinuteSpans / commonNightMinuteSpans', () => {
+  it('returns wall-clock night spans for one date', () => {
+    const s = dayBoundary('08:00', '00:00');
+    expect(dayNightMinuteSpans('2026-12-16', s, 'Europe/Berlin')).toEqual([
+      { startMin: 0, endMin: 8 * 60 },
+    ]);
+  });
+
+  it('handles night ending after midnight', () => {
+    const s = dayBoundary('07:00', '01:00');
+    expect(dayNightMinuteSpans('2026-01-14', s, 'Europe/Berlin')).toEqual([
+      { startMin: 60, endMin: 7 * 60 },
+    ]);
+  });
+
+  it('intersects spans across dates', () => {
+    const s = dayBoundary('08:00', '00:00');
+    const dates = ['2026-12-16', '2026-12-17'];
+    expect(commonNightMinuteSpans(dates, s, 'Europe/Berlin')).toEqual([
+      { startMin: 0, endMin: 8 * 60 },
+    ]);
+    expect(commonNightMinuteSpans([], s, 'Europe/Berlin')).toEqual([]);
+  });
+
+  it('uses the narrowest night across dates with per-weekday boundaries', () => {
+    const weekday = { start: '08:00', end: '00:00' };
+    const weekend = { start: '07:00', end: '00:00' };
+    const s: BoundarySettings = {
+      perWeekday: true,
+      default: weekday,
+      days: { 1: weekday, 2: weekday, 3: weekday, 4: weekday, 5: weekday, 6: weekend, 7: weekend },
+    };
+    expect(commonNightMinuteSpans(['2026-12-16', '2026-12-19'], s, 'Europe/Berlin')).toEqual([
+      { startMin: 0, endMin: 7 * 60 },
+    ]);
+  });
+});
+
+describe('collapsibleSleepSpans', () => {
+  it('snaps inward to whole hours and drops short spans', () => {
+    const s = dayBoundary('07:30', '00:00');
+    expect(collapsibleSleepSpans(['2026-12-16'], s, 'Europe/Berlin')).toEqual([
+      { startMin: 0, endMin: 7 * 60 },
+    ]);
+    const narrow = dayBoundary('00:30', '00:00');
+    expect(collapsibleSleepSpans(['2026-12-16'], narrow, 'Europe/Berlin')).toEqual([]);
+  });
+});
+
+describe('buildCalendarAxis', () => {
+  const s = dayBoundary('08:00', '00:00');
+
+  it('expanded builds a single full-day segment', () => {
+    const axis = buildCalendarAxis(['2026-12-16'], s, 'Europe/Berlin', {
+      expanded: true,
+      hourPx: 40,
+      stripPx: 28,
+    });
+    expect(axis.collapsed).toBe(false);
+    expect(axis.totalHeightPx).toBe(24 * 40);
+    expect(axis.segments).toEqual([
+      { kind: 'hours', startMin: 0, endMin: 1440, topPx: 0, heightPx: 24 * 40 },
+    ]);
+  });
+
+  it('collapses common night spans', () => {
+    const axis = buildCalendarAxis(['2026-12-16'], s, 'Europe/Berlin', {
+      expanded: false,
+      hourPx: 40,
+      stripPx: 28,
+    });
+    expect(axis.collapsed).toBe(true);
+    expect(axis.segments).toEqual([
+      { kind: 'sleep', startMin: 0, endMin: 480, topPx: 0, heightPx: 28 },
+      { kind: 'hours', startMin: 480, endMin: 1440, topPx: 28, heightPx: 640 },
+    ]);
+    expect(axis.totalHeightPx).toBe(668);
+  });
+
+  it('stays uncollapsed when there is no collapsible sleep span', () => {
+    const axis = buildCalendarAxis([], s, 'Europe/Berlin', { expanded: false, hourPx: 40 });
+    expect(axis.collapsed).toBe(false);
+    expect(axis.segments).toHaveLength(1);
+  });
+
+  it('maps minutes to y and back', () => {
+    const axis = buildCalendarAxis(['2026-12-16'], s, 'Europe/Berlin', {
+      expanded: false,
+      hourPx: 40,
+      stripPx: 28,
+    });
+    expect(axisMinToY(axis, 0)).toBe(0);
+    expect(axisMinToY(axis, 480)).toBe(28);
+    expect(axisMinToY(axis, 780)).toBe(228);
+    expect(axisMinToY(axis, 1440)).toBe(668);
+    expect(axisMinToY(axis, 2000)).toBe(668);
+    expect(axisYToMin(axis, 0)).toBe(0);
+    expect(axisYToMin(axis, 10)).toBe(0);
+    expect(axisYToMin(axis, 20)).toBe(480);
+    expect(axisYToMin(axis, 28)).toBe(480);
+    expect(axisYToMin(axis, 128)).toBe(630);
+    expect(axisYToMin(axis, 668)).toBe(1440);
+  });
+
+  it('projects intervals onto hour segments only', () => {
+    const axis = buildCalendarAxis(['2026-12-16'], s, 'Europe/Berlin', {
+      expanded: false,
+      hourPx: 40,
+      stripPx: 28,
+    });
+    expect(projectIntervalToAxis(axis, 300, 600)).toEqual([
+      { startMin: 480, endMin: 600, topPx: 28, heightPx: 80 },
+    ]);
+    expect(projectIntervalToAxis(axis, 60, 300)).toEqual([]);
   });
 });

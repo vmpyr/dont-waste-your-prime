@@ -378,10 +378,10 @@ describe('computeWeeklyReport template aggregates for every field type', () => {
   });
 });
 
-describe('computeWeeklyReport heatmap logical-day hours', () => {
-  it('places an item at 00:30 into wall-clock hour 0 of the previous logical day', () => {
+describe('computeWeeklyReport heatmap calendar-day hours', () => {
+  it('places an item at 00:30 into wall-clock hour 0 of its calendar day', () => {
     const input = baseInput();
-    // Tuesday 00:30 belongs to Monday's logical day (day start 08:00).
+    // Tuesday 00:30 belongs to Tuesday's calendar day.
     input.tasks = [
       task({
         id: uuid(),
@@ -395,7 +395,7 @@ describe('computeWeeklyReport heatmap logical-day hours', () => {
       }),
     ];
     const heatmap = computeWeeklyReport(input).heatmap;
-    expect(heatmap[0 * 24 + 0]).toBe(30);
+    expect(heatmap[1 * 24 + 0]).toBe(30);
   });
 });
 
