@@ -54,6 +54,7 @@ describe('POST /notify/action', () => {
       startAt: toInstant('2026-12-20', '10:00', 'UTC'),
     });
     const ctx = makeServiceCtx(t.deps, userId);
+    t.clock.set(toInstant('2026-12-20', '09:00', 'UTC'));
     await recomputeFor(ctx, { kind: 'task', id: task.id });
     const instances = await ctx.repos.reminderInstances.listForItem('task', task.id);
     const first = instances[0] as NonNullable<(typeof instances)[0]>;

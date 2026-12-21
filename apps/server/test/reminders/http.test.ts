@@ -251,6 +251,7 @@ describe('notifications list/read/snooze', () => {
       ...DEFAULT_SETTINGS,
       defaultReminders: [rule({ id: 'r-http' })],
     });
+    t.clock.set(toInstant('2026-12-20', '09:00', 'UTC'));
     const task = await createTask(t, s.adminId, (await createSpace(t, s.adminId)).id, {
       startAt: toInstant('2026-12-20', '10:00', 'UTC'),
     });

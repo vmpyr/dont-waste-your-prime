@@ -1,5 +1,5 @@
 import type { BlockInstanceDTO, CalendarResponse, LocalDate, UpcomingDayDTO, UpcomingResponse, Weekday } from '@prime/contracts';
-import { addDays, dayStartInstant, expandBlocks, logicalDayOf, toLocal } from '@prime/core';
+import { addDays, expandBlocks, logicalDayOf, startOfLocalDate, toLocal } from '@prime/core';
 import type { TimeEntryDomain } from '../../repos/activity.ts';
 import type { EventOverrideDomain } from '../../repos/events.ts';
 import type { TaskDomain } from '../../repos/tasks.ts';
@@ -13,9 +13,8 @@ import { timeEntryToDto } from '../tasks/tasksService.ts';
 export async function getCalendar(ctx: ServiceCtx, from: LocalDate, to: LocalDate): Promise<CalendarResponse> {
   const settings = await ctx.repos.settings.get();
   const tz = settings.timezone;
-  const boundaries = settings.dayBoundaries;
-  const fromT = dayStartInstant(from, boundaries, tz);
-  const toT = dayStartInstant(addDays(to, 1), boundaries, tz);
+  const fromT = startOfLocalDate(from, tz);
+  const toT = startOfLocalDate(addDays(to, 1), tz);
 
   await ensureMaterializedThrough(ctx, to);
 
@@ -78,8 +77,8 @@ export async function getUpcoming(ctx: ServiceCtx, days: number): Promise<Upcomi
   const today = logicalDayOf(now, boundaries, tz);
   const dates: LocalDate[] = [];
   for (let i = 0; i < days; i++) dates.push(addDays(today, i));
-  const fromT = dayStartInstant(today, boundaries, tz);
-  const toT = dayStartInstant(addDays(today, days), boundaries, tz);
+  const fromT = startOfLocalDate(today, tz);
+  const toT = startOfLocalDate(addDays(today, days), tz);
   const lastDate = dates[dates.length - 1] ?? today;
 
   const [tasks, reminders, events] = await Promise.all([

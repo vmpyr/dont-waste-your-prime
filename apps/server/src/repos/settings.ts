@@ -1,6 +1,15 @@
 import { UserSettingsSchema, type UserSettings } from '@prime/contracts';
 import type { UserSettingsTable } from '../db/schema.ts';
-import { nowMs, parseJson, serializeJson, type ScopedCtx } from './mappers.ts';
+import { nowMs, serializeJson, type ScopedCtx } from './mappers.ts';
+
+function parseSettings(raw: string): UserSettings {
+  const data: unknown = JSON.parse(raw);
+  if (data != null && typeof data === 'object' && !Array.isArray(data)) {
+    const obj = data as Record<string, unknown>;
+    if (obj.nightRender === 'hidden') obj.nightRender = 'collapsed';
+  }
+  return UserSettingsSchema.parse(data);
+}
 
 export interface SettingsRowMeta {
   settings: UserSettings;
@@ -25,7 +34,7 @@ export function settingsRepo(ctx: ScopedCtx): SettingsRepo {
         .selectAll()
         .where('user_id', '=', userId)
         .executeTakeFirst();
-      return row ? parseJson(row.data, UserSettingsSchema) : UserSettingsSchema.parse({});
+      return row ? parseSettings(row.data) : UserSettingsSchema.parse({});
     },
     async getWithMeta() {
       const row = await db
@@ -34,7 +43,7 @@ export function settingsRepo(ctx: ScopedCtx): SettingsRepo {
         .where('user_id', '=', userId)
         .executeTakeFirst();
       return row
-        ? { settings: parseJson(row.data, UserSettingsSchema), version: row.version }
+        ? { settings: parseSettings(row.data), version: row.version }
         : null;
     },
     async update(settings: UserSettings): Promise<UserSettings> {

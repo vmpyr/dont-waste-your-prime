@@ -115,6 +115,21 @@ describe('settings', () => {
     expect(after?.startAt).toBe(Date.parse(`${today}T09:00:00+01:00`));
   });
 
+  it('normalizes legacy nightRender hidden to collapsed on read', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const { settingsRepo } = await import('../../src/repos/settings.ts');
+    const repo = settingsRepo({ db: t.deps.db, userId: s.adminId });
+    await repo.update(await repo.get());
+    await t.deps.db
+      .updateTable('user_settings')
+      .set({ data: JSON.stringify({ ...(await repo.get()), nightRender: 'hidden' }) })
+      .where('user_id', '=', s.adminId)
+      .execute();
+    expect((await repo.get()).nightRender).toBe('collapsed');
+    expect((await repo.getWithMeta())?.settings.nightRender).toBe('collapsed');
+  });
+
   it('rotates the ICS-all token', async () => {
     await fresh();
     const s = await setupInstance(app);

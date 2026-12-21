@@ -6,7 +6,7 @@ import {
   type SpaceTarget,
   type TargetDTO,
 } from '@prime/contracts';
-import { addDays, dayStartInstant, targets, weekdayOf } from '@prime/core';
+import { addDays, startOfLocalDate, targets, weekdayOf } from '@prime/core';
 import { repos } from '../../repos/index.ts';
 import type { ProjectDomain, ProjectInsert, ProjectPatch, SpaceDomain, SpaceInsert, SpacePatch } from '../../repos/spaces.ts';
 import type { ServiceCtx } from '../context.ts';
@@ -173,12 +173,11 @@ export async function rotateSpaceIcsToken(
 export async function getTargets(ctx: ServiceCtx, week: string): Promise<TargetDTO> {
   const settings = await ctx.repos.settings.get();
   const tz = settings.timezone;
-  const boundaries = settings.dayBoundaries;
   const weekStart = settings.resolvedLocale.weekStart;
   const delta = (weekdayOf(week) - weekStart + 7) % 7;
   const ws = addDays(week, -delta);
-  const from = dayStartInstant(ws, boundaries, tz);
-  const to = dayStartInstant(addDays(ws, 7), boundaries, tz);
+  const from = startOfLocalDate(ws, tz);
+  const to = startOfLocalDate(addDays(ws, 7), tz);
 
   const [spaces, tasks] = await Promise.all([ctx.repos.spaces.list(), ctx.repos.tasks.list()]);
   const out: SpaceTarget[] = [];

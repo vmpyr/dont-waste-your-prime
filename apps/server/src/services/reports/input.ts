@@ -12,7 +12,7 @@ import type {
   ReportProjectInput,
   ReportSpaceInput,
 } from '@prime/core/reports';
-import { addDays, dayEndInstant, dayStartInstant } from '@prime/core';
+import { addDays, startOfLocalDate } from '@prime/core';
 import type { RoutineDomain } from '../../repos/routines.ts';
 import { reportQueries } from '../../repos/reportQueries.ts';
 import type { ServiceCtx } from '../context.ts';
@@ -31,8 +31,8 @@ export function weekBounds(
 ): WeekBounds {
   return {
     weekStart,
-    from: dayStartInstant(weekStart, boundaries, tz),
-    to: dayStartInstant(addDays(weekStart, 7), boundaries, tz),
+    from: startOfLocalDate(weekStart, tz),
+    to: startOfLocalDate(addDays(weekStart, 7), tz),
   };
 }
 
@@ -162,7 +162,7 @@ export async function loadReportInput(
           ...t,
           status,
           reflectionReason,
-          periodEndAt: dayEndInstant(endDate, boundaries, tz),
+          periodEndAt: startOfLocalDate(addDays(endDate, 1), tz),
         }),
       );
       continue;
