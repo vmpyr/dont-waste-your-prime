@@ -13,7 +13,7 @@ export const THEMES = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 export const ThemeSchema = z.enum(THEMES);
 
-export const NIGHT_RENDERS = ['collapsed', 'hidden'] as const;
+export const NIGHT_RENDERS = ['collapsed', 'expanded'] as const;
 export type NightRender = (typeof NIGHT_RENDERS)[number];
 export const NightRenderSchema = z.enum(NIGHT_RENDERS);
 

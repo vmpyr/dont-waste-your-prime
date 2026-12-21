@@ -58,6 +58,12 @@ describe('UserSettings defaults', () => {
     expect(DEFAULT_SETTINGS).toEqual(settings);
   });
 
+  it('accepts collapsed and expanded nightRender, rejects hidden', () => {
+    expect(UserSettingsSchema.parse({ nightRender: 'collapsed' }).nightRender).toBe('collapsed');
+    expect(UserSettingsSchema.parse({ nightRender: 'expanded' }).nightRender).toBe('expanded');
+    expect(UserSettingsSchema.safeParse({ nightRender: 'hidden' }).success).toBe(false);
+  });
+
   it('patch schema leaves absent keys absent', () => {
     const patch = UserSettingsPatchSchema.parse({});
     expect(patch).toEqual({});
