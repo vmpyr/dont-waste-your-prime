@@ -191,6 +191,23 @@ describe('profile', () => {
     });
     expect(res.status).toBe(422);
   });
+
+  it('PATCH /auth/me accepts a custom hex avatar color', async () => {
+    await fresh();
+    const s = await setupInstance(app);
+    const res = await app.request('/api/v1/auth/me', {
+      method: 'PATCH',
+      headers: {
+        ...cookieHeaders(s.cookie),
+        'Content-Type': 'application/json',
+        'X-Prime-Client': 'web',
+      },
+      body: JSON.stringify({ avatarColor: '#FF5500' }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { user: { avatarColor: string } };
+    expect(body.user.avatarColor).toBe('#FF5500');
+  });
 });
 
 describe('change password', () => {
