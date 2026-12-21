@@ -103,7 +103,7 @@ export const WeekdaySchema: z.ZodType<Weekday> = z.union([
   z.literal(7),
 ]);
 
-// Space palette.
+// Space palette: 12 presets plus custom #RRGGBB hex colors.
 export const PALETTE_COLORS = [
   'red',
   'orange',
@@ -118,8 +118,17 @@ export const PALETTE_COLORS = [
   'pink',
   'graphite',
 ] as const;
-export type PaletteColor = (typeof PALETTE_COLORS)[number];
-export const PaletteColorSchema = z.enum(PALETTE_COLORS);
+export type PresetPaletteColor = (typeof PALETTE_COLORS)[number];
+export const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+export type HexColor = `#${string}`;
+export const HexColorSchema = z
+  .string()
+  .regex(HEX_COLOR_RE, 'Hex color #RRGGBB') as z.ZodType<HexColor>;
+export type PaletteColor = PresetPaletteColor | HexColor;
+export const PaletteColorSchema: z.ZodType<PaletteColor> = z.union([
+  z.enum(PALETTE_COLORS),
+  HexColorSchema,
+]);
 
 export type IconName = string;
 export const IconNameSchema = z.string().min(1).max(100);

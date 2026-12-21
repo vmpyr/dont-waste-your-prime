@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newId } from './primitives.ts';
+import { newId, PALETTE_COLORS, PaletteColorSchema } from './primitives.ts';
 import { TaskDTOSchema } from './dto/task.ts';
 import { EventDTOSchema, EventInstanceDTOSchema } from './dto/event.ts';
 import { RoutineDTOSchema } from './dto/routine.ts';
@@ -202,5 +202,25 @@ describe('DTO round-trips', () => {
       weeklyReports: [],
     };
     expect(ExportDataSchema.parse(data)).toEqual(data);
+  });
+});
+
+describe('PaletteColorSchema', () => {
+  it('accepts every preset color name', () => {
+    for (const color of PALETTE_COLORS) {
+      expect(PaletteColorSchema.parse(color)).toBe(color);
+    }
+  });
+
+  it('accepts valid #RRGGBB hex strings in upper and lower case', () => {
+    for (const hex of ['#FF5500', '#ff5500', '#00aaff', '#000000', '#FFFFFF', '#12Ab34']) {
+      expect(PaletteColorSchema.parse(hex)).toBe(hex);
+    }
+  });
+
+  it('rejects invalid colors', () => {
+    for (const bad of ['chartreuse', '#fff', '#GGGGGG', '123456', '#12345', '#1234567', '']) {
+      expect(PaletteColorSchema.safeParse(bad).success).toBe(false);
+    }
   });
 });
