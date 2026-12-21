@@ -47,7 +47,7 @@
 .dr-rule__body { flex: 1; min-width: 0; }
 .dr-rule__main { display: block; font-size: var(--fs-13); font-weight: 500; color: var(--text); }
 .dr-rule__sub { display: block; font-size: var(--fs-11); color: var(--text-3); margin-top: 1px; }
-.dr-night { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-13); color: var(--text-2); }
+.dr-night { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text-2); }
 
 /* ---- completion card (done state) ---- */
 .dr-comp { margin-top: var(--sp-4); padding: var(--sp-3); }
@@ -113,6 +113,10 @@
 .dr-num button:hover { background: var(--surface-2); color: var(--text); }
 .dr-num .i { width: 12px; height: 12px; }
 .dr-num input { width: 36px; border: 0; text-align: center; font-variant-numeric: tabular-nums; background: transparent; color: var(--text); }
+.dr-num.is-disabled { opacity: 0.45; pointer-events: none; cursor: not-allowed; }
+.dr-num button:disabled,
+.dr-num input:disabled { cursor: not-allowed; }
+.dr-num.is-disabled button:hover { background: none; color: var(--text-2); }
 
 /* ---- weekday chips ---- */
 .dr-wdchips { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -229,6 +233,8 @@
 .dr-icon.is-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
 .dr-icon .i { width: 18px; height: 18px; }
 .dr-target { display: flex; align-items: center; gap: 8px; }
+.dr-target-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dr-target.is-disabled { opacity: 0.45; pointer-events: none; user-select: none; }
 .dr-projects { display: flex; flex-direction: column; gap: 6px; }
 .dr-project { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-13); }
 .dr-project .btn { margin-left: auto; }
@@ -246,12 +252,48 @@
 .dr-scope__label { font-size: var(--fs-13); font-weight: 500; color: var(--text); display: block; }
 .dr-scope__sub { font-size: var(--fs-12); color: var(--text-2); margin-top: 1px; line-height: 16px; }
 
+/* ---- selectable chip row (completion reflection, skip reasons, forms) ---- */
+.chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip.chip--select {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.chip.chip--select:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.chip.chip--select.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* ---- misc ---- */
 .dr-typeicon { width: 16px; height: 16px; color: var(--text-3); flex: none; }
 .dr-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dr-muted { color: var(--text-3); }
 .dr-status-pill { margin-left: auto; white-space: nowrap; }
-.dr-rule-body { width: 100%; }
+.dr-rule-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
 .dr-rule-value { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .dr-offline-note { display: flex; align-items: center; gap: 6px; color: var(--warning); font-size: var(--fs-12); }
 .dr-schedule-edit { display: flex; flex-direction: column; gap: 6px; width: 100%; }

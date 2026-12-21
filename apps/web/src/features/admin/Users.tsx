@@ -20,6 +20,7 @@ import {
   type UserStatus,
 } from '@prime/contracts';
 import { api } from '../../api/client.ts';
+import { colorProps } from '../../lib/color.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 import { useInstance, useMe } from '../../hooks/useQueries.ts';
 import { useOnline } from '../../hooks/useOnline.ts';
@@ -165,6 +166,7 @@ export function UsersPage() {
             <tbody>
               {(users ?? []).map((u) => {
                 const la = u.lastActiveAt ? lastActive(u.lastActiveAt, now) : 'date';
+                const avatarProps = colorProps(u.avatarColor);
                 return (
                   <tr
                     key={u.id}
@@ -174,8 +176,8 @@ export function UsersPage() {
                     <td>
                       <span className="st-user">
                         <span
-                          className={['avatar avatar--sm', `c-${u.avatarColor ?? 'indigo'}`].filter(Boolean).join(' ')}
-                          style={{ '--avatar-bg': 'var(--c)' } as CSSProperties}
+                          className={['avatar', 'avatar--sm', avatarProps.className].filter(Boolean).join(' ')}
+                          style={{ '--avatar-bg': 'var(--c)', ...avatarProps.style } as CSSProperties}
                         >
                           {initials(u.name)}
                         </span>

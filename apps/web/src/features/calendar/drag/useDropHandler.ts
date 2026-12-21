@@ -14,6 +14,7 @@ import { calendarMoveEventAction } from '../actions.ts';
 import { useToasts } from '../../../state/toasts.ts';
 import { undoLast, useUndo } from '../../../state/undo.ts';
 import type { DragItemInfo, DropResult } from './controller.ts';
+import { isDraggableItem } from './locked.ts';
 import { occurrenceDateOf } from './occurrence.ts';
 
 /**
@@ -54,6 +55,8 @@ export function useDropHandler(tz: TimeZone, hour12: boolean) {
 
   return useCallback(
     (item: DragItemInfo, drop: DropResult) => {
+      // Defensive: closed tasks can never be moved/resized (no optimistic toast).
+      if (!isDraggableItem(item)) return;
       const { from, to, night } = drop;
       const weekdayKey = `weekday.${Temporal.Instant.fromEpochMilliseconds(from).toZonedDateTimeISO(tz).dayOfWeek}`;
       const day = t(weekdayKey);

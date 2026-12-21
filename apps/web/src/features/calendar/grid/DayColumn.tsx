@@ -16,6 +16,7 @@ import { dragController } from '../drag/controller.ts';
 import { useDropHandler } from '../drag/useDropHandler.ts';
 import { useDragLabelFormatter } from '../drag/label.ts';
 import { toDragItem } from '../drag/item.ts';
+import { isDraggableItem } from '../drag/locked.ts';
 import { CalendarBlock, type BlockCallbacks } from '../block/CalendarBlock.tsx';
 import { ActualBar } from '../block/ActualBar.tsx';
 import { StackChip } from '../block/StackChip.tsx';
@@ -61,7 +62,7 @@ export function DayColumn({
     );
 
   let selectionRect: ReactNode = null;
-  if (gridSel && gridSel.date === day.date) {
+  if (gridSel && gridSel.date === day.date && gridSel.toMin > gridSel.fromMin) {
     const top = axisMinToY(day.axis, gridSel.fromMin);
     const bottom = axisMinToY(day.axis, gridSel.toMin);
     selectionRect = (
@@ -78,7 +79,7 @@ export function DayColumn({
           {t('create.selection', {
             from: minutesToTime(gridSel.fromMin),
             to: minutesToTime(gridSel.toMin),
-            duration: formatDuration(Math.round((gridSel.toMin - gridSel.fromMin) / 15) * 15),
+            duration: formatDuration(gridSel.toMin - gridSel.fromMin),
           })}
         </span>
       </span>
@@ -240,8 +241,10 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragOrigin, onOpenItem
         occurrenceKey: block.item.occurrenceKey,
         recurring: block.item.recurring,
         routineId: block.item.routineId,
+        status: block.item.status,
       }),
     onDragStart: (e) => {
+      if (!isDraggableItem(item)) return;
       dragController.begin(e.nativeEvent, e.currentTarget as HTMLElement, {
         kind: 'move',
         item,
@@ -251,6 +254,7 @@ function BlockSlot({ block, ctx, selected, elapsedByTask, dragOrigin, onOpenItem
       });
     },
     onResizeStart: (e) => {
+      if (!isDraggableItem(item)) return;
       dragController.begin(e.nativeEvent, e.currentTarget as HTMLElement, {
         kind: 'resize',
         item,

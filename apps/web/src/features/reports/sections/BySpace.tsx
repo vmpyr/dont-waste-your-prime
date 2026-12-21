@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { ReportSpace } from '@prime/contracts';
 import { formatDuration } from '@prime/core/format';
 import { useBreakpoint } from '../../../hooks/useBreakpoint.ts';
+import { blockColorProps, colorProps } from '../../../lib/color.ts';
 import { pct } from '../format.ts';
 
 const clamp = (x: number): number => Math.min(1, Math.max(0, x));
@@ -55,35 +56,53 @@ export function BySpace({ spaces }: { spaces: ReportSpace[] }) {
           <span className="rp-card__sub">{t('bySpace.sub')}</span>
         </div>
         <div className="rp-card__pad rp-mbs">
-          {spaces.map((space) => (
-            <div key={space.spaceId}>
-              <div className={`rp-mbs__row c-${space.color}`}>
-                <div className="rp-mbs__top">
-                  <span className="dot" />
-                  <span className="rp-mbs__name">{space.name}</span>
-                  <span className="rp-mbs__pct">{pct(space.completion)}</span>
-                </div>
-                <span className="rp-mbs__meta">
-                  {formatDuration(space.planned)} {t('bySpace.planned')} · {formatDuration(space.actual)}{' '}
-                  {t('bySpace.actual')}
-                </span>
-                <div className="rp-mbs__bar">
-                  <span className="rp-mbs__fill" style={{ width: `${barPct(space.planned, space.actual, space.target).done * 100}%` }} />
-                </div>
-              </div>
-              {space.projects.map((proj) => (
-                <div key={proj.projectId} className={`rp-mbs__row rp-mbs__row--project c-${space.color} p-${proj.color}`}>
+          {spaces.map((space) => {
+            const spaceColor = colorProps(space.color);
+            return (
+              <div key={space.spaceId}>
+                <div
+                  className={['rp-mbs__row', spaceColor.className].filter(Boolean).join(' ')}
+                  style={spaceColor.style}
+                >
                   <div className="rp-mbs__top">
-                    <span className="rp-bs__pbar" />
-                    <span className="rp-mbs__name">{proj.name}</span>
+                    <span className="dot" />
+                    <span className="rp-mbs__name">{space.name}</span>
+                    <span className="rp-mbs__pct">{pct(space.completion)}</span>
                   </div>
                   <span className="rp-mbs__meta">
-                    {formatDuration(proj.planned)} → {formatDuration(proj.actual)}
+                    {formatDuration(space.planned)} {t('bySpace.planned')} · {formatDuration(space.actual)}{' '}
+                    {t('bySpace.actual')}
                   </span>
+                  <div className="rp-mbs__bar">
+                    <span
+                      className="rp-mbs__fill"
+                      style={{ width: `${barPct(space.planned, space.actual, space.target).done * 100}%` }}
+                    />
+                  </div>
                 </div>
-              ))}
-            </div>
-          ))}
+                {space.projects.map((proj) => {
+                  const projectColor = blockColorProps(space.color, proj.color);
+                  return (
+                    <div
+                      key={proj.projectId}
+                      className={['rp-mbs__row', 'rp-mbs__row--project', projectColor.className]
+                        .filter(Boolean)
+                        .join(' ')}
+                      style={projectColor.style}
+                    >
+                      <div className="rp-mbs__top">
+                        <span className="rp-bs__pbar" />
+                        <span className="rp-mbs__name">{proj.name}</span>
+                      </div>
+                      <span className="rp-mbs__meta">
+                        {formatDuration(proj.planned)} → {formatDuration(proj.actual)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -105,40 +124,57 @@ export function BySpace({ spaces }: { spaces: ReportSpace[] }) {
           <span>{t('bySpace.completion')}</span>
           <span style={{ textAlign: 'right' }}>{t('bySpace.pct')}</span>
         </div>
-        {spaces.map((space) => (
-          <div key={space.spaceId}>
-            <div className={`rp-bs__row c-${space.color}`}>
-              <SpaceName name={space.name} />
-              <span className="rp-bs__num">
-                <b>{formatDuration(space.planned)}</b>
-              </span>
-              <span className="rp-bs__num">{formatDuration(space.actual)}</span>
-              <span className="rp-bs__target">{space.target != null ? formatDuration(space.target) : '—'}</span>
-              <div className="rp-bs__bar" style={barStyle(space.planned, space.actual, space.target)}>
-                <span className="rp-bs__bar-planned" />
-                <span className="rp-bs__bar-done" />
-                <span className="rp-bs__bar-tick" />
-              </div>
-              <span className="rp-bs__pct">{pct(space.completion)}</span>
-            </div>
-            {space.projects.map((proj) => (
-              <div key={proj.projectId} className={`rp-bs__row rp-bs__row--project c-${space.color} p-${proj.color}`}>
-                <SpaceName name={proj.name} project />
+        {spaces.map((space) => {
+          const spaceColor = colorProps(space.color);
+          return (
+            <div key={space.spaceId}>
+              <div
+                className={['rp-bs__row', spaceColor.className].filter(Boolean).join(' ')}
+                style={spaceColor.style}
+              >
+                <SpaceName name={space.name} />
                 <span className="rp-bs__num">
-                  <b>{formatDuration(proj.planned)}</b>
+                  <b>{formatDuration(space.planned)}</b>
                 </span>
-                <span className="rp-bs__num">{formatDuration(proj.actual)}</span>
-                <span className="rp-bs__target">—</span>
-                <div className="rp-bs__bar" style={barStyle(proj.planned, proj.actual, proj.target)}>
+                <span className="rp-bs__num">{formatDuration(space.actual)}</span>
+                <span className="rp-bs__target">{space.target != null ? formatDuration(space.target) : '—'}</span>
+                <div className="rp-bs__bar" style={barStyle(space.planned, space.actual, space.target)}>
                   <span className="rp-bs__bar-planned" />
                   <span className="rp-bs__bar-done" />
                   <span className="rp-bs__bar-tick" />
                 </div>
-                <span className="rp-bs__pct" style={{ color: 'var(--text-3)' }}>—</span>
+                <span className="rp-bs__pct">{pct(space.completion)}</span>
               </div>
-            ))}
-          </div>
-        ))}
+              {space.projects.map((proj) => {
+                const projectColor = blockColorProps(space.color, proj.color);
+                return (
+                  <div
+                    key={proj.projectId}
+                    className={['rp-bs__row', 'rp-bs__row--project', projectColor.className]
+                      .filter(Boolean)
+                      .join(' ')}
+                    style={projectColor.style}
+                  >
+                    <SpaceName name={proj.name} project />
+                    <span className="rp-bs__num">
+                      <b>{formatDuration(proj.planned)}</b>
+                    </span>
+                    <span className="rp-bs__num">{formatDuration(proj.actual)}</span>
+                    <span className="rp-bs__target">—</span>
+                    <div className="rp-bs__bar" style={barStyle(proj.planned, proj.actual, proj.target)}>
+                      <span className="rp-bs__bar-planned" />
+                      <span className="rp-bs__bar-done" />
+                      <span className="rp-bs__bar-tick" />
+                    </div>
+                    <span className="rp-bs__pct" style={{ color: 'var(--text-3)' }}>
+                      —
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

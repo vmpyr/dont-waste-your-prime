@@ -10,6 +10,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
 import { useMe, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { useResolvedLocale } from '../../hooks/useResolvedLocale.ts';
+import { colorProps } from '../../lib/color.ts';
 import { useUi } from '../../state/ui.ts';
 import { Button, Segmented, Sheet } from '../../ui/index.ts';
 import { runAction } from '../completion/runAction.ts';
@@ -95,7 +96,7 @@ export function MobileQuickAdd() {
     const space = (spaces ?? []).find((sp) => slugify(sp.name).startsWith(raw ?? ''));
     if (!space) return undefined;
     if (proj && !space.projects.some((p) => slugify(p.name).startsWith(proj ?? ''))) return undefined;
-    return `c-${space.color}`;
+    return colorProps(space.color);
   };
 
   const submit = (openEditor: boolean) => {

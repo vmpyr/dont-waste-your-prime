@@ -2,6 +2,7 @@
 // Suggest) · Move to… · (Duplicate) · Delete, with kbd hints from the registry.
 // Task-only actions are filtered out for event blocks.
 import { create } from 'zustand';
+import type { TaskStatus } from '@prime/contracts';
 import { getCommand } from '../../app/commands.ts';
 import type { MenuItem } from '../../ui/index.ts';
 
@@ -9,6 +10,7 @@ export interface MenuItemInfo {
   type: 'task' | 'event';
   id: string;
   title: string;
+  status?: TaskStatus;
   startAt?: number;
   endAt?: number;
   eventId?: string;
@@ -49,24 +51,27 @@ export function blockMenuItems(
   t: (key: string) => string,
 ): MenuItem[] {
   const isTask = target.type === 'task';
+  const locked = isTask && (target.status === 'done' || target.status === 'skipped');
   const items: MenuItem[] = [
     { id: 'open', icon: 'external-link', label: t('context.open'), onSelect: actions.open },
   ];
-  if (isTask) {
+  if (isTask && !locked) {
     items.push(
       { id: 'complete', icon: 'check', label: t('context.complete'), onSelect: actions.complete },
       { id: 'skip', icon: 'skip-forward', label: t('context.skip'), onSelect: actions.skip },
       { id: 'timer', icon: 'timer', label: t('context.startTimer'), onSelect: actions.startTimer },
     );
   }
-  items.push({ id: 'suggest', icon: 'sparkles', label: t('context.suggest'), onSelect: actions.suggest });
-  items.push({
-    id: 'moveTo',
-    icon: 'edit',
-    label: t('context.moveTo'),
-    shortcut: getCommand('calendar.moveTo')?.shortcut,
-    onSelect: actions.moveTo,
-  });
+  if (!locked) {
+    items.push({ id: 'suggest', icon: 'sparkles', label: t('context.suggest'), onSelect: actions.suggest });
+    items.push({
+      id: 'moveTo',
+      icon: 'edit',
+      label: t('context.moveTo'),
+      shortcut: getCommand('calendar.moveTo')?.shortcut,
+      onSelect: actions.moveTo,
+    });
+  }
   if (isTask) {
     items.push({ id: 'duplicate', icon: 'copy', label: t('context.duplicate'), onSelect: actions.duplicate });
   }

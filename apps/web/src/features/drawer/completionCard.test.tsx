@@ -30,13 +30,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-type ActionApi = {
-  getActionCalls: () => Array<{ name: string; input: unknown }>;
-  clearActionCalls: () => void;
-};
-async function actionApi(): Promise<ActionApi> {
-  return (await import('../../api/actions.ts')) as unknown as ActionApi;
-}
+const reopenMock = vi.hoisted(() => vi.fn());
+vi.mock('../completion/reopen.ts', () => ({
+  reopenTaskWithUndo: reopenMock,
+}));
 
 const baseTask = (p: Partial<TaskDTO> & Pick<TaskDTO, 'id'>): TaskDTO =>
   ({
@@ -142,14 +139,8 @@ describe('reflection chip set (editable any time)', () => {
 afterEach(cleanup);
 
 describe('completion card undo/reopen button', () => {
-  async function api(): Promise<ActionApi> {
-    const a = await actionApi();
-    a.clearActionCalls();
-    return a;
-  }
-
   it('renders the undo button when actual equals planned (deviation === 0)', async () => {
-    const a = await api();
+    reopenMock.mockClear();
     const onTime = baseTask({
       id: 'u1',
       completion: {
@@ -169,14 +160,11 @@ describe('completion card undo/reopen button', () => {
     expect(undo).toBeTruthy();
 
     await userEvent.click(undo);
-    const calls = a.getActionCalls();
-    expect(calls.some((c) => c.name === 'reopenTask')).toBe(true);
-    const reopen = calls.find((c) => c.name === 'reopenTask');
-    expect(reopen?.input).toEqual({ params: { id: 'u1' }, body: { baseVersion: 1 } });
+    expect(reopenMock).toHaveBeenCalledWith('u1', expect.objectContaining({ id: 'u1' }));
   });
 
-  it('renders the undo button for skipped tasks and reopening triggers reopenTask', async () => {
-    const a = await api();
+  it('renders the undo button for skipped tasks and reopening calls reopenTaskWithUndo', async () => {
+    reopenMock.mockClear();
     const skipped = baseTask({
       id: 'u2',
       status: 'skipped',
@@ -197,7 +185,6 @@ describe('completion card undo/reopen button', () => {
     expect(undo).toBeTruthy();
 
     await userEvent.click(undo);
-    const calls = a.getActionCalls();
-    expect(calls.some((c) => c.name === 'reopenTask')).toBe(true);
+    expect(reopenMock).toHaveBeenCalledWith('u2', expect.objectContaining({ id: 'u2', status: 'skipped' }));
   });
 });

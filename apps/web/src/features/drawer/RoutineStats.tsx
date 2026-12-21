@@ -1,6 +1,7 @@
 // Routine stats section: adherence cards + 12-week bar chart.
 import { useTranslation } from 'react-i18next';
 import type { RoutineStats as RoutineStatsType } from '@prime/contracts';
+import { isHexColor, isPresetColor, resolveHex } from '../../lib/color.ts';
 import { BarSeries } from '../../ui/index.ts';
 
 export function RoutineStats({ stats, color }: { stats: RoutineStatsType; color?: string }) {
@@ -11,7 +12,10 @@ export function RoutineStats({ stats, color }: { stats: RoutineStatsType; color?
   const bars = stats.series12w.map((v, i) => ({
     label: `w${i + 1}`,
     value: (v ?? 0) * 100,
-    color: i === stats.series12w.length - 1 ? 'var(--accent)' : `color-mix(in oklab, ${colorVar(color)} 35%, transparent)`,
+    color:
+      i === stats.series12w.length - 1
+        ? 'var(--accent)'
+        : `color-mix(in oklab, ${colorVar(color)} 35%, transparent)`,
   }));
 
   return (
@@ -37,7 +41,9 @@ export function RoutineStats({ stats, color }: { stats: RoutineStatsType; color?
 }
 
 function colorVar(color?: string): string {
-  return color ? `var(--${color})` : 'var(--accent)';
+  if (!color) return 'var(--accent)';
+  if (isPresetColor(color) || isHexColor(color)) return resolveHex(color);
+  return 'var(--accent)';
 }
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {

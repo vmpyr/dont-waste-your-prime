@@ -16,6 +16,7 @@ import { api } from '../api/client.ts';
 import { clearSession } from '../features/auth/session.ts';
 import { openShortcuts } from '../features/settings/ShortcutsSheet.tsx';
 import { formatDateRange } from '../lib/format.ts';
+import { colorProps } from '../lib/color.ts';
 
 const VIEW_LABEL: ViewKind[] = ['day', 'week', 'month', 'agenda'];
 
@@ -141,6 +142,7 @@ export function AppShell() {
       .toUpperCase();
   }, [me]);
 
+  const avatarProps = colorProps(me?.user.avatarColor);
   const isAdmin = me?.user.role === 'admin';
   const canUseCalendar = location.pathname.startsWith('/calendar');
   const isAdminPath = location.pathname.startsWith('/admin');
@@ -222,7 +224,7 @@ export function AppShell() {
           open={profileMenuOpen}
           onOpenChange={setProfileMenuOpen}
           trigger={
-            <button className={['avatar', `c-${me?.user.avatarColor ?? 'indigo'}`].filter(Boolean).join(' ')} style={{ '--avatar-bg': 'var(--c)' } as CSSProperties} aria-label={me?.user.name}>
+            <button className={['avatar', avatarProps.className].filter(Boolean).join(' ')} style={{ '--avatar-bg': 'var(--c)', ...avatarProps.style } as CSSProperties} aria-label={me?.user.name}>
               {initials || '?'}
             </button>
           }

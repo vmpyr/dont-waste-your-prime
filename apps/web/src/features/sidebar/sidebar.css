@@ -50,6 +50,21 @@
 /* group headers: 12px top margin (was 14px padding) */
 .sb .side-group { margin-top: 12px; padding-top: 0; }
 
+/* sidebar tab counters: single digits are true circles, 2-digit counts a pill.
+   Higher specificity than .badge--count/.tab__badge in styles/*.css (loaded
+   after feature CSS). */
+.side-tabs .tab { gap: 4px; }
+.side-tabs .tab .tab__badge { margin-left: 0; }
+.side-tabs .tab .tab__badge.badge--count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
 /* mini-month + Spaces collapse toggles (bottom region) */
 .sb-mm-title { display: flex; align-items: center; gap: 2px; }
 .sb-mm-toggle, .sb-spaces-toggle {

@@ -48,9 +48,10 @@ import {
   duplicateTaskAction,
 } from './actions.ts';
 import { startTimerAction, stopTimerAction } from '../timer/actions.ts';
-import { reopenTaskAction, skipTaskAction } from '../../api/optimistic/tasks.ts';
+import { skipTaskAction } from '../../api/optimistic/tasks.ts';
 import { openCompletionGuarded, openSuggestGuarded } from './guards.ts';
 import { CompletionCard, completionDeviationLabel, plannedMinutes } from './CompletionCard.tsx';
+import { reopenTaskWithUndo } from '../completion/reopen.ts';
 import { RemindersEditor } from './RemindersEditor.tsx';
 import { TemplateFields } from './TemplateFields.tsx';
 import { TimeLog } from './TimeLog.tsx';
@@ -120,7 +121,7 @@ function TaskDrawerContent({ id, initialTab, onClose }: TaskDrawerProps) {
   const tz: TimeZone = me?.settings.timezone ?? 'UTC';
 
   if (isLoading || !task) {
-    return <TaskDrawerSkeleton />;
+    return <TaskDrawerSkeleton onClose={close} />;
   }
 
   const space = spaces.find((s) => s.id === task.spaceId);
@@ -483,7 +484,6 @@ function TaskHeader({
   const timerStop = useAction(stopTimerAction);
   const duplicate = useAction(duplicateTaskAction);
   const unschedule = useAction(unscheduleTaskAction);
-  const reopen = useAction(reopenTaskAction);
   const deleteTask = useAction(deleteTaskAction);
   const deleteRoutine = useAction(deleteRoutineAction);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -520,7 +520,7 @@ function TaskHeader({
           checked={task.status === 'done'}
           onChange={() => {
             if (task.status === 'done' || task.status === 'skipped') {
-              reopen.run({ params: { id: task.id }, body: { baseVersion: task.version } });
+              reopenTaskWithUndo(task.id, task);
             } else {
               void openCompletionGuarded(task.id);
             }
@@ -899,11 +899,15 @@ function RoutineBanner({ routineId }: { routineId: string }) {
 
 // ---- skeleton -------------------------------------------------------------
 
-function TaskDrawerSkeleton() {
+function TaskDrawerSkeleton({
+  onClose = () => useUi.getState().closeDrawer(),
+}: {
+  onClose?: () => void;
+}) {
   return (
     <Drawer
       open
-      onClose={() => useUi.getState().closeDrawer()}
+      onClose={onClose}
       header={
         <div className="dr-header">
           <div className="dr-header__row">

@@ -1,6 +1,6 @@
 // Desktop/tablet completion popover: floats next to the anchor block (or
 // centers when opened from the keyboard), flips near edges, Esc handled inside.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getTask } from '@prime/contracts';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +30,7 @@ export function CompletionPopover({ request, initialMode = 'complete', onClose }
   const { t } = useTranslation('completion');
   const dirtyRef = useRef(false);
   const arrowRef = useRef<HTMLSpanElement>(null);
+  const [discardPromptTick, setDiscardPromptTick] = useState(0);
 
   const { refs, floatingStyles, context, middlewareData } = useFloating({
     open: true,
@@ -44,7 +45,13 @@ export function CompletionPopover({ request, initialMode = 'complete', onClose }
   }, [request.anchorEl, refs]);
 
   const dismiss = useDismiss(context, {
-    outsidePress: () => !dirtyRef.current,
+    outsidePress: () => {
+      if (dirtyRef.current) {
+        setDiscardPromptTick((n) => n + 1);
+        return false;
+      }
+      return true;
+    },
     escapeKey: false,
   });
   const { getFloatingProps } = useInteractions([dismiss]);
@@ -74,6 +81,7 @@ export function CompletionPopover({ request, initialMode = 'complete', onClose }
         onDirtyChange={(dirty) => {
           dirtyRef.current = dirty;
         }}
+        discardPromptTick={discardPromptTick}
       />
     );
   })();
@@ -82,7 +90,13 @@ export function CompletionPopover({ request, initialMode = 'complete', onClose }
     // Keyboard-triggered: centered fixed surface.
     return (
       <FloatingPortal>
-        <div className="cp-center" role="dialog" aria-label={t('ariaLabel')} {...getFloatingProps()}>
+        <div
+          ref={refs.setFloating}
+          className="cp-center"
+          role="dialog"
+          aria-label={t('ariaLabel')}
+          {...getFloatingProps()}
+        >
           {body}
         </div>
       </FloatingPortal>
@@ -94,6 +108,7 @@ export function CompletionPopover({ request, initialMode = 'complete', onClose }
       <div
         role="dialog"
         aria-label={t('ariaLabel')}
+        // eslint-disable-next-line react-hooks/refs
         ref={refs.setFloating}
         style={floatingStyles}
         className="popover popover--right cp-surface"

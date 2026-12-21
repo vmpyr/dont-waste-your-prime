@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDrag } from '../../../state/drag.ts';
+import { blockColorProps } from '../../../lib/color.ts';
 import { dragController } from './controller.ts';
 
 export function DragGhost() {
@@ -25,14 +26,8 @@ export function DragGhost() {
   const item = dragController.activeItem;
   if (!session || !item) return null;
 
-  const classes = [
-    'blk',
-    'cal-drag-ghost',
-    item.size,
-    'is-dragging',
-    `c-${item.color}`,
-    item.projectColor && `p-${item.projectColor}`,
-  ]
+  const cp = blockColorProps(item.color, item.projectColor);
+  const classes = ['blk', 'cal-drag-ghost', item.size, 'is-dragging', cp.className]
     .filter(Boolean)
     .join(' ');
 
@@ -51,6 +46,7 @@ export function DragGhost() {
         width: 180,
         transform: `translate3d(${Math.round(x - 90)}px, ${Math.round(y - 18)}px, 0)`,
         willChange: 'transform',
+        ...cp.style,
       }}
       aria-hidden="true"
     >

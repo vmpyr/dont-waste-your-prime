@@ -313,6 +313,7 @@
     "color": "Color",
     "icon": "Icon",
     "weeklyTarget": "Weekly target",
+    "weeklyTargetOn": "Target on",
     "hoursPerWeek": "hours / week",
     "noTarget": "No target",
     "targetHint": "Feeds the sidebar progress, suggestions and the weekly report.",

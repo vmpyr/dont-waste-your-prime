@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   newId,
+  PALETTE_COLORS,
   type IconName,
   type PaletteColor,
   type SpaceDTO,
@@ -12,7 +13,7 @@ import {
 import { useAction } from '../../api/actions.ts';
 import { useSpaces } from '../../hooks/useQueries.ts';
 import { Icon } from '../../icons/sprite.tsx';
-import { Button, Dialog, Input, Select, Switch } from '../../ui/index.ts';
+import { Button, ColorPicker, Dialog, Input, Switch } from '../../ui/index.ts';
 import {
   createSpaceAction,
   patchSpaceAction,
@@ -23,7 +24,7 @@ import {
   patchProjectAction,
   deleteProjectAction,
 } from './actions.ts';
-import { PALETTE, SPACE_ICONS } from './palette.ts';
+import { SPACE_ICONS } from './palette.ts';
 import { Stepper } from './bits.tsx';
 import { ReminderRulesEditor } from './RemindersEditor.tsx';
 import { useDrawerFeature } from './state.ts';
@@ -55,7 +56,7 @@ export function SpaceModal() {
   const [color, setColor] = useState<PaletteColor>('indigo');
   const [icon, setIcon] = useState<IconName>('home');
   const [targetHours, setTargetHours] = useState(10);
-  const [noTarget, setNoTarget] = useState(false);
+  const [hasTarget, setHasTarget] = useState(false);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [reminderRules, setReminderRules] = useState<SpaceDTO['defaultReminders']>([]);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -68,7 +69,7 @@ export function SpaceModal() {
       setName(existing.name);
       setColor(existing.color);
       setIcon(existing.icon as IconName);
-      setNoTarget(existing.weeklyTargetMin == null);
+      setHasTarget(existing.weeklyTargetMin != null);
       setTargetHours(existing.weeklyTargetMin != null ? Math.round(existing.weeklyTargetMin / 60) : 10);
       setReminderRules(existing.defaultReminders);
       setProjects(existing.projects.map((p) => ({ id: p.id, name: p.name, color: p.color })));
@@ -77,7 +78,7 @@ export function SpaceModal() {
       setName('');
       setColor('indigo');
       setIcon('home');
-      setNoTarget(true);
+      setHasTarget(false);
       setTargetHours(10);
       setReminderRules([]);
       setProjects([]);
@@ -97,7 +98,7 @@ export function SpaceModal() {
       color,
       icon,
       visible: existing?.visible ?? true,
-      weeklyTargetMin: kind === 'goal' && !noTarget ? targetHours * 60 : null,
+      weeklyTargetMin: kind === 'goal' && hasTarget ? targetHours * 60 : null,
       defaultReminders: reminderRules,
     };
     if (!isEdit) {
@@ -199,17 +200,7 @@ export function SpaceModal() {
       </div>
       <div className="field">
         <label className="field__label">{t('space.color')}</label>
-        <div className="dr-swatches">
-          {PALETTE.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={c}
-              className={['swatch', `c-${c}`, c === color && 'swatch--selected'].filter(Boolean).join(' ')}
-              onClick={() => setColor(c)}
-            />
-          ))}
-        </div>
+        <ColorPicker value={color} onChange={setColor} label={t('space.color')} />
       </div>
       <div className="field">
         <label className="field__label">{t('space.icon')}</label>
@@ -228,20 +219,27 @@ export function SpaceModal() {
         </div>
       </div>
       <div className="field">
-        <label className="field__label">{t('space.weeklyTarget')}</label>
+        <div className="dr-target-header">
+          <label className="field__label">{t('space.weeklyTarget')}</label>
+          <span className="dr-inline">
+            {kind === 'goal' && (
+              <span className="fs-12 text-3">{hasTarget ? t('space.weeklyTargetOn') : t('space.noTarget')}</span>
+            )}
+            {kind === 'goal' ? (
+              <Switch checked={hasTarget} onChange={setHasTarget} label={t('space.weeklyTarget')} />
+            ) : (
+              <Switch checked={false} disabled onChange={() => {}} label={t('space.weeklyTarget')} />
+            )}
+          </span>
+        </div>
         {kind === 'goal' ? (
-          <div className="dr-target">
-            <Stepper value={targetHours} onChange={setTargetHours} label="hours" disabled={noTarget} />
+          <div className={['dr-target', !hasTarget && 'is-disabled'].filter(Boolean).join(' ')} aria-disabled={!hasTarget}>
+            <Stepper value={targetHours} onChange={setTargetHours} label="hours" disabled={!hasTarget} />
             <span className="text-2">{t('space.hoursPerWeek')}</span>
-            <span style={{ flex: 1 }} />
-            <Switch checked={noTarget} onChange={setNoTarget} label={t('space.noTarget')} />
-            <span className="fs-12 text-3">{t('space.noTarget')}</span>
           </div>
         ) : (
-          <div className="dr-target">
+          <div className="dr-target is-disabled">
             <span className="fs-13 text-2">{t('space.calendarsDontTrack')}</span>
-            <span style={{ flex: 1 }} />
-            <Switch checked disabled onChange={() => {}} label={t('space.noTarget')} />
           </div>
         )}
         <span className="field__help">{t('space.targetHint')}</span>
@@ -262,7 +260,12 @@ export function SpaceModal() {
           <div className="dr-projects">
             {projects.map((project, index) => (
               <div key={index} className="dr-project">
-                <span className={`dot c-${project.color}`} />
+                <ColorPicker
+                  variant="compact"
+                  value={project.color}
+                  onChange={(nextColor) => updateProject(projects, setProjects, index, { color: nextColor })}
+                  label={t('space.color')}
+                />
                 <Input
                   className="input"
                   style={{ flex: 1 }}
@@ -270,17 +273,6 @@ export function SpaceModal() {
                   placeholder={t('space.projectNamePlaceholder')}
                   onChange={(e) => updateProject(projects, setProjects, index, { name: e.target.value })}
                 />
-                <Select
-                  style={{ width: 92 }}
-                  value={project.color}
-                  onChange={(e) => updateProject(projects, setProjects, index, { color: e.target.value as PaletteColor })}
-                >
-                  {PALETTE.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
                 <Button variant="ghost" size="sm" icon onClick={() => setProjects(projects.filter((_, i) => i !== index))}>
                   <Icon name="x" />
                 </Button>
@@ -338,5 +330,5 @@ function updateProject(
 
 function nextColor(list: ProjectRow[]): PaletteColor {
   const used = new Set(list.map((p) => p.color));
-  return PALETTE.find((c) => !used.has(c)) ?? 'blue';
+  return PALETTE_COLORS.find((c) => !used.has(c)) ?? 'blue';
 }

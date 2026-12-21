@@ -1,12 +1,15 @@
 // Completion form body — shared by the desktop popover and the mobile sheet.
 // Owns the form state, submit/skip mutations, undo+toast, Esc-discard confirm.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
+  DEFAULT_SETTINGS,
   getRoutine,
   EARLY_REASONS,
   LATE_REASONS,
+  type BoundarySettings,
+  type LocalDate,
   type ReflectionReason,
   type SkipReason,
   type TaskDTO,
@@ -14,7 +17,7 @@ import {
   type TimeEntryDTO,
 } from '@prime/contracts';
 import { formatDayLabel, formatDuration, formatRange, formatTime } from '@prime/core/format';
-import { toInstant, toLocal } from '@prime/core/time';
+import { resolveTimeInUserDay, toLocal, userDayOf } from '@prime/core/time';
 import {
   Button,
   Checkbox,
@@ -47,6 +50,7 @@ interface CompletionBodyProps {
   initialMode?: 'complete' | 'skip';
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  discardPromptTick?: number;
 }
 
 export function CompletionBody({
@@ -56,6 +60,7 @@ export function CompletionBody({
   initialMode = 'complete',
   onClose,
   onDirtyChange,
+  discardPromptTick = 0,
 }: CompletionBodyProps) {
   const { t } = useTranslation('completion');
   const { data: meData } = useMe();
@@ -71,6 +76,9 @@ export function CompletionBody({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const tz = meData?.settings.timezone ?? 'UTC';
+  const boundaries = meData?.settings.dayBoundaries ?? DEFAULT_SETTINGS.dayBoundaries;
+  const anchor = task.startAt ?? task.endAt ?? form.finishedAt;
+  const userDay = userDayOf(anchor, boundaries, tz);
 
   const space = spaces?.find((sp) => sp.id === task.spaceId);
   const project = space?.projects.find((p) => p.id === task.projectId) ?? null;
@@ -86,6 +94,7 @@ export function CompletionBody({
   };
 
   const submit = () => {
+    if (form.invalidRange) return;
     complete.run({
       params: { id: task.id },
       body: {
@@ -136,6 +145,15 @@ export function CompletionBody({
   useEffect(() => {
     onDirtyChange?.(form.dirty);
   }, [form.dirty, onDirtyChange]);
+
+  // Outside-click on a dirty form: show the discard confirmation bar.
+  const handledPromptTick = useRef(0);
+  useEffect(() => {
+    if (!discardPromptTick || discardPromptTick === handledPromptTick.current) return;
+    handledPromptTick.current = discardPromptTick;
+    if (form.dirty && !confirmOpen) setConfirmOpen(true); // eslint-disable-line react-hooks/set-state-in-effect
+    else if (!form.dirty) onClose();
+  }, [discardPromptTick, form.dirty, confirmOpen, onClose]);
 
   const latePrefill = task.endAt != null && form.finishedAt === task.endAt && form.finishedMode === 'sched';
   const completedAhead = task.startAt != null && form.finishedAt < task.startAt;
@@ -191,7 +209,16 @@ export function CompletionBody({
       )}
 
       {mode === 'complete' ? (
-        <CompleteFields task={task} form={form} tz={tz} now={now} templateFields={routine?.noteTemplate ?? []} onSubmit={submit} />
+        <CompleteFields
+          task={task}
+          form={form}
+          tz={tz}
+          boundaries={boundaries}
+          userDay={userDay}
+          now={now}
+          templateFields={routine?.noteTemplate ?? []}
+          onSubmit={submit}
+        />
       ): (
         <SkipFields reason={skipReason} onReason={setSkipReason} text={skipText} onText={setSkipText} />
       )}
@@ -216,7 +243,7 @@ export function CompletionBody({
           <span className="cp-footer__hint">
             <span className="kbd">{t('enter')}</span> {t('doneHint')}
           </span>
-          <Button variant="primary" onClick={submit}>
+          <Button variant="primary" disabled={form.invalidRange} onClick={submit}>
             {t('done')} <span className="kbd">{t('enter')}</span>
           </Button>
         </div>
@@ -241,6 +268,8 @@ function CompleteFields({
   task,
   form,
   tz,
+  boundaries,
+  userDay,
   now,
   templateFields,
   onSubmit,
@@ -248,6 +277,8 @@ function CompleteFields({
   task: TaskDTO;
   form: ReturnType<typeof useCompletionForm>;
   tz: string;
+  boundaries: BoundarySettings;
+  userDay: LocalDate;
   now: number;
   templateFields: TemplateField[];
   onSubmit: () => void;
@@ -259,8 +290,7 @@ function CompleteFields({
 
   const onTimeChange = (setter: (t: number) => void) => (value: string) => {
     if (!/^\d{2}:\d{2}$/.test(value)) return;
-    const { date } = toLocal(form.finishedAt, tz);
-    setter(toInstant(date, value, tz));
+    setter(resolveTimeInUserDay(userDay, value, boundaries, tz));
   };
 
   return (
@@ -313,6 +343,12 @@ function CompleteFields({
               {form.fromTimer && <span className="cp-from-timer">{t('fromTimer')}</span>}
             </div>
           </div>
+        )}
+
+        {form.invalidRange && (
+          <span className="cp-error" role="alert">
+            {t('invalidTimeRange')}
+          </span>
         )}
 
         <div className="cp-row">

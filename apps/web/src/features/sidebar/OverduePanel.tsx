@@ -9,6 +9,7 @@ import { unscheduleTaskAction } from '../../api/optimistic/tasks.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { EmptyState, Icon, PriorityFlag, Tooltip } from '../../ui/index.ts';
+import { colorProps } from '../../lib/color.ts';
 import { colorsFor } from '../calendar/data.ts';
 import { taskSpaceVisible } from './backlog.ts';
 import { autoSkipRemaining, classifyOverdue, groupOverdue, type OverdueGroup } from './overdue.ts';
@@ -113,6 +114,7 @@ function OverdueRow({
 }) {
   const { t } = useTranslation('sidebar');
   const { color } = colorsFor(spaces, task.spaceId, task.projectId);
+  const cp = colorProps(color);
   const unschedule = useAction(unscheduleTaskAction);
   const group = classifyOverdue(task);
 
@@ -161,7 +163,7 @@ function OverdueRow({
   });
 
   return (
-    <div className={['sb-od-row', `c-${color}`].filter(Boolean).join(' ')}>
+    <div className={['sb-od-row', cp.className].filter(Boolean).join(' ')} style={cp.style}>
       <span className="sb-od-dot">
         <span className="dot" />
       </span>

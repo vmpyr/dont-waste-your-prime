@@ -9,9 +9,11 @@ import {
 } from './snapping.ts';
 
 describe('snapMinute', () => {
-  it('rounds to the granularity step', () => {
-    expect(snapMinute(7.3, 15)).toBe(0);
-    expect(snapMinute(22.4, 15)).toBe(15);
+  it('snaps to the top of the slot (floor)', () => {
+    expect(snapMinute(7, 15)).toBe(0);
+    expect(snapMinute(14, 15)).toBe(0);
+    expect(snapMinute(15, 15)).toBe(15);
+    expect(snapMinute(29, 15)).toBe(15);
     expect(snapMinute(30, 15)).toBe(30);
     expect(snapMinute(37, 5)).toBe(35);
   });
@@ -19,6 +21,11 @@ describe('snapMinute', () => {
   it('defaults to 15 minutes', () => {
     expect(snapMinute(7)).toBe(0);
     expect(snapMinute(47)).toBe(45);
+  });
+
+  it('floors when step <= 0', () => {
+    expect(snapMinute(7.9, 0)).toBe(7);
+    expect(snapMinute(14.1, -5)).toBe(14);
   });
 });
 
@@ -48,8 +55,8 @@ describe('snapRange', () => {
     expect(snapRange(22, 90, 15, true)).toEqual({ start: 15, end: 83 });
   });
 
-  it('snaps both ends independently with keepDuration=false (Alt = 5min)', () => {
-    expect(snapRange(22, 43, 5, false)).toEqual({ start: 20, end: 45 });
+  it('floors both ends independently with keepDuration=false (Alt = 5min)', () => {
+    expect(snapRange(22, 43, 5, false)).toEqual({ start: 20, end: 40 });
   });
 
   it('never produces an empty range', () => {

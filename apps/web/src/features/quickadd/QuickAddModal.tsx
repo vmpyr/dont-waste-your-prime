@@ -6,6 +6,7 @@ import { newId, type EventDraft, type RoutineDraft, type SpaceDTO, type TaskDraf
 import { parseQuickAdd, type QuickAddResult } from '@prime/core/quickadd';
 import { toLocal } from '@prime/core/time';
 import { Button, Icon, Kbd, Segmented } from '../../ui/index.ts';
+import { colorProps } from '../../lib/color.ts';
 import { useToasts } from '../../state/toasts.ts';
 import { runAction } from '../completion/runAction.ts';
 import { openTaskDrawer, openEventDrawer, openRoutineDrawer } from '../drawer/index.ts';
@@ -102,7 +103,7 @@ export function QuickAddModal() {
     const space = (spaces ?? []).find((sp) => slugify(sp.name).startsWith(raw ?? ''));
     if (!space) return undefined;
     if (proj && !space.projects.some((p) => slugify(p.name).startsWith(proj ?? ''))) return undefined;
-    return `c-${space.color}`;
+    return colorProps(space.color);
   };
 
   if (!open) return null;

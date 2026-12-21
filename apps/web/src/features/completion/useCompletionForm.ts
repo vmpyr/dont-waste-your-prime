@@ -52,6 +52,7 @@ export interface CompletionFormApi {
   fromTimer: boolean;
   isUnscheduled: boolean;
   dirty: boolean;
+  invalidRange: boolean;
   setFinishedMode: (mode: FinishedMode) => void;
   setCustomFinishedAt: (t: number) => void;
   setStartedAt: (t: number) => void;
@@ -95,7 +96,13 @@ export function useCompletionForm(
 
   const setFinishedAt = (t: number) => {
     setFinishedAtState(t);
-    setDurationState(Math.max(0, durationMin(t, startedAt)));
+    if (t < startedAt) {
+      const keep = duration > 0 ? duration : plannedMin(task);
+      setStartedAtState(t - keep * 60000);
+      setDurationState(keep);
+    } else {
+      setDurationState(Math.max(0, durationMin(t, startedAt)));
+    }
   };
 
   const setStartedAt = (t: number) => {
@@ -149,6 +156,8 @@ export function useCompletionForm(
     duration !== initial.duration ||
     finishedAt !== initial.finishedAt;
 
+  const invalidRange = finishedAt < startedAt;
+
   return {
     finishedAt,
     finishedMode,
@@ -165,6 +174,7 @@ export function useCompletionForm(
     fromTimer,
     isUnscheduled,
     dirty,
+    invalidRange,
     setFinishedMode,
     setCustomFinishedAt,
     setStartedAt,

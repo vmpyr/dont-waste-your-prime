@@ -13,6 +13,7 @@ export { Radio } from './Radio.tsx';
 export { Chip, SpaceChip, PriorityFlag, DeadlineBadge, ReasonChip, Badge } from './Chip.tsx';
 export { ChipSelect } from './ChipSelect.tsx';
 export { SwatchPicker } from './SwatchPicker.tsx';
+export { ColorPicker, type ColorPickerProps } from './ColorPicker.tsx';
 export { IconPicker } from './IconPicker.tsx';
 export { Slider } from './Slider.tsx';
 export { Popover, PopoverCloseContext, type PopoverProps } from './Popover.tsx';

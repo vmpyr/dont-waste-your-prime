@@ -16,9 +16,11 @@ import { formatDayLabel, formatTime } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { EmptyState, Icon } from '../../ui/index.ts';
+import { blockColorProps, colorProps } from '../../lib/color.ts';
 import { colorsFor } from '../calendar/data.ts';
 import { inVisibleSpace } from './backlog.ts';
 import { openCompletionGuarded } from './guards.ts';
+import { reopenTaskWithUndo } from '../completion/reopen.ts';
 import { useUnscheduledTasks, useUpcoming } from './useQueries.ts';
 
 const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
@@ -197,6 +199,7 @@ function UpcomingTaskRow({
   const navigate = useNavigate();
   const location = useLocation();
   const { color, projectColor } = colorsFor(spaces, task.spaceId, task.projectId);
+  const cp = blockColorProps(color, projectColor);
   const search = (location.search ?? {}) as { view?: string };
   const view = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : undefined;
   const open = () =>
@@ -205,7 +208,8 @@ function UpcomingTaskRow({
     <div
       role="button"
       tabIndex={0}
-      className={['sb-up-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
+      className={['sb-up-row', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -227,7 +231,11 @@ function UpcomingTaskRow({
         aria-label={t('overdue.done')}
         onClick={(e) => {
           e.stopPropagation();
-          void openCompletionGuarded(task.id, e.currentTarget);
+          if (task.status === 'done' || task.status === 'skipped') {
+            reopenTaskWithUndo(task.id, task);
+          } else {
+            void openCompletionGuarded(task.id, e.currentTarget);
+          }
         }}
       >
         <span className="checkbox__box">
@@ -255,6 +263,7 @@ function UpcomingEventRow({
   const navigate = useNavigate();
   const location = useLocation();
   const { color } = colorsFor(spaces, event.spaceId, event.projectId);
+  const cp = colorProps(color);
   const search = (location.search ?? {}) as { view?: string };
   const view = VIEWS.includes(search.view as ViewKind) ? (search.view as ViewKind) : undefined;
   const open = () =>
@@ -263,7 +272,8 @@ function UpcomingEventRow({
     <div
       role="button"
       tabIndex={0}
-      className={['sb-up-row', 'sb-up-row--event', `c-${color}`].filter(Boolean).join(' ')}
+      className={['sb-up-row', 'sb-up-row--event', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

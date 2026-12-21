@@ -22,6 +22,7 @@ import { useSwipe } from '../features/mobile/gestures/useSwipe.ts';
 import { useQuickAdd } from '../features/quickadd/store.ts';
 import { inVisibleSpace } from '../features/sidebar/backlog.ts';
 import { useOverdueTasks } from '../features/sidebar/useQueries.ts';
+import { colorProps } from '../lib/color.ts';
 import '../features/mobile/mobile.css';
 
 const VIEWS: ViewKind[] = ['day', 'week', 'month', 'agenda'];
@@ -258,9 +259,16 @@ function WeekStrip({ date, view }: { date: LocalDate; view: ViewKind }) {
             <span className="m-weekstrip__wd">{t(`weekday.${Temporal.PlainDate.from(d).dayOfWeek}`)}</span>
             <span className="m-weekstrip__num">{String(Temporal.PlainDate.from(d).day)}</span>
             <span className="m-weekstrip__dots">
-              {(dotsByDate.get(d) ?? []).map((color) => (
-                <span key={color} className={`dot c-${color}`} />
-              ))}
+              {(dotsByDate.get(d) ?? []).map((color) => {
+                const dotColor = colorProps(color);
+                return (
+                  <span
+                    key={color}
+                    className={['dot', dotColor.className].filter(Boolean).join(' ')}
+                    style={dotColor.style}
+                  />
+                );
+              })}
             </span>
           </button>
         );

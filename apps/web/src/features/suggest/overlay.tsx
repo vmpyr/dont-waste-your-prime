@@ -15,6 +15,7 @@ import { useDragHints } from './dragHints.ts';
 import { useSuggestUi } from './store.ts';
 import { usePlanSession } from './planSession.ts';
 import { bandClass } from './bands.ts';
+import { blockColorProps } from '../../lib/color.ts';
 
 function clampMin(min: number): number {
   return Math.max(0, Math.min(1440, min));
@@ -98,21 +99,16 @@ function OverlayContent({ day }: { day: DayModel }) {
         const color = row?.color ?? 'graphite';
         const projectColor = row?.projectColor ?? null;
         const title = row?.title ?? '';
+        const ghostColor = blockColorProps(color, projectColor);
         return projectedSpans(day, g.startAt, g.endAt, tz).map((span, si) => (
           <span
             key={`ghost-${g.taskId}-${si}`}
-            className={[
-              'blk',
-              'blk--full',
-              'blk--project',
-              'is-ghost',
-              `c-${color}`,
-              projectColor && `p-${projectColor}`,
-            ]
+            className={['blk', 'blk--full', 'blk--project', 'is-ghost', ghostColor.className]
               .filter(Boolean)
               .join(' ')}
             style={
               {
+                ...ghostColor.style,
                 '--start': span.startH,
                 '--dur': span.durH,
               } as CSSProperties

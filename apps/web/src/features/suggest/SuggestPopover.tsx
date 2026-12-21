@@ -217,7 +217,13 @@ export function SuggestPopover({ request, onClose }: { request: SuggestRequest; 
   if (!request.anchorEl) {
     return (
       <FloatingPortal>
-        <div role="dialog" aria-label={t('popover.title', { title: task?.title ?? '' })} className="sg-center popover" {...getFloatingProps()}>
+        <div
+          ref={refs.setFloating}
+          role="dialog"
+          aria-label={t('popover.title', { title: task?.title ?? '' })}
+          className="sg-center popover"
+          {...getFloatingProps()}
+        >
           {surface}
         </div>
       </FloatingPortal>
@@ -229,6 +235,7 @@ export function SuggestPopover({ request, onClose }: { request: SuggestRequest; 
       <div
         role="dialog"
         aria-label={t('popover.title', { title: task?.title ?? '' })}
+        // eslint-disable-next-line react-hooks/refs
         ref={refs.setFloating}
         style={floatingStyles}
         className="popover popover--right"

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Icon, type IconName } from '../icons/sprite.tsx';
+import { colorProps, projectColorProps } from '../lib/color.ts';
 
 interface ChipProps {
   children: ReactNode;
@@ -10,23 +11,31 @@ export function Chip({ children, className = '' }: ChipProps) {
   return <span className={['chip', className].filter(Boolean).join(' ')}>{children}</span>;
 }
 
-const SPACE_CLASS = (color: string, projectColor?: string | null) =>
-  ['chip', 'chip--space', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ');
-
 /** Space chip: color dot (+2px project bar) + "Exam / Math". */
 export function SpaceChip({
   color,
   projectColor,
   name,
   project,
+  style,
 }: {
   color: string;
   projectColor?: string | null;
   name: string;
   project?: string | null;
+  style?: CSSProperties;
 }) {
+  const spaceColor = colorProps(color);
+  const projColor = projectColorProps(projectColor);
+  const mergedStyle =
+    spaceColor.style || projColor.style || style
+      ? ({ ...spaceColor.style, ...projColor.style, ...style } as CSSProperties)
+      : undefined;
+  const className = ['chip', 'chip--space', spaceColor.className, projColor.className]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <span className={SPACE_CLASS(color, projectColor)}>
+    <span className={className} style={mergedStyle}>
       <span className={project ? 'dot dot--project' : 'dot'} />
       {project ? `${name} / ${project}` : name}
     </span>

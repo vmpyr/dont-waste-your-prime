@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
 import { formatDuration } from '@prime/core';
 import { useAction } from '../../api/actions.ts';
+import { blockColorProps, colorProps } from '../../lib/color.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { Button, EmptyState, Icon, Menu, Popover, Tooltip, type IconName } from '../../ui/index.ts';
 import { toggleSpaceVisibilityAction, toggleProjectVisibilityAction, archiveSpaceSidebarAction } from './actions.ts';
@@ -159,17 +160,20 @@ function SpaceRow({
     target: formatDuration(goalTarget),
   });
 
+  const cp = colorProps(space.color);
+
   return (
     <>
       <div
         className={[
           'space-row',
-          `c-${space.color}`,
+          cp.className,
           !space.visible && 'space-row--hidden',
           menuOpen && 'is-shown',
         ]
           .filter(Boolean)
           .join(' ')}
+        style={cp.style}
       >
         <span className="swatch swatch--sm">
           <Icon name={space.icon as IconName} className="sb-swatch-icon" />
@@ -271,33 +275,36 @@ function SpaceRow({
         space.projects
           .slice()
           .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((project) => (
-            <div
-              key={project.id}
-              className={[
-                'space-row',
-                'space-row--project',
-                `c-${space.color}`,
-                `p-${project.color}`,
-                !project.visible && 'space-row--hidden',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              <span className="pbar" />
-              <span className="space-row__name">{project.name}</span>
-              <span className="sb-space-actions">
-                <button
-                  type="button"
-                  className="space-row__eye"
-                  aria-label={project.visible ? t('spaces.hide') : t('spaces.show')}
-                  onClick={() => onToggleProject(project.id, !project.visible)}
-                >
-                  <Icon name={project.visible ? 'eye' : 'eye-off'} />
-                </button>
-              </span>
-            </div>
-          ))}
+          .map((project) => {
+            const cp = blockColorProps(space.color, project.color);
+            return (
+              <div
+                key={project.id}
+                className={[
+                  'space-row',
+                  'space-row--project',
+                  cp.className,
+                  !project.visible && 'space-row--hidden',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={cp.style}
+              >
+                <span className="pbar" />
+                <span className="space-row__name">{project.name}</span>
+                <span className="sb-space-actions">
+                  <button
+                    type="button"
+                    className="space-row__eye"
+                    aria-label={project.visible ? t('spaces.hide') : t('spaces.show')}
+                    onClick={() => onToggleProject(project.id, !project.visible)}
+                  >
+                    <Icon name={project.visible ? 'eye' : 'eye-off'} />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
     </>
   );
 }

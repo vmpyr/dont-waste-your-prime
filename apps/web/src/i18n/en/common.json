@@ -73,5 +73,13 @@
   },
   "context": {
     "open": "Open"
+  },
+  "colorPicker": {
+    "chooseColor": "Choose color",
+    "custom": "Custom color",
+    "presets": "Preset colors",
+    "saturationBrightness": "Saturation and brightness",
+    "hue": "Hue",
+    "hex": "Hex color"
   }
 }

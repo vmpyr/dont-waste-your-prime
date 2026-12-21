@@ -18,5 +18,6 @@ export function toDragItem(block: DayBlock): DragItemInfo {
     routineId: block.item.routineId,
     occurrenceKey: block.item.occurrenceKey,
     taskId: block.item.eventId,
+    status: block.item.status,
   };
 }

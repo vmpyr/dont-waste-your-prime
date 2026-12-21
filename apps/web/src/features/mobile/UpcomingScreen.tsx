@@ -11,8 +11,9 @@ import { formatDayLabel, formatDuration, formatTime } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Icon, PriorityFlag } from '../../ui/index.ts';
+import { blockColorProps, colorProps } from '../../lib/color.ts';
 import { colorsFor, useResolvedWeekStart } from '../calendar/data.ts';
-import { openCompletion, openSkip } from '../completion/index.ts';
+import { openCompletion, openSkip, reopenTaskWithUndo } from '../completion/index.ts';
 import { openSuggest } from '../suggest/index.ts';
 import { inVisibleSpace } from '../sidebar/backlog.ts';
 import { autoSkipRemaining, classifyOverdue, groupOverdue } from '../sidebar/overdue.ts';
@@ -228,6 +229,7 @@ function UpcomingTaskRow({
   const { t } = useTranslation('mobile');
   const navigate = useNavigate();
   const { color, projectColor } = colorsFor(spaces, task.spaceId, task.projectId);
+  const cp = blockColorProps(color, projectColor);
   const open = () => navigate({ to: '/calendar', search: { date, item: `task:${task.id}` } });
   const meta =
     task.status === 'in_progress'
@@ -237,7 +239,8 @@ function UpcomingTaskRow({
     <div
       role="button"
       tabIndex={0}
-      className={['mw-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
+      className={['mw-row', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -260,7 +263,11 @@ function UpcomingTaskRow({
         aria-label={t('upcoming.done')}
         onClick={(e) => {
           e.stopPropagation();
-          openCompletion(task.id);
+          if (task.status === 'done' || task.status === 'skipped') {
+            reopenTaskWithUndo(task.id, task);
+          } else {
+            openCompletion(task.id);
+          }
         }}
       >
         <span className="checkbox">
@@ -292,6 +299,7 @@ function UpcomingEventRow({
   const { t } = useTranslation('mobile');
   const navigate = useNavigate();
   const { color } = colorsFor(spaces, event.spaceId, event.projectId);
+  const cp = colorProps(color);
   const open = () => navigate({ to: '/calendar', search: { date, item: `event:${event.key}` } });
   const durationMin = Math.max(1, Math.round((event.endAt - event.startAt) / 60000));
   const meta = event.allDay ? undefined : t('upcoming.eventMeta', { duration: formatDuration(durationMin) });
@@ -299,7 +307,8 @@ function UpcomingEventRow({
     <div
       role="button"
       tabIndex={0}
-      className={['mw-row', `c-${color}`].filter(Boolean).join(' ')}
+      className={['mw-row', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onClick={open}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -457,6 +466,7 @@ function OverdueRow({
   // Sidebar namespace for weekday names inside the shared label helpers.
   const { t: ts } = useTranslation('sidebar');
   const { color } = colorsFor(spaces, task.spaceId, task.projectId);
+  const cp = colorProps(color);
   const group = classifyOverdue(task);
 
   const meta = (() => {
@@ -475,7 +485,7 @@ function OverdueRow({
 
   return (
     <div>
-      <div className={['mw-row', `c-${color}`].filter(Boolean).join(' ')}>
+      <div className={['mw-row', cp.className].filter(Boolean).join(' ')} style={cp.style}>
         <span className="mw-row__time">{group === 'deadline' ? '—' : task.startAt != null ? formatTime(task.startAt, tz, hour12) : ''}</span>
         <span className="mw-row__dot">
           <span className="dot" />

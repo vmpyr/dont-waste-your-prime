@@ -38,7 +38,7 @@ function toTaskLike(t: TaskDTO): TaskLike {
     reflectionText: t.completion?.reflectionText ?? null,
     autoSkipped: t.completion?.autoSkipped ?? false,
     logged: t.completion?.logged ?? false,
-    statusBeforeClose: null,
+    statusBeforeClose: t.startAt != null && !t.completion?.logged ? 'scheduled' : 'unscheduled',
     notesMd: t.notesMd,
     templateValues: t.templateValues,
   };

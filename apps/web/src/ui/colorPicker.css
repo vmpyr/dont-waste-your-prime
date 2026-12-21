@@ -1,0 +1,199 @@
+/* Custom hex palette support + VSCode-style color picker. */
+
+/* Derived tokens for custom hex colors (mirrors the preset .c-* rules in tokens.css). */
+.c-custom {
+  --c-tint: color-mix(in oklab, var(--c) 16%, var(--surface));
+  --c-ink: color-mix(in oklab, var(--c) 70%, black);
+}
+[data-theme="dark"] .c-custom {
+  --c-tint: color-mix(in oklab, var(--c) 26%, var(--surface));
+  --c-ink: color-mix(in oklab, var(--c) 45%, white);
+}
+
+/* Float above the dialog scrim (z-index 100) when opened from a modal. */
+.popover.cpk-popover { z-index: 120; }
+
+.cpk { display: inline-flex; }
+
+.cpk-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.cpk-swatches .swatch { cursor: pointer; }
+.cpk-swatches .swatch:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.cpk-swatches .swatch--selected:focus-visible {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c), var(--focus-ring);
+}
+
+/* Custom swatch: conic rainbow ring + plus when a preset is active; solid fill when custom. */
+.cpk-custom-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.cpk-swatches .swatch.cpk-custom-btn {
+  background: conic-gradient(from 0deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+}
+.cpk-custom-btn::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+.cpk-custom-btn::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+.cpk-swatches .swatch.cpk-custom-btn--active {
+  background: var(--c);
+}
+.cpk-custom-btn--active::before,
+.cpk-custom-btn--active::after {
+  display: none;
+}
+
+/* Compact variant: single color-dot trigger. */
+.cpk--compact { display: inline-flex; }
+.cpk-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
+}
+.cpk-trigger:hover { background: var(--surface-2); border-color: var(--text-3); }
+.cpk-trigger:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+.cpk-trigger__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-full);
+  background: var(--c, var(--text-3));
+}
+
+/* Popover panel. */
+.cpk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 232px;
+  padding: 10px;
+}
+.cpk-picker { display: flex; flex-direction: column; gap: 10px; }
+.cpk-swatches--compact {
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 2D saturation/value square. */
+.cpk-sv {
+  position: relative;
+  width: 100%;
+  height: 136px;
+  border-radius: var(--r-sm);
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.cpk-sv::before,
+.cpk-sv::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+}
+.cpk-sv::before { background: linear-gradient(to right, #fff, transparent); }
+.cpk-sv::after { background: linear-gradient(to top, #000, transparent); }
+.cpk-sv:focus-visible,
+.cpk-hue:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.cpk-sv__thumb {
+  position: absolute;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: var(--r-full);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 1px 3px rgba(0, 0, 0, .4);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Hue slider. */
+.cpk-hue {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: linear-gradient(
+    to right,
+    #ff0000,
+    #ffff00,
+    #00ff00,
+    #00ffff,
+    #0000ff,
+    #ff00ff,
+    #ff0000
+  );
+  cursor: pointer;
+  touch-action: none;
+}
+.cpk-hue__thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: var(--r-full);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Hex input row. */
+.cpk-hex-row { display: flex; align-items: center; gap: 8px; }
+.cpk-preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.cpk-hex-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
+}
+.cpk-hex-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}

@@ -151,6 +151,13 @@
   color: var(--text-3);
 }
 
+/* inline invalid time-range error */
+.cp-error {
+  font-size: var(--fs-12);
+  line-height: 16px;
+  color: var(--danger);
+}
+
 /* selectable chips (finished / reflection / skip reasons) */
 .cp-chips {
   display: flex;

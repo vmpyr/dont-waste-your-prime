@@ -17,6 +17,7 @@ import {
 import { expandDates } from '@prime/core/recurrence';
 import { formatDayLabel, formatLocalTime } from '@prime/core/format';
 import { api } from '../../api/client.ts';
+import { isHexColor, isPresetColor, resolveHex } from '../../lib/color.ts';
 import { queryKeys } from '../../api/queryKeys.ts';
 
 export interface PreviewPanelProps {
@@ -40,6 +41,7 @@ export function PreviewPanel({ mode, rule, color, flexProgress, weekStart, disab
   });
   const local = useMemo(() => (isPreviewable(rule) ? localPreview(mode, rule, weekStart) : null), [mode, rule, weekStart]);
   const preview: RoutinePreviewResponse | null = validPreview(data) ? data : local;
+  const colorHex = paletteHex(color);
 
   return (
     <div>
@@ -52,7 +54,7 @@ export function PreviewPanel({ mode, rule, color, flexProgress, weekStart, disab
               style={
                 {
                   '--done': `${Math.min(100, (flexProgress.done / Math.max(1, flexProgress.count)) * 100)}%`,
-                  '--c': `var(--${color ?? 'accent'})`,
+                  '--c': colorHex ?? 'var(--accent)',
                 } as CSSProperties
               }
             >
@@ -126,6 +128,12 @@ function dayLabelWithYear(date: LocalDate): string {
   return d.year === Temporal.Now.plainDateISO().year ? label : `${label} ${d.year}`;
 }
 
+function paletteHex(color?: string): string | undefined {
+  if (!color) return undefined;
+  if (isPresetColor(color) || isHexColor(color)) return resolveHex(color);
+  return undefined;
+}
+
 function localPreview(mode: RoutineMode, rule: RecurrenceRule | FlexibleRule, weekStart: Weekday): RoutinePreviewResponse {
   const from = Temporal.Now.plainDateISO().toString() as LocalDate;
   const to = Temporal.PlainDate.from(from).add({ days: 400 }).toString() as LocalDate;
@@ -158,6 +166,7 @@ function miniMonthDates(from: LocalDate, weekStart: Weekday): LocalDate[] {
 
 export function MiniMonth({ dates, exceptions, color }: { dates: LocalDate[]; exceptions: LocalDate[]; color?: string }) {
   const today = Temporal.Now.plainDateISO().toString() as LocalDate;
+  const colorHex = paletteHex(color);
   const monthLabel = useMemo(() => {
     const firstDate = dates[0];
     if (!firstDate) return '';
@@ -176,7 +185,7 @@ export function MiniMonth({ dates, exceptions, color }: { dates: LocalDate[]; ex
             className={['dr-mini__day', date === today && 'is-today', exceptions.includes(date) && 'is-exc']
               .filter(Boolean)
               .join(' ')}
-            style={color ? ({ '--c': `var(--${color})` } as CSSProperties) : undefined}
+            style={colorHex ? ({ '--c': colorHex } as CSSProperties) : undefined}
           >
             {Temporal.PlainDate.from(date).day}
           </span>

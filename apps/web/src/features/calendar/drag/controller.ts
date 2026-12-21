@@ -3,7 +3,7 @@
 // React state changes only at drag start (armed) and at drop.
 // A pointer-down without movement is a click (block opens, no drop); movement
 // >4px (mouse) or a 300ms long-press (touch) arms the drag.
-import type { BoundarySettings, LocalDate, TimeZone } from '@prime/contracts';
+import type { BoundarySettings, LocalDate, TaskStatus, TimeZone } from '@prime/contracts';
 import { addDays, axisYToMin, isNight, toInstant, type CalendarAxis } from '@prime/core';
 import { useDrag } from '../../../state/drag.ts';
 import { minutesToTime, snapMinute, yToDayMinutes } from './snapping.ts';
@@ -23,6 +23,7 @@ export interface DragItemInfo {
   occurrenceKey?: string | null;
   /** Event id for event items (the occurrence key is the drag id). */
   taskId?: string;
+  status?: TaskStatus;
 }
 
 export interface DropResult {

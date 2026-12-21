@@ -13,6 +13,7 @@ import {
   type SpaceDTO,
 } from '@prime/contracts';
 import { api } from '../../../api/client.ts';
+import { colorProps } from '../../../lib/color.ts';
 import { queryKeys } from '../../../api/queryKeys.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
 import { useToasts } from '../../../state/toasts.ts';
@@ -93,31 +94,59 @@ export function SpacesPage() {
         }
       />
       <div className="card st-spaces" style={{ marginTop: 6 }}>
-        {active.map((s, i) => (
-          <div className={['st-space', !s.visible && 'st-space--hidden'].filter(Boolean).join(' ')} key={s.id}>
-            <span className="st-space__handle">
-              <Icon name="grip-vertical" />
-            </span>
-            <span className={`swatch swatch--sm c-${s.color}`}>
-              <Icon name={s.icon as IconName} />
-            </span>
-            <span className="st-space__name">{s.name}</span>
-            <span className="chip chip--reason st-space__type">{s.kind === 'goal' ? 'Goal' : 'Calendar'}</span>
-            <span className="st-space__target">{s.weeklyTargetMin != null ? `${Math.round(s.weeklyTargetMin / 60)}h/w` : ''}</span>
-            <span className="st-space__acts" style={{ display: 'flex', gap: 2 }}>
-              <IconButton
-                icon={s.visible ? 'eye' : 'eye-off'}
-                size="sm"
-                label={t('spaces.visibility')}
-                onClick={() => visibilityMut.mutate(s)}
-              />
-              <IconButton icon="chevron-up" size="sm" label={`${s.name} up`} onClick={() => move(i, -1)} />
-              <IconButton icon="chevron-down" size="sm" label={`${s.name} down`} onClick={() => move(i, 1)} />
-              <IconButton icon="edit" size="sm" label={t('edit')} onClick={() => openSpaceEditor(s.id)} />
-              <IconButton icon="archive" size="sm" label={t('spaces.open')} onClick={() => archiveMut.mutate(s.id)} />
-            </span>
-          </div>
-        ))}
+        {active.map((s, i) => {
+          const swatchColor = colorProps(s.color);
+          return (
+            <div
+              className={['st-space', !s.visible && 'st-space--hidden'].filter(Boolean).join(' ')}
+              key={s.id}
+            >
+              <span className="st-space__handle">
+                <Icon name="grip-vertical" />
+              </span>
+              <span
+                className={['swatch', 'swatch--sm', swatchColor.className].filter(Boolean).join(' ')}
+                style={swatchColor.style}
+              >
+                <Icon name={s.icon as IconName} />
+              </span>
+              <span className="st-space__name">{s.name}</span>
+              <span className="chip chip--reason st-space__type">
+                {s.kind === 'goal' ? 'Goal' : 'Calendar'}
+              </span>
+              <span className="st-space__target">
+                {s.weeklyTargetMin != null ? `${Math.round(s.weeklyTargetMin / 60)}h/w` : ''}
+              </span>
+              <span className="st-space__acts" style={{ display: 'flex', gap: 2 }}>
+                <IconButton
+                  icon={s.visible ? 'eye' : 'eye-off'}
+                  size="sm"
+                  label={t('spaces.visibility')}
+                  onClick={() => visibilityMut.mutate(s)}
+                />
+                <IconButton icon="chevron-up" size="sm" label={`${s.name} up`} onClick={() => move(i, -1)} />
+                <IconButton
+                  icon="chevron-down"
+                  size="sm"
+                  label={`${s.name} down`}
+                  onClick={() => move(i, 1)}
+                />
+                <IconButton
+                  icon="edit"
+                  size="sm"
+                  label={t('edit')}
+                  onClick={() => openSpaceEditor(s.id)}
+                />
+                <IconButton
+                  icon="archive"
+                  size="sm"
+                  label={t('spaces.open')}
+                  onClick={() => archiveMut.mutate(s.id)}
+                />
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       <Section title={t('spaces.archived')} />
@@ -128,21 +157,37 @@ export function SpacesPage() {
             <span className="st-emptyline__title">{t('spaces.emptyArchived')}</span>
           </div>
         ) : (
-          archivedSpaces.map((s) => (
-            <div className="st-space" key={s.id}>
-              <span className={`swatch swatch--sm c-${s.color}`}>
-                <Icon name={s.icon as IconName} />
-              </span>
-              <span className="st-space__name">{s.name}</span>
-              <span className="st-space__target">{s.archivedAt ? t('spaces.archived') : ''}</span>
-              <span className="st-space__acts" style={{ display: 'flex', gap: 2 }}>
-                <Button variant="ghost" size="sm" disabled={!online} onClick={() => restoreMut.mutate(s.id)}>
-                  {t('spaces.restore')}
-                </Button>
-                <IconButton icon="trash" size="sm" label={t('spaces.deleteSpace')} onClick={() => deleteMut.mutate(s.id)} />
-              </span>
-            </div>
-          ))
+          archivedSpaces.map((s) => {
+            const swatchColor = colorProps(s.color);
+            return (
+              <div className="st-space" key={s.id}>
+                <span
+                  className={['swatch', 'swatch--sm', swatchColor.className].filter(Boolean).join(' ')}
+                  style={swatchColor.style}
+                >
+                  <Icon name={s.icon as IconName} />
+                </span>
+                <span className="st-space__name">{s.name}</span>
+                <span className="st-space__target">{s.archivedAt ? t('spaces.archived') : ''}</span>
+                <span className="st-space__acts" style={{ display: 'flex', gap: 2 }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!online}
+                    onClick={() => restoreMut.mutate(s.id)}
+                  >
+                    {t('spaces.restore')}
+                  </Button>
+                  <IconButton
+                    icon="trash"
+                    size="sm"
+                    label={t('spaces.deleteSpace')}
+                    onClick={() => deleteMut.mutate(s.id)}
+                  />
+                </span>
+              </div>
+            );
+          })
         )}
       </div>
     </>

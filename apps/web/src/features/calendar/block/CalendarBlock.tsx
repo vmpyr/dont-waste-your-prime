@@ -3,12 +3,14 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Reac
 import { formatDuration, formatRange, formatTime } from '@prime/core';
 import type { TimeZone } from '@prime/contracts';
 import { Icon } from '../../../ui/index.ts';
+import { blockColorProps } from '../../../lib/color.ts';
 import type { DayBlock } from '../data.ts';
 import { dragController } from '../drag/controller.ts';
 import { ariaStatus, blockClasses } from './blockModel.ts';
 import { useTranslation } from 'react-i18next';
-import { openCompletion } from '../../completion/index.ts';
+import { openCompletion, reopenTaskWithUndo } from '../../completion/index.ts';
 import { instantDone } from '../../completion/register.ts';
+import { isDraggableItem } from '../drag/locked.ts';
 
 export interface BlockCallbacks {
   onOpen: () => void;
@@ -43,11 +45,13 @@ export function CalendarBlock({
 }: Props) {
   const { t } = useTranslation('calendar');
   const { item } = block;
+  const locked = !isDraggableItem(item);
   const durationMin = Math.max(1, Math.round((block.to - block.from) / 60000));
+  const cp = blockColorProps(item.color, item.projectColor);
   const classes = [
-    `c-${item.color}`,
-    item.projectColor && `p-${item.projectColor}`,
+    cp.className,
     dragOrigin && 'cal-blk--drag-origin',
+    locked && 'blk--locked',
     ...blockClasses(item, {
       selected,
       dragging,
@@ -61,6 +65,7 @@ export function CalendarBlock({
     '--dur': Math.max(block.durH, 0.25),
     '--lane': block.lane,
     '--lanes': block.lanes,
+    ...cp.style,
   } as CSSProperties;
 
   const state = ariaStatus(item);
@@ -96,7 +101,9 @@ export function CalendarBlock({
         ) as HTMLElement | null;
         if (item.type === 'task' && checkEl) {
           e.stopPropagation();
-          if ((e as ReactMouseEvent).shiftKey) {
+          if (item.status === 'done' || item.status === 'skipped') {
+            reopenTaskWithUndo(item.id);
+          } else if ((e as ReactMouseEvent).shiftKey) {
             instantDone(item.id);
           } else {
             openCompletion(item.id, checkEl);
@@ -104,7 +111,7 @@ export function CalendarBlock({
           return;
         }
         // Shift-click a task block = instant done (no drawer needed).
-        if (item.type === 'task' && (e as ReactMouseEvent).shiftKey) {
+        if (item.type === 'task' && (e as ReactMouseEvent).shiftKey && !locked) {
           instantDone(item.id);
           return;
         }
@@ -115,6 +122,7 @@ export function CalendarBlock({
         callbacks.onMenu(e.clientX, e.clientY);
       }}
       onPointerDown={(e) => {
+        if (locked) return;
         if ((e.target as HTMLElement | null)?.closest('.blk__check')) return;
         callbacks.onDragStart(e);
       }}
@@ -178,13 +186,15 @@ export function CalendarBlock({
           {t('block.missed')}
         </span>
       )}
-      <span
-        className="blk__resize-handle"
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          callbacks.onResizeStart(e);
-        }}
-      />
+      {!locked && (
+        <span
+          className="blk__resize-handle"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            callbacks.onResizeStart(e);
+          }}
+        />
+      )}
     </button>
   );
 }

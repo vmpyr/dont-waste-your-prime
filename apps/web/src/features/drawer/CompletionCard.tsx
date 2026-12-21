@@ -12,8 +12,8 @@ import {
 import { reflectionChipSet, type ReflectionChipSet } from '@prime/core/domain';
 import { formatDuration, formatTime } from '@prime/core/format';
 import { useAction } from '../../api/actions.ts';
-import { reopenTaskAction } from '../../api/optimistic/tasks.ts';
 import { patchTaskAction } from './actions.ts';
+import { reopenTaskWithUndo } from '../completion/reopen.ts';
 import { Icon } from '../../icons/sprite.tsx';
 import { Button, Popover } from '../../ui/index.ts';
 
@@ -26,7 +26,6 @@ export interface CompletionCardProps {
 export function CompletionCard({ task, tz }: CompletionCardProps) {
   const { t } = useTranslation('drawer');
   const patch = useAction(patchTaskAction);
-  const reopen = useAction(reopenTaskAction);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const completion = task.completion;
@@ -101,7 +100,7 @@ export function CompletionCard({ task, tz }: CompletionCardProps) {
         <span className="fs-11 text-3">{t('completion.reflection')}</span>
       </div>
       <div className="dr-comp__foot">
-        <Button variant="ghost" size="sm" onClick={() => reopen.run({ params: { id: task.id }, body: { baseVersion: task.version } })}>
+        <Button variant="ghost" size="sm" onClick={() => reopenTaskWithUndo(task.id, task)}>
           <Icon name="undo" />
           {t('completion.undoCompletion')}
         </Button>

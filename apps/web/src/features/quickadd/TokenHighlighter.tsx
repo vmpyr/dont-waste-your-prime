@@ -1,12 +1,13 @@
 // Inline token highlighting: renders the input text below a transparent
 // input; recognized tokens get tinted mono spans, invalid tokens turn red.
 import { highlightSegments, type QuickAddToken, type QuickAddTokenType } from '@prime/core/quickadd';
+import type { ColorStyleProps } from '../../lib/color.ts';
 
 interface TokenHighlighterProps {
   input: string;
   tokens: QuickAddToken[];
-  /** "#exam/math" → space color class (c-indigo), when the token resolves. */
-  spaceColorForToken?: (tokenText: string) => string | undefined;
+  /** "#exam/math" → color class/style vars, when the token resolves. */
+  spaceColorForToken?: (tokenText: string) => string | ColorStyleProps | undefined;
 }
 
 const TYPE_CLASS: Record<QuickAddTokenType, string> = {
@@ -26,18 +27,18 @@ export function TokenHighlighter({ input, tokens, spaceColorForToken }: TokenHig
     <div className="qa-tokens" aria-hidden="true">
       {segments.map((seg, i) => {
         const type = seg.tokenType;
-        const extra =
-          type === 'space' ? (spaceColorForToken?.(seg.text) ?? ''): '';
+        const rawColor = type === 'space' ? spaceColorForToken?.(seg.text) : undefined;
+        const color = typeof rawColor === 'string' ? { className: rawColor } : rawColor;
         const cls = [
           'qa-tok',
-          type ? TYPE_CLASS[type]: 'qa-tok--title',
+          type ? TYPE_CLASS[type] : 'qa-tok--title',
           !seg.valid && 'is-invalid',
-          extra,
+          color?.className,
         ]
           .filter(Boolean)
           .join(' ');
         return (
-          <span key={i} className={cls}>
+          <span key={i} className={cls} style={color?.style}>
             {seg.text}
           </span>
         );

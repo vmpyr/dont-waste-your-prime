@@ -11,6 +11,7 @@ import { useSettings } from '../../../hooks/useQueries.ts';
 import { dragController, type DragItemInfo, type DropResult } from './controller.ts';
 import { useDropHandler } from './useDropHandler.ts';
 import { useDragLabelFormatter } from './label.ts';
+import { isDraggableItem } from './locked.ts';
 import { sizeClass } from '../block/blockModel.ts';
 
 export interface DragSourceConfig {
@@ -36,6 +37,7 @@ export function useDragSource(config: DragSourceConfig): {
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
+      if (!isDraggableItem({ type: 'task', status: config.task.status })) return;
       // Let interactive children (buttons, links, inputs) handle their own
       // pointer events instead of starting a drag.
       const target = e.target as HTMLElement | null;
@@ -58,6 +60,7 @@ export function useDragSource(config: DragSourceConfig): {
         size: sizeClass(durationMin),
         routineId: t.routineId,
         occurrenceKey: t.occurrenceDate,
+        status: t.status,
       };
       dragController.begin(e.nativeEvent, e.currentTarget as HTMLElement, {
         kind: config.kind === 'month' ? 'month' : 'schedule',

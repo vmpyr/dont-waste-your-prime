@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import type { SpaceDTO } from '@prime/contracts';
 import { Icon, type IconName } from '../../ui/index.ts';
+import { colorProps } from '../../lib/color.ts';
 import { slugify } from './slug.ts';
 
 interface SpaceAutocompleteProps {
@@ -43,18 +44,31 @@ export function SpaceAutocomplete({ input, spaces, onPick }: SpaceAutocompletePr
 
   return (
     <div className="qa-autocomplete" role="listbox" data-testid="qa-autocomplete">
-      {options.map((opt) => (
-        <button key={opt.value} type="button" role="option" aria-selected={false} className="qa-autocomplete__row" onClick={() => onPick(opt.value)}>
-          <span className={`qa-autocomplete__swatch c-${opt.space.color}`}>
-            <Icon name={opt.space.icon as IconName} />
-          </span>
-          <span className="qa-autocomplete__name">
-            {opt.space.name}
-            {opt.projectName ? ` / ${opt.projectName}`: ''}
-          </span>
-          <span className="qa-autocomplete__slug">{opt.value}</span>
-        </button>
-      ))}
+      {options.map((opt) => {
+        const swatchColor = colorProps(opt.space.color);
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="option"
+            aria-selected={false}
+            className="qa-autocomplete__row"
+            onClick={() => onPick(opt.value)}
+          >
+            <span
+              className={['qa-autocomplete__swatch', swatchColor.className].filter(Boolean).join(' ')}
+              style={swatchColor.style}
+            >
+              <Icon name={opt.space.icon as IconName} />
+            </span>
+            <span className="qa-autocomplete__name">
+              {opt.space.name}
+              {opt.projectName ? ` / ${opt.projectName}` : ''}
+            </span>
+            <span className="qa-autocomplete__slug">{opt.value}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

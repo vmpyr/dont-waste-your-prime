@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { PaletteColor, TimeZone } from '@prime/contracts';
 import { formatLocalTime, toLocal } from '@prime/core';
 import { Icon } from '../../../ui/index.ts';
+import { blockColorProps } from '../../../lib/color.ts';
 import { dragController } from '../drag/controller.ts';
 
 interface Props {
@@ -34,10 +35,10 @@ export function MonthChip({
   onOpen,
   onDragStart,
 }: Props) {
+  const cp = blockColorProps(color, projectColor);
   const classes = [
     'mchip',
-    `c-${color}`,
-    projectColor && `p-${projectColor}`,
+    cp.className,
     done && 'is-done',
     progress && 'is-progress',
     skipped && 'cal-mchip--skip',
@@ -49,6 +50,7 @@ export function MonthChip({
     <button
       type="button"
       className={classes}
+      style={cp.style}
       onClick={() => {
         if (dragController.shouldSuppressClick()) return;
         onOpen();

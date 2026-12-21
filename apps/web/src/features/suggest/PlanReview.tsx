@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { acceptPlan, rejectSuggestion, type LocalDate } from '@prime/contracts';
 import { addDays, formatDayLabel, formatRange, toInstant } from '@prime/core';
 import { formatDateRange } from '../../lib/format.ts';
+import { blockColorProps } from '../../lib/color.ts';
 import { api } from '../../api/client.ts';
 import { queryClient } from '../../app/queryClient.ts';
 import { router } from '../../app/router.tsx';
@@ -392,13 +393,14 @@ function ProposalRow({
   const { t } = useTranslation('suggest');
   const rejected = usePlan((s) => s.rejected.has(row.taskId));
   const selected = usePlan((s) => s.selected.has(row.taskId));
-  const dotClass = ['dot', `c-${row.color}`, row.projectColor && `p-${row.projectColor}`].filter(Boolean).join(' ');
+  const dotColor = blockColorProps(row.color, row.projectColor);
+  const dotClass = ['dot', dotColor.className].filter(Boolean).join(' ');
 
   if (rejected) {
     return (
       <div className="sg-prop sg-prop--rejected">
         <span className="sg-prop__dot">
-          <span className={dotClass} />
+          <span className={dotClass} style={dotColor.style} />
         </span>
         <div className="sg-prop__main">
           <div className="sg-prop__title">{row.title}</div>
@@ -418,7 +420,7 @@ function ProposalRow({
     <div className="sg-prop">
       <Checkbox checked={selected} label={row.title} onChange={() => usePlan.getState().toggleSelected(row.taskId)} />
       <span className="sg-prop__dot">
-        <span className={dotClass} />
+        <span className={dotClass} style={dotColor.style} />
       </span>
       <div className="sg-prop__main">
         <div className="sg-prop__title">{row.title}</div>

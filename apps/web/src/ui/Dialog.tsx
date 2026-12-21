@@ -22,13 +22,18 @@ export interface DialogProps {
 /** Modal dialog over a scrim with focus trap + Esc. */
 export function Dialog({ open, onOpenChange, title, children, footer, width = 480 }: DialogProps) {
   const { refs, context } = useFloating({ open, onOpenChange });
-  const dismiss = useDismiss(context, { outsidePress: true, escapeKey: true });
+  const dismiss = useDismiss(context, {
+    outsidePress: (event) => !(event.target as Element | null)?.closest('.popover'),
+    escapeKey: false,
+  });
   const role = useRole(context, { role: 'dialog' });
   const { getFloatingProps } = useInteractions([dismiss, role]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onOpenChange(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.popover')) onOpenChange(false);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onOpenChange]);
@@ -38,7 +43,11 @@ export function Dialog({ open, onOpenChange, title, children, footer, width = 48
   return (
     <FloatingPortal>
       <FloatingOverlay lockScroll className="scrim">
-        <FloatingFocusManager context={context} initialFocus={refs.floating} /* eslint-disable-line react-hooks/refs */>
+        <FloatingFocusManager
+          context={context}
+          modal={false}
+          initialFocus={refs.floating} /* eslint-disable-line react-hooks/refs */
+        >
           <div
             // eslint-disable-next-line react-hooks/refs
             ref={refs.setFloating}

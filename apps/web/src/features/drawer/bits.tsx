@@ -69,7 +69,7 @@ export function Stepper({
   disabled?: boolean;
 }) {
   return (
-    <span className="dr-num">
+    <span className={['dr-num', disabled && 'is-disabled'].filter(Boolean).join(' ')}>
       <button type="button" aria-label={`${label} -`} disabled={disabled} onClick={() => onChange(Math.max(min, value - 1))}>
         <Icon name="minus" />
       </button>

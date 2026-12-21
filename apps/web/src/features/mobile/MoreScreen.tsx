@@ -8,6 +8,7 @@ import type { SpaceDTO, SpaceTarget } from '@prime/contracts';
 import { formatDuration } from '@prime/core';
 import { logout } from '@prime/contracts';
 import { api } from '../../api/client.ts';
+import { blockColorProps, colorProps } from '../../lib/color.ts';
 import { router } from '../../app/router.tsx';
 import { useInstance, useMe, useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { Icon, Tooltip } from '../../ui/index.ts';
@@ -92,11 +93,15 @@ export default function MoreScreen() {
   const spaceRows = (spaces ?? [])
     .filter((s) => s.archivedAt == null)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+  const avatarCp = colorProps(meData?.user.avatarColor ?? 'indigo');
 
   return (
     <div className="mw-list">
       <div className="mw-profile">
-        <span className={['avatar', 'avatar--lg', `c-${meData?.user.avatarColor ?? 'indigo'}`].join(' ')} style={{ '--avatar-bg': 'var(--c)' } as CSSProperties}>
+        <span
+          className={['avatar', 'avatar--lg', avatarCp.className].join(' ')}
+          style={{ '--avatar-bg': 'var(--c)', ...avatarCp.style } as CSSProperties}
+        >
           {initials || '?'}
         </span>
         <div style={{ minWidth: 0 }}>
@@ -153,15 +158,21 @@ function SpaceRows({ space, target }: { space: SpaceDTO; target: SpaceTarget | u
   return (
     <>
       <SpaceRow space={space} target={target} />
-      {space.projects.map((project) => (
-        <div
-          key={project.id}
-          className={['mw-spacerow', 'mw-spacerow--project', `c-${space.color}`, `p-${project.color}`].filter(Boolean).join(' ')}
-        >
-          <span className="mw-pbar" />
-          <span className="mw-spacerow__name">{project.name}</span>
-        </div>
-      ))}
+      {space.projects.map((project) => {
+        const cp = blockColorProps(space.color, project.color);
+        return (
+          <div
+            key={project.id}
+            className={['mw-spacerow', 'mw-spacerow--project', cp.className]
+              .filter(Boolean)
+              .join(' ')}
+            style={cp.style}
+          >
+            <span className="mw-pbar" />
+            <span className="mw-spacerow__name">{project.name}</span>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -180,9 +191,15 @@ function SpaceRow({ space, target }: { space: SpaceDTO; target: SpaceTarget | un
     planned: formatDuration(planned),
     target: formatDuration(goalTarget),
   });
+  const cp = colorProps(space.color);
 
   return (
-    <div className={['mw-spacerow', `c-${space.color}`, hidden && 'mw-spacerow--hidden'].filter(Boolean).join(' ')}>
+    <div
+      className={['mw-spacerow', cp.className, hidden && 'mw-spacerow--hidden']
+        .filter(Boolean)
+        .join(' ')}
+      style={cp.style}
+    >
       <span className="mw-spacerow__swatch">
         <span className="swatch swatch--sm">
           <Icon name={space.icon as IconName} className="i" />

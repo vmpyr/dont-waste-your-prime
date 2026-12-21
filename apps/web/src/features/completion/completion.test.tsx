@@ -4,11 +4,14 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MeResponse, TaskDTO, TimeEntryDTO } from '@prime/contracts';
+import type { BoundarySettings, MeResponse, TaskDTO, TimeEntryDTO } from '@prime/contracts';
 import { DEFAULT_SETTINGS } from '@prime/contracts';
 import { reflectionKindFor } from '@prime/core/domain';
+import { toInstant } from '@prime/core/time';
+import { queryKeys } from '../../api/queryKeys.ts';
 import { computeCompletionDefaults } from './useCompletionForm.ts';
 import { CompletionBody } from './CompletionBody.tsx';
+import { CompletionPopover } from './CompletionPopover.tsx';
 
 vi.mock('../../api/actions.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/actions.ts')>();
@@ -140,7 +143,48 @@ describe('reflection visibility per threshold', () => {
 
 // ---- component behavior (Enter = Done, Esc confirm) ----
 
-function renderBody(t: TaskDTO) {
+function renderBody(t: TaskDTO, opts?: { boundaries?: BoundarySettings }) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  const me: MeResponse = {
+    user: {
+      id: 'usr',
+      email: 'a@b.c',
+      name: 'A',
+      role: 'user',
+      status: 'active',
+      avatarColor: 'indigo',
+      createdAt: 0,
+      lastActiveAt: 0,
+    },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      timezone: 'UTC',
+      ...(opts?.boundaries ? { dayBoundaries: opts.boundaries } : {}),
+    },
+  };
+  queryClient.setQueryData(['me'], me);
+  queryClient.setQueryData(['spaces'], []);
+
+  const onClose = vi.fn();
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CompletionBody task={t} timeEntries={[]} onClose={onClose} />
+    </QueryClientProvider>,
+  );
+  return { onClose };
+}
+
+function boundarySettings(start: string, end: string): BoundarySettings {
+  const b = { start, end };
+  return {
+    perWeekday: false,
+    default: b,
+    days: { 1: b, 2: b, 3: b, 4: b, 5: b, 6: b, 7: b },
+  };
+}
+
+function renderPopover(opts?: { anchorEl?: HTMLElement | null; task?: TaskDTO }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const me: MeResponse = {
     user: {
@@ -157,12 +201,13 @@ function renderBody(t: TaskDTO) {
   };
   queryClient.setQueryData(['me'], me);
   queryClient.setQueryData(['spaces'], []);
+  const detailTask = opts?.task ?? task({});
+  queryClient.setQueryData(queryKeys.task(TASK_ID), { task: detailTask, activity: [], timeEntries: [] });
 
   const onClose = vi.fn();
-
   render(
     <QueryClientProvider client={queryClient}>
-      <CompletionBody task={t} timeEntries={[]} onClose={onClose} />
+      <CompletionPopover request={{ taskId: TASK_ID, anchorEl: opts?.anchorEl ?? null }} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -208,5 +253,100 @@ describe('CompletionBody interactions', () => {
     const { onClose } = renderBody(task({}));
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('overnight user-day resolution', () => {
+  const overnight = boundarySettings('08:00', '01:00');
+  const day = '2026-12-16';
+  const startAt = toInstant(day, '23:00', 'UTC');
+  const endAt = toInstant('2026-12-17', '00:30', 'UTC');
+
+  it('selecting Custom Finished 22:00 resolves to the task day and keeps started <= finished', async () => {
+    const api = await actionApi();
+    api.clearActionCalls();
+    const user = userEvent.setup();
+    renderBody(task({ startAt, endAt }), { boundaries: overnight });
+
+    await user.click(screen.getByRole('button', { name: 'custom' }));
+    const finishedInput = screen.getByDisplayValue('00:30');
+    await user.clear(finishedInput);
+    await user.type(finishedInput, '22:00');
+    await user.type(screen.getByPlaceholderText('notesPlaceholder'), '{Enter}');
+
+    const call = api.getActionCalls().find((c) => c.name === 'completeTask');
+    expect(call).toBeTruthy();
+    const body = (call?.input as { body: { startedAt: number; finishedAt: number } }).body;
+    expect(body.finishedAt).toBe(toInstant(day, '22:00', 'UTC'));
+    expect(body.startedAt).toBe(toInstant(day, '22:00', 'UTC') - 90 * MIN);
+    expect(body.startedAt).toBeLessThanOrEqual(body.finishedAt);
+  });
+
+  it('changing Started to 22:00 resolves to the task day with a 150 min duration', async () => {
+    const api = await actionApi();
+    api.clearActionCalls();
+    const user = userEvent.setup();
+    renderBody(task({ startAt, endAt }), { boundaries: overnight });
+
+    const startedInput = screen.getByDisplayValue('23:00');
+    await user.clear(startedInput);
+    await user.type(startedInput, '22:00');
+    expect(screen.getByDisplayValue('2h 30m')).toBeTruthy();
+    await user.type(screen.getByPlaceholderText('notesPlaceholder'), '{Enter}');
+
+    const call = api.getActionCalls().find((c) => c.name === 'completeTask');
+    expect(call).toBeTruthy();
+    const body = (call?.input as { body: { startedAt: number; finishedAt: number } }).body;
+    expect(body.startedAt).toBe(toInstant(day, '22:00', 'UTC'));
+    expect(body.finishedAt).toBe(endAt);
+  });
+
+  it('flags an invalid range when Started is after Finished and blocks submit', async () => {
+    const api = await actionApi();
+    api.clearActionCalls();
+    const user = userEvent.setup();
+    renderBody(
+      task({
+        startAt: toInstant(day, '22:00', 'UTC'),
+        endAt: toInstant(day, '23:00', 'UTC'),
+      }),
+      { boundaries: overnight },
+    );
+
+    const startedInput = screen.getByDisplayValue('22:00');
+    await user.clear(startedInput);
+    await user.type(startedInput, '23:30');
+    expect(await screen.findByText('invalidTimeRange')).toBeTruthy();
+    const done = screen.getByRole('button', { name: /done/ }) as HTMLButtonElement;
+    expect(done.disabled).toBe(true);
+
+    await user.type(screen.getByPlaceholderText('notesPlaceholder'), '{Enter}');
+    expect(api.getActionCalls().some((c) => c.name === 'completeTask')).toBe(false);
+  });
+});
+
+describe('CompletionPopover outside click', () => {
+  it('closes on outside click when clean (unanchored)', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderPopover({ anchorEl: null });
+    expect(screen.getByTestId('completion-body')).toBeTruthy();
+    await user.click(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when clicking inside the popover', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderPopover({ anchorEl: null });
+    await user.click(screen.getByTestId('completion-body'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('shows the discard confirmation on outside click when dirty (unanchored)', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderPopover({ anchorEl: null });
+    await user.type(screen.getByPlaceholderText('notesPlaceholder'), 'dirty note');
+    await user.click(document.body);
+    expect(await screen.findByText('discardNote')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

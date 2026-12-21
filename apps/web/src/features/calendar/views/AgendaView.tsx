@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { addDays, formatDayLabel, formatDuration, formatRange } from '@prime/core';
 import type { LocalDate } from '@prime/contracts';
 import { Button, EmptyState, Icon } from '../../../ui/index.ts';
+import { blockColorProps } from '../../../lib/color.ts';
 import { useUi } from '../../../state/ui.ts';
 import { openCompletion } from '../../completion/index.ts';
+import { reopenTaskWithUndo } from '../../completion/reopen.ts';
 import { instantDone } from '../../completion/register.ts';
 import { useCalendarDays } from '../data.ts';
 
@@ -108,68 +110,73 @@ export function AgendaView({ date, onOpenItem }: AgendaViewProps) {
               <small>{t('agenda.planned', { duration: formatDuration(group.plannedMin) })}</small>
             )}
           </div>
-          {group.rows.map((row) => (
-            <button
-              key={`${row.type}-${row.id}`}
-              type="button"
-              className={[
-                'agenda__row',
-                `c-${row.color}`,
-                row.projectColor && `p-${row.projectColor}`,
-                (row.done || row.skipped) && 'agenda__row--done',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={(e) => {
-                if (row.type === 'task') {
-                  const checkEl = (e.target as HTMLElement | null)?.closest(
-                    '.cal-check',
-                  ) as HTMLElement | null;
-                  if (checkEl) {
-                    if (e.shiftKey) {
-                      instantDone(row.id);
-                    } else {
-                      openCompletion(row.id, checkEl);
+          {group.rows.map((row) => {
+            const cp = blockColorProps(row.color, row.projectColor);
+            return (
+              <button
+                key={`${row.type}-${row.id}`}
+                type="button"
+                className={[
+                  'agenda__row',
+                  cp.className,
+                  (row.done || row.skipped) && 'agenda__row--done',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={cp.style}
+                onClick={(e) => {
+                  if (row.type === 'task') {
+                    const checkEl = (e.target as HTMLElement | null)?.closest(
+                      '.cal-check',
+                    ) as HTMLElement | null;
+                    if (checkEl) {
+                      if (row.done || row.skipped) {
+                        reopenTaskWithUndo(row.id);
+                      } else if (e.shiftKey) {
+                        instantDone(row.id);
+                      } else {
+                        openCompletion(row.id, checkEl);
+                      }
+                      return;
                     }
-                    return;
                   }
-                }
-                onOpenItem(row.type, row.id);
-              }}
-            >
-              <span className="agenda__time">
-                {row.allDay
-                  ? t('agenda.allDay')
-                  : formatRange(row.from, row.to, ctx.tz, ctx.hour12)}
-              </span>
-              <span className="agenda__bar" />
-              {row.type === 'task' ? (
-                <span className="cal-check" aria-hidden="true">
-                  <Icon name="check" className="i i--check" />
+                  onOpenItem(row.type, row.id);
+                }}
+              >
+                <span className="agenda__time">
+                  {row.allDay
+                    ? t('agenda.allDay')
+                    : formatRange(row.from, row.to, ctx.tz, ctx.hour12)}
                 </span>
-              ) : (
-                <span className="cal-spacer" />
-              )}
-              <span className="agenda__title-cell">
-                {row.missed && <Icon name="alert-triangle" className="cal-warn" />}
-                {row.nightPlaced && <Icon name="moon" className="cal-muted" />}
-                <span className="agenda__title">{row.title}</span>
-              </span>
-              {row.spaceName ? (
-                <span className="agenda__chip">
-                  <span className="dot" />
-                  {row.spaceName}
+                <span className="agenda__bar" />
+                {row.type === 'task' ? (
+                  <span className="cal-check" aria-hidden="true">
+                    <Icon name="check" className="i i--check" />
+                  </span>
+                ) : (
+                  <span className="cal-spacer" />
+                )}
+                <span className="agenda__title-cell">
+                  {row.missed && <Icon name="alert-triangle" className="cal-warn" />}
+                  {row.nightPlaced && <Icon name="moon" className="cal-muted" />}
+                  <span className="agenda__title">{row.title}</span>
                 </span>
-              ) : (
-                <span />
-              )}
-              <span className="agenda__dur">
-                {row.allDay
-                  ? ''
-                  : formatDuration(Math.max(1, Math.round((row.to - row.from) / 60000)))}
-              </span>
-            </button>
-          ))}
+                {row.spaceName ? (
+                  <span className="agenda__chip">
+                    <span className="dot" />
+                    {row.spaceName}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <span className="agenda__dur">
+                  {row.allDay
+                    ? ''
+                    : formatDuration(Math.max(1, Math.round((row.to - row.from) / 60000)))}
+                </span>
+              </button>
+            );
+          })}
         </section>
       ))}
       {groups.length === 0 && (

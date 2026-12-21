@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDuration, formatTime } from '@prime/core';
 import type { TimeZone } from '@prime/contracts';
+import { colorProps } from '../../../lib/color.ts';
 import type { DayModel } from '../data.ts';
 
 interface Props {
@@ -82,18 +83,21 @@ export function DaySummaryRail({ day, now, tz, hour12, onOpenItem }: Props) {
           <span>{t('summary.items')}</span>
           <span>{items.length}</span>
         </div>
-        {items.slice(0, 12).map((item) => (
-          <button
-            key={`${item.type}-${item.id}`}
-            type="button"
-            className={['cal-item', item.done && 'is-done'].filter(Boolean).join(' ')}
-            onClick={() => onOpenItem(item.type, item.id)}
-          >
-            <span className={`dot c-${item.color}`} />
-            <span className="cal-item__title">{item.title}</span>
-            <span className="cal-item__time">{formatTime(item.from, tz, hour12)}</span>
-          </button>
-        ))}
+        {items.slice(0, 12).map((item) => {
+          const cp = colorProps(item.color);
+          return (
+            <button
+              key={`${item.type}-${item.id}`}
+              type="button"
+              className={['cal-item', item.done && 'is-done'].filter(Boolean).join(' ')}
+              onClick={() => onOpenItem(item.type, item.id)}
+            >
+              <span className={['dot', cp.className].filter(Boolean).join(' ')} style={cp.style} />
+              <span className="cal-item__title">{item.title}</span>
+              <span className="cal-item__time">{formatTime(item.from, tz, hour12)}</span>
+            </button>
+          );
+        })}
       </div>
       {nextUp && (
         <div className="cal-nextup">

@@ -19,6 +19,7 @@ import { useNow } from '../../hooks/useNow.ts';
 import { useResolvedLocale } from '../../hooks/useResolvedLocale.ts';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { api } from '../../api/client.ts';
+import { blockColorProps } from '../../lib/color.ts';
 import { Badge, Button, Dialog, DurationInput, Icon, TimeInput } from '../../ui/index.ts';
 import { useGenerateReport, usePreflight, useSkipRemaining } from './useReports.ts';
 import { weekEndOf, weekRangeLabel, weekStartOf } from './week.ts';
@@ -229,16 +230,15 @@ export function PreflightWizard({
 
         {rows.map((row) => {
           const res = resolutions[row.id];
-          const dotClass = ['rp-wiz-item__dot', `c-${row.spaceColor}`, row.projectColor && `p-${row.projectColor}`]
-            .filter(Boolean)
-            .join(' ');
+          const dotColor = blockColorProps(row.spaceColor, row.projectColor);
+          const dotClass = ['rp-wiz-item__dot', dotColor.className].filter(Boolean).join(' ');
           const metaParts = [row.spaceLabel, row.when, formatDuration(row.plannedMin)];
           if (row.missed) metaParts.push(t('wizard.missed'));
 
           if (row.afterNow) {
             return (
               <div className="rp-wiz-item is-excluded" key={row.id}>
-                <span className={dotClass}>
+                <span className={dotClass} style={dotColor.style}>
                   <span className={row.projectColor ? 'dot dot--project' : 'dot'} />
                 </span>
                 <div className="rp-wiz-item__main">
@@ -256,7 +256,7 @@ export function PreflightWizard({
 
           return (
             <div className="rp-wiz-item" key={row.id}>
-              <span className={dotClass}>
+              <span className={dotClass} style={dotColor.style}>
                 <span className={row.projectColor ? 'dot dot--project' : 'dot'} />
               </span>
               <div className="rp-wiz-item__main">

@@ -312,6 +312,7 @@ export function TimeGrid({
           tz={ctx.tz}
           spaces={spaces}
           defaultSpaceId={defaultSpaceId}
+          granularityMin={ctx.granularityMin}
           onClose={() => setCreateTarget(null)}
         />
       )}

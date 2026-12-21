@@ -5,6 +5,7 @@ import { Button, Dialog, Icon, Popover } from '../../ui/index.ts';
 import { useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { useUi } from '../../state/ui.ts';
+import { colorProps } from '../../lib/color.ts';
 import { useTimerStore } from './store.ts';
 import { useTimerState } from './useTimerState.ts';
 import { formatElapsed } from './format.ts';
@@ -57,13 +58,14 @@ function ChipBody({
   const { data: spaces } = useSpaces();
   const now = useNow(1000);
 
-  const spaceColor = spaces?.find((sp) => sp.id === spaceId)?.color ?? 'graphite';
+  const spaceColor = colorProps(spaces?.find((sp) => sp.id === spaceId)?.color ?? 'graphite');
 
   return (
     <span className="tm-chip">
       <button
         type="button"
-        className={`timer-chip c-${spaceColor}`}
+        className={['timer-chip', spaceColor.className].filter(Boolean).join(' ')}
+        style={spaceColor.style}
         aria-label={t('chipLabel', { title })}
       >
         <span className="timer-chip__dot" />

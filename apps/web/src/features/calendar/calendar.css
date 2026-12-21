@@ -91,6 +91,12 @@
   transform: scale(1.08);
 }
 
+/* Closed tasks (done/skipped) are not draggable/resizable. */
+.cal .blk--locked,
+.cal .blk--locked .blk__resize-handle {
+  cursor: pointer;
+}
+
 /* ---- day view: taller hours + split with the summary rail ---- */
 .cal-day-wrap {
   display: flex;

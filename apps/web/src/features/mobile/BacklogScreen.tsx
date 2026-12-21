@@ -8,6 +8,7 @@ import { formatDuration } from '@prime/core';
 import { useSettings, useSpaces } from '../../hooks/useQueries.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { Button, DeadlineBadge, Icon, Menu, Popover, PriorityFlag } from '../../ui/index.ts';
+import { blockColorProps } from '../../lib/color.ts';
 import { colorsFor, useResolvedWeekStart } from '../calendar/data.ts';
 import { dragController } from '../calendar/drag/controller.ts';
 import { useDragSource } from '../calendar/drag/useDragSource.ts';
@@ -296,6 +297,7 @@ function FilterItem({
       onToggle();
     }
   };
+  const cp = blockColorProps(color, projectColor);
   return (
     <div
       role="checkbox"
@@ -305,7 +307,7 @@ function FilterItem({
       onClick={onToggle}
       onKeyDown={onKeyDown}
     >
-      <span className={['dot', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')} />
+      <span className={['dot', cp.className].filter(Boolean).join(' ')} style={cp.style} />
       <span className="sb-filter-item__name">{name}</span>
       {checked && <Icon name="check" />}
     </div>
@@ -315,6 +317,7 @@ function FilterItem({
 function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[] | undefined }) {
   const { t } = useTranslation('mobile');
   const { color, projectColor } = colorsFor(spaces, group.spaceId, group.projectId);
+  const cp = blockColorProps(color, projectColor);
   const first = group.tasks[0] as TaskDTO;
   const { onPointerDown } = useDragSource({ kind: 'task', task: first, color, projectColor });
 
@@ -330,7 +333,8 @@ function RoutineRow({ group, spaces }: { group: RoutineGroup; spaces: SpaceDTO[]
     <div
       role="button"
       tabIndex={0}
-      className={['mw-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
+      className={['mw-row', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onPointerDown={onPointerDown}
       onClick={() => {
         if (dragController.shouldSuppressClick()) return;
@@ -390,6 +394,7 @@ function TaskRow({
 }) {
   const { t } = useTranslation('mobile');
   const { color, projectColor } = colorsFor(spaces, task.spaceId, task.projectId);
+  const cp = blockColorProps(color, projectColor);
   const { onPointerDown } = useDragSource({ kind: 'task', task, color, projectColor });
   const deadline = task.deadlineAt != null ? deadlineInfo(task.deadlineAt, now, tz, weekStart, t) : null;
 
@@ -397,7 +402,8 @@ function TaskRow({
     <div
       role="button"
       tabIndex={0}
-      className={['mw-row', `c-${color}`, projectColor && `p-${projectColor}`].filter(Boolean).join(' ')}
+      className={['mw-row', cp.className].filter(Boolean).join(' ')}
+      style={cp.style}
       onPointerDown={onPointerDown}
       onClick={() => {
         if (dragController.shouldSuppressClick()) return;

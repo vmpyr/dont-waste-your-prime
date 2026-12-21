@@ -29,6 +29,7 @@ import { DragGhost } from './drag/DragGhost.tsx';
 import { MoveToDialog } from './drag/MoveToDialog.tsx';
 import { sizeClass } from './block/blockModel.ts';
 import type { DragItemInfo } from './drag/controller.ts';
+import { isDraggableItem } from './drag/locked.ts';
 import { blockMenuItems, useCalendarMenu, type BlockActions, type MenuItemInfo } from './menu.ts';
 import { getCalendarKeyActions, setCalendarKeyActions } from './keys.ts';
 import { getOverlayLayer } from './overlaySlot.ts';
@@ -169,6 +170,7 @@ export default function CalendarScreen() {
     if (!sel || (sel.kind !== 'task' && sel.kind !== 'event')) return;
     const found = resolveItem(queryClient, sel.kind, sel.id);
     if (!found) return;
+    if (found.type === 'task' && !isDraggableItem({ type: 'task', status: found.task?.status })) return;
     const durationMin =
       found.type === 'task'
         ? found.estimateMin
@@ -186,11 +188,13 @@ export default function CalendarScreen() {
       routineId: found.routineId,
       occurrenceKey: found.occurrenceDate,
       taskId: found.eventId,
+      status: found.task?.status,
     });
     setMoveOpen(true);
   }
 
   function moveFromMenu(info: MenuItemInfo): void {
+    if (info.type === 'task' && !isDraggableItem({ type: 'task', status: info.status })) return;
     const durationMin = Math.max(1, Math.round(((info.endAt ?? 0) - (info.startAt ?? 0)) / 60000));
     setMoveItem({
       id: info.id,
@@ -205,6 +209,7 @@ export default function CalendarScreen() {
       routineId: info.routineId,
       occurrenceKey: info.occurrenceKey,
       taskId: info.eventId,
+      status: info.status,
     });
     setMoveOpen(true);
   }

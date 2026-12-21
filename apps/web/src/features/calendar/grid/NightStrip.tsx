@@ -3,6 +3,7 @@
 import type { PaletteColor } from '@prime/contracts';
 import { formatLocalTime } from '@prime/core';
 import { Icon } from '../../../ui/index.ts';
+import { colorProps } from '../../../lib/color.ts';
 import { useTranslation } from 'react-i18next';
 import { minutesToTime } from '../data.ts';
 
@@ -32,9 +33,17 @@ export function NightStrip({ label, dots, expanded, onToggle }: NightStripProps)
       <span className="night-strip__label">{label}</span>
       {dots.length > 0 && (
         <span className="night-strip__dots" title={t('night.dot', { count: dots.length })}>
-          {dots.slice(0, 8).map((d, i) => (
-            <span key={`${d.title}-${i}`} className={`dot c-${d.color}`} title={d.title} />
-          ))}
+          {dots.slice(0, 8).map((d, i) => {
+            const cp = colorProps(d.color);
+            return (
+              <span
+                key={`${d.title}-${i}`}
+                className={['dot', cp.className].filter(Boolean).join(' ')}
+                style={cp.style}
+                title={d.title}
+              />
+            );
+          })}
         </span>
       )}
       <Icon name={expanded ? 'chevron-up' : 'chevron-down'} className="i night-strip__chev" />
@@ -79,9 +88,17 @@ export function SleepStrip({
       <span className="night-strip__label">{label}</span>
       {dots.length > 0 && (
         <span className="night-strip__dots" title={t('night.dot', { count: dots.length })}>
-          {dots.slice(0, 8).map((d, i) => (
-            <span key={`${d.title}-${i}`} className={`dot c-${d.color}`} title={d.title} />
-          ))}
+          {dots.slice(0, 8).map((d, i) => {
+            const cp = colorProps(d.color);
+            return (
+              <span
+                key={`${d.title}-${i}`}
+                className={['dot', cp.className].filter(Boolean).join(' ')}
+                style={cp.style}
+                title={d.title}
+              />
+            );
+          })}
         </span>
       )}
       <Icon name="chevron-down" className="i night-strip__chev" />

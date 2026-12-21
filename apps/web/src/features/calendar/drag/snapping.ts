@@ -1,10 +1,10 @@
 // Pure drag-snapping math. No DOM — unit-tested in isolation.
 // All times are minutes since midnight of the target day (wall-clock).
 
-/** Round minutes-of-day to the given step (granularityMin, default 15). */
+/** Snap minutes-of-day to the top of the given slot (floor, default 15). */
 export function snapMinute(min: number, step = 15): number {
-  if (step <= 0) return Math.round(min);
-  return Math.round(min / step) * step;
+  if (step <= 0) return Math.floor(min);
+  return Math.floor(min / step) * step;
 }
 
 /** Clamp minutes-of-day into [0, 1440). */

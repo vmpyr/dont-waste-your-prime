@@ -26,6 +26,7 @@ interface Props {
   tz: TimeZone;
   spaces: SpaceDTO[] | undefined;
   defaultSpaceId: string;
+  granularityMin?: number;
   onClose: () => void;
 }
 
@@ -37,6 +38,7 @@ export function InlineCreatePopover({
   tz,
   spaces,
   defaultSpaceId,
+  granularityMin = 15,
   onClose,
 }: Props) {
   const { t } = useTranslation('calendar');
@@ -46,7 +48,7 @@ export function InlineCreatePopover({
   const createTask = useAction(calendarCreateTaskAction);
   const createEvent = useAction(calendarCreateEventAction);
 
-  const durationMin = Math.max(15, Math.round((toMin - fromMin) / 15) * 15);
+  const durationMin = Math.max(granularityMin, toMin - fromMin);
   const visibleSpaces = (spaces ?? []).filter((s) => s.visible && s.archivedAt == null);
   const resolvedSpaceId = visibleSpaces.some((s) => s.id === spaceId)
     ? spaceId

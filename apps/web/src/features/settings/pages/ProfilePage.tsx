@@ -2,12 +2,13 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ApiError, PALETTE_COLORS, changePassword, patchMe, type PaletteColor } from '@prime/contracts';
+import { ApiError, changePassword, patchMe, type PaletteColor } from '@prime/contracts';
 import { api } from '../../../api/client.ts';
+import { colorProps, isHexColor, isPresetColor } from '../../../lib/color.ts';
 import { useMe, useSettings } from '../../../hooks/useQueries.ts';
 import { useToasts } from '../../../state/toasts.ts';
 import { useOnline } from '../../../hooks/useOnline.ts';
-import { Button, Field, Input, Segmented } from '../../../ui/index.ts';
+import { Button, ColorPicker, Field, Input, Segmented } from '../../../ui/index.ts';
 import { Row, SaveStatus, Section } from '../controls.tsx';
 import { TimezoneSelect } from '../TimezoneSelect.tsx';
 import { hour12ToPatch, patchToHour12, patchToWeekStart, weekStartToPatch, type Hour12Choice, type WeekStartChoice } from '../locale.ts';
@@ -15,8 +16,6 @@ import { useSettingsPatch } from '../useSettingsPatch.ts';
 import { setTheme } from '../../../app/theme.ts';
 import type { Theme } from '@prime/contracts';
 import '../settings.css';
-
-const AVATAR_COLORS = PALETTE_COLORS as readonly string[];
 
 export function ProfilePage() {
   const { t } = useTranslation('settings');
@@ -28,7 +27,10 @@ export function ProfilePage() {
 
   const name = me?.user.name ?? '';
   const email = me?.user.email ?? '';
-  const avatarColor = me?.user.avatarColor ?? 'indigo';
+  const rawAvatarColor = me?.user.avatarColor ?? 'indigo';
+  const avatarColor: PaletteColor =
+    isPresetColor(rawAvatarColor) || isHexColor(rawAvatarColor) ? rawAvatarColor : 'indigo';
+  const avatarProps = colorProps(avatarColor);
   const initials = name
     .split(' ')
     .map((p) => p[0])
@@ -81,23 +83,16 @@ export function ProfilePage() {
       <Row label={t('profile.avatarColor')} desc={t('profile.avatarColorDesc')}>
         <div className="st-avatar-row">
           <span
-            className={['avatar', `c-${avatarColor}`].filter(Boolean).join(' ')}
-            style={{ '--avatar-bg': 'var(--c)' } as CSSProperties}
+            className={['avatar', avatarProps.className].filter(Boolean).join(' ')}
+            style={{ '--avatar-bg': 'var(--c)', ...avatarProps.style } as CSSProperties}
           >
             {initials || '?'}
           </span>
-          <div className="st-swatches">
-            {AVATAR_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                title={color}
-                aria-label={color}
-                className={['swatch', `c-${color}`, color === avatarColor && 'swatch--selected'].filter(Boolean).join(' ')}
-                onClick={() => profileMut.mutate({ avatarColor: color as PaletteColor })}
-              />
-            ))}
-          </div>
+          <ColorPicker
+            value={avatarColor}
+            onChange={(nextColor) => profileMut.mutate({ avatarColor: nextColor })}
+            label={t('profile.avatarColor')}
+          />
         </div>
       </Row>
 

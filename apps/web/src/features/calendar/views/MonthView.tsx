@@ -7,10 +7,12 @@ import { patchSettings, type LocalDate } from '@prime/contracts';
 import { api } from '../../../api/client.ts';
 import { queryKeys } from '../../../api/queryKeys.ts';
 import { Popover, Switch } from '../../../ui/index.ts';
+import { colorProps } from '../../../lib/color.ts';
 import type { CalendarContext, DayModel, GridItem } from '../data.ts';
 import { useDropHandler } from '../drag/useDropHandler.ts';
 import { dragController, type DragItemInfo } from '../drag/controller.ts';
 import { useDragLabelFormatter } from '../drag/label.ts';
+import { isDraggableItem } from '../drag/locked.ts';
 import { sizeClass } from '../block/blockModel.ts';
 import { MonthChip } from '../block/MonthChip.tsx';
 import { useCalendarDays, useResolvedWeekStart } from '../data.ts';
@@ -183,23 +185,29 @@ function MonthCell({
           }
           content={
             <div className="cal-more" aria-label={`${day.date} ${t('month.openDay', { date: day.date })}`}>
-              {items.map(({ item, from }) => (
-                <button
-                  key={`${item.type}-${item.id}`}
-                  type="button"
-                  className="cal-more__row"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    onOpenItem(item.type, item.id);
-                  }}
-                >
-                  <span className={`dot c-${item.color}`} />
-                  <span className="cal-more__title">{item.title}</span>
-                  <span className="cal-more__time">
-                    {formatLocalTime(toLocal(from, ctx.tz).time, ctx.hour12)}
-                  </span>
-                </button>
-              ))}
+              {items.map(({ item, from }) => {
+                const cp = colorProps(item.color);
+                return (
+                  <button
+                    key={`${item.type}-${item.id}`}
+                    type="button"
+                    className="cal-more__row"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onOpenItem(item.type, item.id);
+                    }}
+                  >
+                    <span
+                      className={['dot', cp.className].filter(Boolean).join(' ')}
+                      style={cp.style}
+                    />
+                    <span className="cal-more__title">{item.title}</span>
+                    <span className="cal-more__time">
+                      {formatLocalTime(toLocal(from, ctx.tz).time, ctx.hour12)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           }
         />
@@ -233,6 +241,7 @@ function MonthChipSlot({
     routineId: item.routineId,
     occurrenceKey: item.occurrenceKey,
     taskId: item.eventId,
+    status: item.status,
   };
   const dropFor = useDropHandler(ctx.tz, ctx.hour12);
   const formatLabel = useDragLabelFormatter(ctx.tz, ctx.hour12);
@@ -251,6 +260,7 @@ function MonthChipSlot({
       hour12={ctx.hour12}
       onOpen={onOpen}
       onDragStart={(e) => {
+        if (!isDraggableItem(dragItem)) return;
         dragController.begin(e.nativeEvent, e.currentTarget as HTMLElement, {
           kind: 'month',
           item: dragItem,
